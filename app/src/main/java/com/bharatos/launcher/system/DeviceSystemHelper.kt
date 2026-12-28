@@ -1,0 +1,360 @@
+package com.bharatos.launcher.system
+
+import android.app.Activity
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.biometrics.BiometricPrompt
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.os.BatteryManager
+import android.os.Build
+import android.os.CancellationSignal
+import android.os.Environment
+import android.os.StatFs
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.provider.MediaStore
+import android.provider.Settings
+import android.view.KeyEvent
+import android.widget.Toast
+
+data class DeviceMetrics(
+    val batteryPct: Int = 85,
+    val isCharging: Boolean = false,
+    val batteryTempC: Float = 32.0f,
+    val ramUsedGb: Float = 4.2f,
+    val ramTotalGb: Float = 8.0f,
+    val storageUsedGb: Float = 42.0f,
+    val storageTotalGb: Float = 128.0f,
+    val volumeFraction: Float = 0.65f,
+    val isMusicActive: Boolean = false,
+    val deviceModel: String = Build.MODEL ?: "Bharat Phone",
+    val hardwareName: String = Build.HARDWARE ?: "Bharat SoC",
+    val kernelVersion: String = System.getProperty("os.version") ?: "6.12-bharat-gki"
+)
+
+object DeviceSystemHelper {
+
+    fun readMetrics(context: Context): DeviceMetrics {
+        var pct = 85
+        var charging = false
+        var tempC = 32.0f
+        try {
+            val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            if (intent != null) {
+                val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                if (level >= 0 && scale > 0) pct = (level * 100) / scale
+                val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                    status == BatteryManager.BATTERY_STATUS_FULL
+                val rawTemp = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 320)
+                tempC = rawTemp / 10f
+            }
+        } catch (_: Throwable) {}
+
+        var usedGb = 4.0f
+        var totalGb = 8.0f
+        try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            if (am != null) {
+                val mi = ActivityManager.MemoryInfo()
+                am.getMemoryInfo(mi)
+                totalGb = (mi.totalMem / (1024f * 1024f * 1024f))
+                val availGb = (mi.availMem / (1024f * 1024f * 1024f))
+                usedGb = (totalGb - availGb).coerceAtLeast(0.5f)
+            }
+        } catch (_: Throwable) {}
+
+        var storageUsed = 42.0f
+        var storageTotal = 128.0f
+        try {
+            val stat = StatFs(Environment.getDataDirectory().path)
+            val totalBytes = stat.blockCountLong * stat.blockSizeLong
+            val availBytes = stat.availableBlocksLong * stat.blockSizeLong
+            storageTotal = totalBytes / (1024f * 1024f * 1024f)
+            storageUsed = ((totalBytes - availBytes) / (1024f * 1024f * 1024f)).coerceAtLeast(1f)
+        } catch (_: Throwable) {}
+
+        var volFrac = 0.65f
+        var musicActive = false
+        try {
+            val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            if (audio != null) {
+                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                val cur = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                volFrac = (cur.toFloat() / max.toFloat()).coerceIn(0f, 1f)
+                musicActive = audio.isMusicActive
+            }
+        } catch (_: Throwable) {}
+
+        val brand = Build.MANUFACTURER?.replaceFirstChar { it.uppercase() }.orEmpty()
+        val model = Build.MODEL.orEmpty()
+        val fullModel = if (model.startsWith(brand, ignoreCase = true)) model else "$brand $model".trim()
+
+        return DeviceMetrics(
+            batteryPct = pct,
+            isCharging = charging,
+            batteryTempC = tempC,
+            ramUsedGb = usedGb,
+            ramTotalGb = totalGb,
+            storageUsedGb = storageUsed,
+            storageTotalGb = storageTotal,
+            volumeFraction = volFrac,
+            isMusicActive = musicActive,
+            deviceModel = fullModel.ifBlank { "BharatOS Flagship" },
+            hardwareName = Build.HARDWARE ?: "Bharat SoC",
+            kernelVersion = (System.getProperty("os.version") ?: "6.12-bharat-gki").take(26)
+        )
+    }
+
+    fun setMediaVolumeFraction(context: Context, fraction: Float) {
+        try {
+            val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val target = (fraction.coerceIn(0f, 1f) * max).toInt()
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        } catch (_: Throwable) {}
+    }
+
+    fun setWindowBrightness(context: Context, fraction: Float) {
+        try {
+            val activity = context as? Activity ?: return
+            val lp = activity.window.attributes
+            lp.screenBrightness = fraction.coerceIn(0.08f, 1.0f)
+            activity.window.attributes = lp
+        } catch (_: Throwable) {}
+    }
+
+    fun sendMediaKey(context: Context, keyCode: Int) {
+        try {
+            val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        } catch (_: Throwable) {}
+    }
+
+    fun setTorch(context: Context, enable: Boolean): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return false
+            val cameraId = cm.cameraIdList.firstOrNull { id ->
+                val chars = cm.getCameraCharacteristics(id)
+                val hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                val facingBack = chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+                hasFlash && facingBack
+            } ?: cm.cameraIdList.firstOrNull() ?: return false
+            cm.setTorchMode(cameraId, enable)
+            true
+        } catch (_: Throwable) {
+            Toast.makeText(context, "Flashlight unavailable on this device", Toast.LENGTH_SHORT).show()
+            false
+        }
+    }
+
+    fun openCamera(context: Context) {
+        try {
+            val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Throwable) {
+            Toast.makeText(context, "Camera app not found", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openHomeLauncherSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_HOME_SETTINGS, Settings.ACTION_SETTINGS)
+    }
+
+    fun openInternetPanel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            launchSystemIntent(context, Settings.Panel.ACTION_INTERNET_CONNECTIVITY, Settings.ACTION_WIFI_SETTINGS)
+        } else {
+            launchSystemIntent(context, Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_SETTINGS)
+        }
+    }
+
+    fun openWifiSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_SETTINGS)
+    }
+
+    fun openAirplaneSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_AIRPLANE_MODE_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
+    }
+
+    fun openMobileDataSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_DATA_ROAMING_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
+    }
+
+    fun openVolumePanel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            launchSystemIntent(context, Settings.Panel.ACTION_VOLUME, Settings.ACTION_SOUND_SETTINGS)
+        } else {
+            launchSystemIntent(context, Settings.ACTION_SOUND_SETTINGS, Settings.ACTION_SETTINGS)
+        }
+    }
+
+    fun openSoundSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_SOUND_SETTINGS, Settings.ACTION_SETTINGS)
+    }
+
+    fun openBluetoothSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_BLUETOOTH_SETTINGS, Settings.ACTION_SETTINGS)
+    }
+
+    fun openDisplaySettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_DISPLAY_SETTINGS, Settings.ACTION_SETTINGS)
+    }
+
+    fun openBatterySettings(context: Context) {
+        launchSystemIntent(context, Intent.ACTION_POWER_USAGE_SUMMARY, Settings.ACTION_SETTINGS)
+    }
+
+    fun openSecuritySettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_SECURITY_SETTINGS, Settings.ACTION_SETTINGS)
+    }
+
+    fun openAppsSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS, Settings.ACTION_SETTINGS)
+    }
+
+    fun openSystemSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_SETTINGS, Settings.ACTION_SETTINGS)
+    }
+
+    fun launchUpiApp(context: Context): Boolean {
+        val upiPackages = listOf(
+            "com.google.android.apps.nbu.paisa.user",
+            "com.phonepe.app",
+            "net.one97.paytm",
+            "in.org.npci.upiapp",
+            "in.amazon.mShop.android.shopping"
+        )
+        for (pkg in upiPackages) {
+            val intent = context.packageManager.getLaunchIntentForPackage(pkg)
+            if (intent != null) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                return true
+            }
+        }
+        Toast.makeText(context, "No UPI app installed (GPay / PhonePe / Paytm / BHIM)", Toast.LENGTH_SHORT).show()
+        return false
+    }
+
+    fun vibrateHaptic(context: Context, durationMs: Long = 22L) {
+        try {
+            val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                vm?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            vibrator?.vibrate(VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE))
+        } catch (_: Throwable) {}
+    }
+
+    fun promptBiometric(
+        context: Context,
+        title: String,
+        subtitle: String,
+        onSuccess: () -> Unit,
+        onFallbackToPin: () -> Unit
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            onFallbackToPin()
+            return
+        }
+        try {
+            val executor = context.mainExecutor
+            val prompt = BiometricPrompt.Builder(context)
+                .setTitle(title)
+                .setSubtitle(subtitle)
+                .setNegativeButton("Use PIN", executor) { _, _ -> onFallbackToPin() }
+                .build()
+            prompt.authenticate(
+                CancellationSignal(),
+                executor,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                        onSuccess()
+                    }
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                        onFallbackToPin()
+                    }
+                }
+            )
+        } catch (_: Throwable) {
+            onFallbackToPin()
+        }
+    }
+
+    private fun launchSystemIntent(context: Context, primaryAction: String, fallbackAction: String) {
+        try {
+            context.startActivity(Intent(primaryAction).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Throwable) {
+            try {
+                context.startActivity(Intent(fallbackAction).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Throwable) {}
+        }
+    }
+
+    fun evaluateSimpleMath(raw: String): String? {
+        val expr = raw.replace(" ", "").replace("×", "*").replace("÷", "/")
+        if (expr.length < 3 || !expr.any { it in "+-*/" }) return null
+        if (!expr.all { it in "0123456789.+-*/" }) return null
+        return try {
+            val tokens = mutableListOf<String>()
+            var num = StringBuilder()
+            for (ch in expr) {
+                if (ch in "0123456789.") {
+                    num.append(ch)
+                } else {
+                    if (num.isNotEmpty()) {
+                        tokens.add(num.toString())
+                        num = StringBuilder()
+                    }
+                    tokens.add(ch.toString())
+                }
+            }
+            if (num.isNotEmpty()) tokens.add(num.toString())
+            if (tokens.size < 3 || tokens.size % 2 == 0) return null
+
+            val pass1 = mutableListOf<String>()
+            var i = 0
+            while (i < tokens.size) {
+                val tk = tokens[i]
+                if ((tk == "*" || tk == "/") && pass1.isNotEmpty() && i + 1 < tokens.size) {
+                    val left = pass1.removeAt(pass1.lastIndex).toDouble()
+                    val right = tokens[i + 1].toDouble()
+                    if (tk == "/" && right == 0.0) return null
+                    val res = if (tk == "*") left * right else left / right
+                    pass1.add(res.toString())
+                    i += 2
+                } else {
+                    pass1.add(tk)
+                    i++
+                }
+            }
+
+            var acc = pass1[0].toDouble()
+            var j = 1
+            while (j + 1 < pass1.size) {
+                val op = pass1[j]
+                val rhs = pass1[j + 1].toDouble()
+                acc = if (op == "+") acc + rhs else acc - rhs
+                j += 2
+            }
+            if (!acc.isFinite()) return null
+            if (acc == acc.toLong().toDouble()) acc.toLong().toString()
+            else String.format("%.4f", acc).trimEnd('0').trimEnd('.')
+        } catch (_: Throwable) {
+            null
+        }
+    }
+}
