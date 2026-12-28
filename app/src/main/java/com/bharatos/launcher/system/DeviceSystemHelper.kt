@@ -267,6 +267,38 @@ object DeviceSystemHelper {
         } catch (_: Throwable) {}
     }
 
+    /** Paints BharatOS's Tiranga / chosen wallpaper onto Android's System & Lock Screen wallpaper so stock wallpaper never appears even in Recents or hardware Lock Screen! */
+    fun syncSystemWallpaper(context: Context, styleId: String) {
+        try {
+            val wm = android.app.WallpaperManager.getInstance(context)
+            val w = 1080
+            val h = 2340
+            val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            val colors = when (styleId) {
+                "nothing" -> intArrayOf(0xFF141519.toInt(), 0xFF0A0B0D.toInt(), 0xFF1B0B0E.toInt())
+                "himalaya" -> intArrayOf(0xFF0D2842.toInt(), 0xFF13243B.toInt(), 0xFF081B22.toInt())
+                "jaipur" -> intArrayOf(0xFF3B1D12.toInt(), 0xFF23140E.toInt(), 0xFF130D0B.toInt())
+                else -> intArrayOf(0xFF331C0F.toInt(), 0xFF101926.toInt(), 0xFF0A2418.toInt())
+            }
+            val paint = android.graphics.Paint().apply {
+                shader = android.graphics.LinearGradient(
+                    0f, 0f, 0f, h.toFloat(),
+                    colors, floatArrayOf(0f, 0.5f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+            wm.setBitmap(
+                bmp,
+                null,
+                true,
+                android.app.WallpaperManager.FLAG_SYSTEM or android.app.WallpaperManager.FLAG_LOCK
+            )
+            bmp.recycle()
+        } catch (_: Throwable) {}
+    }
+
     fun setMediaVolumeFraction(context: Context, fraction: Float) {
         try {
             val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return

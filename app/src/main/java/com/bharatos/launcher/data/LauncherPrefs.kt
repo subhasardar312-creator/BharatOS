@@ -140,6 +140,7 @@ data class LauncherConfig(
     val lockScreenOnWake: Boolean = true,
     val lockScreenRequireAuth: Boolean = true,
     val immersiveStatusBar: Boolean = true,
+    val dynamicIslandEnabled: Boolean = false,
     val ccShortcutIds: List<String> = ControlShortcut.DEFAULT_IDS,
     val ccShowMedia: Boolean = true,
     val ccShowSliders: Boolean = true,
@@ -190,6 +191,7 @@ class LauncherPrefs(context: Context) {
             lockScreenOnWake = prefs.getBoolean("lock_on_wake", true),
             lockScreenRequireAuth = prefs.getBoolean("lock_require_auth", true),
             immersiveStatusBar = prefs.getBoolean("immersive_status_bar", true),
+            dynamicIslandEnabled = prefs.getBoolean("dynamic_island_enabled", false),
             ccShortcutIds = ccIds,
             ccShowMedia = prefs.getBoolean("cc_show_media", true),
             ccShowSliders = prefs.getBoolean("cc_show_sliders", true),
@@ -223,6 +225,7 @@ class LauncherPrefs(context: Context) {
             .putBoolean("lock_on_wake", config.lockScreenOnWake)
             .putBoolean("lock_require_auth", config.lockScreenRequireAuth)
             .putBoolean("immersive_status_bar", config.immersiveStatusBar)
+            .putBoolean("dynamic_island_enabled", config.dynamicIslandEnabled)
             .putString("cc_shortcuts", config.ccShortcutIds.joinToString(","))
             .putBoolean("cc_show_media", config.ccShowMedia)
             .putBoolean("cc_show_sliders", config.ccShowSliders)

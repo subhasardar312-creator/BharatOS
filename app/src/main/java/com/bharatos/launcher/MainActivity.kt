@@ -227,13 +227,24 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
     var brightnessFraction by remember { mutableFloatStateOf(0.88f) }
     var smartWidgetPage by remember { mutableIntStateOf(0) }
 
-    // Show Dynamic Island ONLY when music is playing, Zomato/Swiggy/Ride/Call live activity is active, or Timer is running!
-    val hasDynamicIslandActivity = (liveMedia.hasActiveSession && liveMedia.isPlaying) ||
-        liveActivity != null ||
-        timerRunning
+    // Dynamic Island completely hidden unless enabled in Settings AND a live activity (Music / Zomato / Swiggy / Timer) runs!
+    val hasDynamicIslandActivity = config.dynamicIslandEnabled && (
+        (liveMedia.hasActiveSession && liveMedia.isPlaying) ||
+            liveActivity != null ||
+            timerRunning
+        )
 
     LaunchedEffect(hasDynamicIslandActivity) {
         if (!hasDynamicIslandActivity) islandExpanded = false
+    }
+
+    // Sync BharatOS Tiranga / selected wallpaper onto Android's system & lock screen wallpaper so original OS wallpaper never shows!
+    LaunchedEffect(config.wallpaperStyle) {
+        if (config.wallpaperStyle != WallpaperStyle.SYSTEM) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                DeviceSystemHelper.syncSystemWallpaper(context, config.wallpaperStyle.id)
+            }
+        }
     }
 
     // Prompt 1-tap Default Home OS popup once if BharatOS is not yet set as system Home (prevents OEM Back/Home exit!)

@@ -494,6 +494,18 @@ fun BharatOSSettingsScreen(
                             }
                             Switch(checked = config.immersiveStatusBar, onCheckedChange = { onUpdateConfig(config.copy(immersiveStatusBar = it)) })
                         }
+                        SettingsDivider()
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(if (bn) "ডাইনামিক আইল্যান্ড (শুধু গান/Zomato/Swiggy)" else "Dynamic Island (Music / Zomato / Swiggy)", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(if (bn) "বন্ধ থাকলে ওপরের বার সম্পূর্ণ ফাঁকা থাকবে" else "Off by default for a clean top bar", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+                            }
+                            Switch(checked = config.dynamicIslandEnabled, onCheckedChange = { onUpdateConfig(config.copy(dynamicIslandEnabled = it)) })
+                        }
                     }
 
                     SettingsGroupCard {
@@ -894,7 +906,6 @@ private fun OtaSystemUpdatePage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var urlDraft by remember(config.otaManifestUrl) { mutableStateOf(config.otaManifestUrl) }
     var checking by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableFloatStateOf(0f) }
@@ -906,20 +917,19 @@ private fun OtaSystemUpdatePage(
         )
     }
 
-    SubSettingsScaffold(if (bn) "সিস্টেম আপডেট (OTA)" else "System Update (OTA)", onBack) {
-        // Tiranga OTA Hero Header
+    SubSettingsScaffold(if (bn) "সিস্টেম আপডেট" else "System Update", onBack) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
                 .background(SettingsCard)
                 .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(28.dp))
-                .padding(20.dp),
+                .padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            TirangaMiniEmblem(size = 64.dp)
-            Text("BharatOS ${OtaUpdateManager.currentVersionName(context)}", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            TirangaMiniEmblem(size = 72.dp)
+            Text("BharatOS ${OtaUpdateManager.currentVersionName(context)}", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Text(
                 text = "Build ${OtaUpdateManager.currentVersionCode(context)} • Android 17 Core • Tiranga Edition",
                 color = Color(0xFF34D399),
@@ -941,9 +951,9 @@ private fun OtaSystemUpdatePage(
                 onClick = {
                     if (checking || downloading) return@Button
                     checking = true
-                    statusMsg = if (bn) "সার্ভারে নতুন BharatOS আপডেট খোঁজা হচ্ছে..." else "Checking BharatOS OTA server..."
+                    statusMsg = if (bn) "নতুন BharatOS আপডেট খোঁজা হচ্ছে..." else "Checking for BharatOS updates..."
                     scope.launch {
-                        val res = OtaUpdateManager.checkForUpdate(context, urlDraft)
+                        val res = OtaUpdateManager.checkForUpdate(context, DEFAULT_OTA_MANIFEST_URL)
                         checking = false
                         res.onSuccess { info ->
                             releaseInfo = info
@@ -952,14 +962,14 @@ private fun OtaSystemUpdatePage(
                             } else {
                                 if (bn) "✓ আপনার BharatOS সর্বশেষ সংস্করণে আপ-টু-ডেট আছে।" else "✓ Your BharatOS is up to date."
                             }
-                        }.onFailure { err ->
-                            statusMsg = "OTA check failed: ${err.message ?: "Check HTTPS JSON URL"}"
+                        }.onFailure {
+                            statusMsg = if (bn) "ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।" else "Check internet connection and try again."
                         }
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White),
                 shape = RoundedCornerShape(50.dp),
-                modifier = Modifier.fillMaxWidth().height(46.dp)
+                modifier = Modifier.fillMaxWidth().height(48.dp)
             ) {
                 Text(
                     text = if (checking) (if (bn) "চেক হচ্ছে..." else "Checking...") else (if (bn) "আপডেট চেক করুন" else "Check for System Updates"),
@@ -970,7 +980,7 @@ private fun OtaSystemUpdatePage(
             }
 
             releaseInfo?.takeIf { it.isUpdateAvailable }?.let { info ->
-                Text(info.changelog, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, textAlign = TextAlign.Center)
+                Text(info.changelog, color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp, textAlign = TextAlign.Center)
                 Button(
                     onClick = {
                         downloading = true
@@ -979,7 +989,7 @@ private fun OtaSystemUpdatePage(
                             val dl = OtaUpdateManager.downloadUpdateApk(context, info.apkUrl) { p -> downloadProgress = p }
                             downloading = false
                             dl.onSuccess { file ->
-                                statusMsg = if (bn) "ডাউনলোড সম্পূর্ণ! ইনস্টলার চালু হচ্ছে..." else "Download complete! Launching installer..."
+                                statusMsg = if (bn) "ডাউনলোড সম্পূর্ণ! আপডেট ইনস্টল হচ্ছে..." else "Download complete! Installing update..."
                                 OtaUpdateManager.launchApkInstaller(context, file)
                             }.onFailure { err ->
                                 statusMsg = "Download error: ${err.message}"
@@ -988,43 +998,10 @@ private fun OtaSystemUpdatePage(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = IndiaGreen),
                     shape = RoundedCornerShape(50.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
                     Text(if (bn) "ডাউনলোড ও ইনস্টল করুন (${info.versionName})" else "Download & Install (${info.versionName})", color = Color.White, fontWeight = FontWeight.Bold)
                 }
-            }
-        }
-
-        // Configurable OTA Server URL Card (GitHub Releases / Personal Server)
-        SettingsGroupCard {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(if (bn) "কাস্টম OTA আপডেট সার্ভার (GitHub / HTTPS JSON)" else "Custom OTA Manifest URL (GitHub / HTTPS JSON)", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(
-                    value = urlDraft,
-                    onValueChange = { urlDraft = it },
-                    placeholder = { Text("https://raw.githubusercontent.com/.../bharatos-ota.json", fontSize = 11.sp) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Button(
-                    onClick = {
-                        onUpdateConfig(config.copy(otaManifestUrl = urlDraft.trim()))
-                        Toast.makeText(context, if (bn) "OTA সার্ভার URL সেভ হয়েছে ✓" else "OTA URL Saved ✓", Toast.LENGTH_SHORT).show()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.14f)),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (bn) "OTA URL সেভ করুন" else "Save OTA Server URL", color = Color.White, fontSize = 12.sp)
-                }
-                Text(
-                    text = "JSON Format:\n{\"versionCode\":4,\"versionName\":\"2.1.0\",\"apkUrl\":\"https://.../BharatOS.apk\",\"changelog\":\"New features\"}",
-                    color = Color.White.copy(alpha = 0.55f),
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace
-                )
             }
         }
     }
