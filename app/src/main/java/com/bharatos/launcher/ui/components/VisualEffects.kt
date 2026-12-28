@@ -1,11 +1,17 @@
 package com.bharatos.launcher.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -233,7 +240,7 @@ fun DepthForegroundLayer(scene: DepthScene, modifier: Modifier = Modifier) {
     }
 }
 
-/** Full-Screen BharatOS Depth Lock Screen with Interactive In-Display Fingerprint Animation. */
+/** Full-Screen BharatOS Depth Lock Screen with Real Hardware Fingerprint Verification & Swipe-Up Passcode Lock. */
 @Composable
 fun BharatLockScreenOverlay(
     config: LauncherConfig,
@@ -246,209 +253,305 @@ fun BharatLockScreenOverlay(
     onUnlock: () -> Unit
 ) {
     val context = LocalContext.current
-    var fpPressed by remember { mutableStateOf(false) }
-    var fpUnlocking by remember { mutableStateOf(false) }
+    val bn = config.language == "bn"
+    var fpBurstActive by remember { mutableStateOf(false) }
+    var fpVerifiedUnlock by remember { mutableStateOf(false) }
+    var showPinPad by remember { mutableStateOf(false) }
+    var pullUpY by remember { mutableFloatStateOf(0f) }
     val clockColor = LOCK_CLOCK_COLORS.getOrElse(config.lockClockColorIndex) { Color.White }
 
-    LaunchedEffect(fpUnlocking) {
-        if (fpUnlocking) {
-            DeviceSystemHelper.vibrateHaptic(context, 30L)
-            delay(420L)
+    val smoothPullY by animateFloatAsState(
+        targetValue = pullUpY,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 380f),
+        label = "lock_pull"
+    )
+
+    LaunchedEffect(fpVerifiedUnlock) {
+        if (fpVerifiedUnlock) {
+            fpBurstActive = true
+            DeviceSystemHelper.vibrateHaptic(context, 32L)
+            delay(380L)
             onUnlock()
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    fun triggerRealFingerprintAuth() {
+        DeviceSystemHelper.vibrateHaptic(context, 16L)
+        if (!config.lockScreenRequireAuth) {
+            fpVerifiedUnlock = true
+            return
+        }
+        fpBurstActive = true
+        DeviceSystemHelper.promptBiometric(
+            context = context,
+            title = if (bn) "BharatOS আনলক" else "Unlock BharatOS",
+            subtitle = if (bn) "ফোন আনলক করতে আপনার ফিঙ্গারপ্রিন্ট ম্যাচ করুন" else "Verify your enrolled fingerprint to unlock",
+            onSuccess = {
+                fpVerifiedUnlock = true
+            },
+            onFallbackToPin = {
+                fpBurstActive = false
+                showPinPad = true
+            }
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(config.lockScreenRequireAuth, showPinPad) {
+                if (showPinPad) return@pointerInput
+                detectVerticalDragGestures(
+                    onDragEnd = {
+                        if (pullUpY < -90f) {
+                            pullUpY = 0f
+                            if (config.lockScreenRequireAuth) {
+                                showPinPad = true
+                            } else {
+                                onUnlock()
+                            }
+                        } else {
+                            pullUpY = 0f
+                        }
+                    },
+                    onDragCancel = { pullUpY = 0f },
+                    onVerticalDrag = { _, dragAmount ->
+                        if (dragAmount < 0f || pullUpY < 0f) {
+                            pullUpY = (pullUpY + dragAmount).coerceAtMost(0f)
+                        }
+                    }
+                )
+            }
+    ) {
         BharatWallpaperBackdrop(
             style = config.wallpaperStyle,
             weather = weather,
             modifier = Modifier.fillMaxSize()
         )
 
-        // Depth Effect Clock Layer (Clock rendered BEFORE foreground depth silhouette!)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(top = 44.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = dateText,
-                    color = Color.White.copy(alpha = 0.88f),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = "• ${weather.tempC}°C",
-                    color = Color.White.copy(alpha = 0.82f),
-                    fontSize = 14.sp,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            when (config.lockClockStyle) {
-                LockClockStyle.NOTHING_DOT -> {
-                    DotMatrixCanvas(
-                        text = timeText,
-                        modifier = Modifier
-                            .width(240.dp)
-                            .height(78.dp)
-                    )
-                }
-                LockClockStyle.SERIF_CLASSIC -> {
-                    Text(
-                        text = timeText,
-                        color = clockColor,
-                        fontSize = 86.sp,
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-2).sp
-                    )
-                }
-                LockClockStyle.IOS_BOLD -> {
-                    Text(
-                        text = timeText,
-                        color = clockColor,
-                        fontSize = 90.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-3).sp
-                    )
-                }
-            }
-        }
-
-        // Foreground Depth Silhouette overlapping lower part of the clock!
-        if (config.depthEffectEnabled) {
-            DepthForegroundLayer(
-                scene = config.depthScene,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.76f)
-                    .align(Alignment.BottomCenter)
-            )
-        }
-
-        // Notifications + In-Display Fingerprint Sensor + Corner Shortcuts
-        Column(
+        // Main Depth Lock Screen Content (slides smoothly up with finger!)
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 22.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.CenterHorizontally
+                .graphicsLayer {
+                    translationY = smoothPullY * 0.45f
+                    alpha = (1f - (-smoothPullY / 480f)).coerceIn(0.45f, 1f)
+                }
         ) {
-            Spacer(modifier = Modifier.height(180.dp))
-
-            // Lock Screen Live Notifications Preview
+            // Depth Effect Clock Layer (Clock rendered BEFORE foreground depth silhouette!)
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(top = 44.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (notifications.isEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Color(0x99141820))
-                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        TirangaMiniEmblem(size = 30.dp)
-                        Column {
-                            Text("BharatOS 2.0 • Tiranga Edition", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = if (config.language == "bn") "আনলক করতে নিচে ফিঙ্গারপ্রিন্টে ট্যাপ করুন" else "Touch fingerprint sensor below to unlock",
-                                color = Color.White.copy(alpha = 0.72f),
-                                fontSize = 11.sp
-                            )
-                        }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        if (fpVerifiedUnlock) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = if (fpVerifiedUnlock) Color(0xFF34D399) else Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = dateText,
+                        color = Color.White.copy(alpha = 0.88f),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "• ${weather.tempC}°C",
+                        color = Color.White.copy(alpha = 0.82f),
+                        fontSize = 14.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                when (config.lockClockStyle) {
+                    LockClockStyle.NOTHING_DOT -> {
+                        DotMatrixCanvas(
+                            text = timeText,
+                            modifier = Modifier.width(240.dp).height(78.dp)
+                        )
                     }
-                } else {
-                    notifications.take(2).forEach { notif ->
-                        Column(
+                    LockClockStyle.SERIF_CLASSIC -> {
+                        Text(
+                            text = timeText,
+                            color = clockColor,
+                            fontSize = 86.sp,
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-2).sp
+                        )
+                    }
+                    LockClockStyle.IOS_BOLD -> {
+                        Text(
+                            text = timeText,
+                            color = clockColor,
+                            fontSize = 90.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-3).sp
+                        )
+                    }
+                }
+            }
+
+            if (config.depthEffectEnabled) {
+                DepthForegroundLayer(
+                    scene = config.depthScene,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.76f)
+                        .align(Alignment.BottomCenter)
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 22.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Spacer(modifier = Modifier.height(180.dp))
+
+                // Notifications Preview
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (notifications.isEmpty()) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(22.dp))
-                                .background(Color(0x9E141820))
+                                .background(Color(0x99141820))
                                 .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
-                                .padding(13.dp)
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(notif.appName, color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                            Text(notif.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            if (notif.text.isNotEmpty()) {
-                                Text(notif.text, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, maxLines = 1)
+                            TirangaMiniEmblem(size = 30.dp)
+                            Column {
+                                Text("BharatOS 2.0 • Tiranga Edition", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = if (bn) "ফিঙ্গারপ্রিন্ট ম্যাচ করুন বা ওপরে টেনে পিন দিন" else "Match fingerprint or swipe up for passcode",
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    } else {
+                        notifications.take(2).forEach { notif ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(Color(0x9E141820))
+                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+                                    .padding(13.dp)
+                            ) {
+                                Text(notif.appName, color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                Text(notif.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                if (notif.text.isNotEmpty()) {
+                                    Text(notif.text, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, maxLines = 1)
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // Bottom: Corner Torch & Camera + Center In-Display Fingerprint Sensor
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                InDisplayFingerprintSensor(
-                    style = config.fingerprintStyle,
-                    active = fpPressed || fpUnlocking,
-                    onTrigger = {
-                        fpPressed = true
-                        fpUnlocking = true
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(if (torchOn) Color.White else Color.White.copy(alpha = 0.16f))
-                            .clickable { onToggleTorch() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Rounded.FlashlightOn,
-                            contentDescription = "Torch",
-                            tint = if (torchOn) Color.Black else Color.White,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-
-                    Text(
-                        text = config.fingerprintStyle.label,
-                        color = Color.White.copy(alpha = 0.58f),
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace
+                // Bottom: In-Display Real Fingerprint Sensor + Corner Shortcuts + Swipe Up Hint
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    InDisplayFingerprintSensor(
+                        style = config.fingerprintStyle,
+                        active = fpBurstActive || fpVerifiedUnlock,
+                        onTrigger = { triggerRealFingerprintAuth() }
                     )
 
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.16f))
-                            .clickable {
-                                onUnlock()
-                                DeviceSystemHelper.openCamera(context)
-                            },
-                        contentAlignment = Alignment.Center
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.CameraAlt, contentDescription = "Camera", tint = Color.White, modifier = Modifier.size(22.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(if (torchOn) Color.White else Color.White.copy(alpha = 0.16f))
+                                .clickable { onToggleTorch() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.FlashlightOn,
+                                contentDescription = "Torch",
+                                tint = if (torchOn) Color.Black else Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.clickable {
+                                if (config.lockScreenRequireAuth) showPinPad = true else onUnlock()
+                            }
+                        ) {
+                            Text(
+                                text = if (bn) "↑ ওপরে টেনে আনলক / পিন" else "↑ Swipe up to unlock",
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .width(108.dp)
+                                    .height(4.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.65f))
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.16f))
+                                .clickable {
+                                    DeviceSystemHelper.openCamera(context)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.CameraAlt, contentDescription = "Camera", tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
                     }
                 }
             }
+        }
+
+        // Smooth Swipe-Up PIN Passcode Overlay on Lock Screen
+        AnimatedVisibility(
+            visible = showPinPad,
+            enter = slideInVertically(initialOffsetY = { it / 2 }, animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f)) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
+        ) {
+            AppLockAuthOverlay(
+                title = if (bn) "BharatOS স্ক্রিন লক" else "BharatOS Passcode",
+                expectedPin = config.appLockPin,
+                useBiometric = false, // User explicitly swiped up for PIN; FP button inside pad can still trigger Biometric!
+                lang = config.language,
+                onUnlocked = {
+                    showPinPad = false
+                    fpVerifiedUnlock = true
+                },
+                onDismiss = { showPinPad = false }
+            )
         }
     }
 }

@@ -93,6 +93,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        // Request highest available display refresh rate (90Hz/120Hz/144Hz)
+        DeviceSystemHelper.requestMaxRefreshRate(this)
+
         // Allow BharatOS Depth Lock Screen to render seamlessly on screen wake
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
@@ -411,10 +414,29 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
             modifier = Modifier.fillMaxSize()
         )
 
+        // Smooth iOS / HyperOS Home Depth Zoom-Out when any overlay opens
+        val overlayOpen = showControlCenter || showNotificationCenter || showAppDrawer ||
+            showSettings || showEdgePanel || showHiddenSpace || expandedFolderId != null
+        val homeScale by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (overlayOpen) 0.93f else 1f,
+            animationSpec = spring(dampingRatio = 0.88f, stiffness = 320f),
+            label = "home_depth_scale"
+        )
+        val homeAlpha by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (overlayOpen) 0.65f else 1f,
+            animationSpec = spring(dampingRatio = 0.90f, stiffness = 340f),
+            label = "home_depth_alpha"
+        )
+
         // ================= ULTRA-CLEAN HOME SCREEN =================
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = homeScale
+                    scaleY = homeScale
+                    alpha = homeAlpha
+                }
                 .then(if (config.immersiveStatusBar) Modifier.padding(top = 10.dp) else Modifier.statusBarsPadding())
                 .navigationBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 6.dp),

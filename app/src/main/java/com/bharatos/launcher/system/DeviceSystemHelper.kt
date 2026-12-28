@@ -226,6 +226,47 @@ object DeviceSystemHelper {
         }
     }
 
+    /** Direct Wi-Fi toggle on Android <=9 and floating inline Internet Bottom Sheet on Android 10+ (never opens full Settings). */
+    fun toggleWifiDirect(context: Context): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                if (wm != null) {
+                    @Suppress("DEPRECATION")
+                    val next = !wm.isWifiEnabled
+                    @Suppress("DEPRECATION")
+                    wm.isWifiEnabled = next
+                    vibrateHaptic(context, 16L)
+                    Toast.makeText(context, if (next) "Wi-Fi ON" else "Wi-Fi OFF", Toast.LENGTH_SHORT).show()
+                    return true
+                }
+            }
+            openInternetPanel(context)
+            true
+        } catch (_: Throwable) {
+            openInternetPanel(context)
+            false
+        }
+    }
+
+    /** Request the phone's highest supported display refresh rate (90Hz / 120Hz / 144Hz) for ultra-silky animations. */
+    fun requestMaxRefreshRate(activity: Activity) {
+        try {
+            val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                activity.display
+            } else {
+                @Suppress("DEPRECATION")
+                activity.windowManager.defaultDisplay
+            } ?: return
+            val bestMode = display.supportedModes.maxByOrNull { it.refreshRate } ?: return
+            val lp = activity.window.attributes
+            if (lp.preferredDisplayModeId != bestMode.modeId) {
+                lp.preferredDisplayModeId = bestMode.modeId
+                activity.window.attributes = lp
+            }
+        } catch (_: Throwable) {}
+    }
+
     fun setMediaVolumeFraction(context: Context, fraction: Float) {
         try {
             val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return

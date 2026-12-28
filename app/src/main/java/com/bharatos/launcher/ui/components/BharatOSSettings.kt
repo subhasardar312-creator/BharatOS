@@ -1,6 +1,13 @@
 package com.bharatos.launcher.ui.components
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -84,7 +91,21 @@ fun BharatOSSettingsScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        when (currentPage) {
+        AnimatedContent(
+            targetState = currentPage,
+            transitionSpec = {
+                val forward = targetState != SettingsPage.ROOT
+                if (forward) {
+                    (slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(tween(240)) { -it / 5 } + fadeOut(tween(180)))
+                } else {
+                    (slideInHorizontally(tween(260)) { -it / 3 } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(tween(240)) { it / 3 } + fadeOut(tween(180)))
+                }
+            },
+            label = "settings_nav"
+        ) { page ->
+        when (page) {
             SettingsPage.ROOT -> {
                 Column(
                     modifier = Modifier
@@ -456,6 +477,18 @@ fun BharatOSSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
+                                Text(if (bn) "লক স্ক্রিনে রিয়েল ফিঙ্গারপ্রিন্ট ও পিন" else "Lock Screen Real Fingerprint & PIN", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(if (bn) "ফিঙ্গারপ্রিন্ট ম্যাচ বা সঠিক পিন ছাড়া আনলক হবে না" else "Require enrolled fingerprint match or 4-digit PIN to unlock", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+                            }
+                            Switch(checked = config.lockScreenRequireAuth, onCheckedChange = { onUpdateConfig(config.copy(lockScreenRequireAuth = it)) })
+                        }
+                        SettingsDivider()
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(if (bn) "ইমার্সিভ BharatOS স্ট্যাটাস বার" else "Immersive BharatOS Status Bar", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                 Text(if (bn) "অরিজিনাল স্ট্যাটাস বার লুকিয়ে BharatOS কন্ট্রোল সেন্টার চালু রাখবে" else "Hide stock bar so swipe-down opens BharatOS Control Center", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
                             }
@@ -525,6 +558,7 @@ fun BharatOSSettingsScreen(
                     onBack = { currentPage = SettingsPage.ROOT }
                 )
             }
+        }
         }
     }
 }

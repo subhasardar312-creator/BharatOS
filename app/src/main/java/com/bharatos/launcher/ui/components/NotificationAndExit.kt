@@ -1,5 +1,7 @@
 package com.bharatos.launcher.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,30 +9,38 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bharatos.launcher.system.*
 import java.text.SimpleDateFormat
 import java.util.*
 
-/** Full iOS × BharatOS Notification Center (Opens on Left-Side Swipe Down). */
+/** Full iOS × BharatOS Notification Center with Silky Full-Screen Swipe-Up-to-Home Dismissal. */
 @Composable
 fun BharatNotificationCenterOverlay(
     timeText: String,
@@ -44,28 +54,86 @@ fun BharatNotificationCenterOverlay(
     val context = LocalContext.current
     val bn = lang == "bn"
     val listenerActive = LiveMediaAndNotifBus.isListenerEnabled(context)
+    val listState = rememberLazyListState()
+
+    var pullUpY by remember { mutableFloatStateOf(0f) }
+    val smoothOffsetY by animateFloatAsState(
+        targetValue = pullUpY,
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f),
+        label = "notif_swipe_up"
+    )
+
+    val notifNestedScroll = remember(listState) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < 0f && !listState.canScrollForward) {
+                    pullUpY = (pullUpY + available.y).coerceAtMost(0f)
+                    if (pullUpY < -130f) {
+                        pullUpY = 0f
+                        onDismiss()
+                    }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (pullUpY < -75f) {
+                    pullUpY = 0f
+                    onDismiss()
+                } else {
+                    pullUpY = 0f
+                }
+                return Velocity.Zero
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer {
+                translationY = smoothOffsetY
+                alpha = (1f - (-smoothOffsetY / 520f)).coerceIn(0.45f, 1f)
+            }
             .background(
                 Brush.verticalGradient(
                     listOf(Color(0xEB080B10), Color(0xF20A0D14), Color(0xEB0E121B))
                 )
             )
-            .clickable { onDismiss() }
+            .nestedScroll(notifNestedScroll)
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragEnd = {
+                        if (pullUpY < -80f) {
+                            pullUpY = 0f
+                            onDismiss()
+                        } else {
+                            pullUpY = 0f
+                        }
+                    },
+                    onDragCancel = { pullUpY = 0f },
+                    onVerticalDrag = { _, dragAmount ->
+                        if (dragAmount < 0f || pullUpY < 0f) {
+                            pullUpY = (pullUpY + dragAmount).coerceAtMost(0f)
+                            if (pullUpY < -145f) {
+                                pullUpY = 0f
+                                onDismiss()
+                            }
+                        }
+                    }
+                )
+            }
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .clickable(enabled = false) {}
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                // Top Header with Clock & Switch to Control Center
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -96,12 +164,7 @@ fun BharatNotificationCenterOverlay(
                                 }
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
-                            Text(
-                                text = if (bn) "কন্ট্রোল" else "Control",
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Text(if (bn) "কন্ট্রোল" else "Control", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Box(
                             modifier = Modifier
@@ -123,21 +186,14 @@ fun BharatNotificationCenterOverlay(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (bn) "নোটিফিকেশন সেন্টার" else "Notification Center",
-                        color = Color.White.copy(alpha = 0.9f),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text(if (bn) "নোটিফিকেশন সেন্টার" else "Notification Center", color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     if (!listenerActive) {
                         Text(
                             text = if (bn) "চালু করুন ›" else "Enable ›",
                             color = Color(0xFFFF9933),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clickable {
-                                LiveMediaAndNotifBus.openListenerSettings(context)
-                            }
+                            modifier = Modifier.clickable { LiveMediaAndNotifBus.openListenerSettings(context) }
                         )
                     }
                 }
@@ -157,13 +213,7 @@ fun BharatNotificationCenterOverlay(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Rounded.NotificationsActive, null, tint = Color(0xFFFF9933), modifier = Modifier.size(30.dp))
-                        Text(
-                            text = if (bn) "লাইভ নোটিফিকেশন অ্যাক্সেস চালু করুন" else "Enable Live Notification Access",
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        )
+                        Text(if (bn) "লাইভ নোটিফিকেশন অ্যাক্সেস চালু করুন" else "Enable Live Notification Access", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                         Text(
                             text = if (bn) "এখানে ট্যাপ করে BharatOS-কে অনুমতি দিলে WhatsApp, মেসেজ ও ফোনের সব নোটিফিকেশন এখানেই দেখাবে।" else "Tap here to allow BharatOS to show live messages, calls & media alerts.",
                             color = Color.White.copy(alpha = 0.65f),
@@ -173,14 +223,11 @@ fun BharatNotificationCenterOverlay(
                     }
                 } else if (notifications.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = if (bn) "কোনো নতুন নোটিফিকেশন নেই" else "No new notifications",
-                            color = Color.White.copy(alpha = 0.5f),
-                            fontSize = 13.sp
-                        )
+                        Text(if (bn) "কোনো নতুন নোটিফিকেশন নেই" else "No new notifications", color = Color.White.copy(alpha = 0.5f), fontSize = 13.sp)
                     }
                 } else {
                     LazyColumn(
+                        state = listState,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
@@ -216,18 +263,18 @@ fun BharatNotificationCenterOverlay(
                 }
             }
 
-            // Bottom Home Bar Handle (Swipe up or tap to close)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures { _, dragAmount ->
-                            if (dragAmount < -22f) onDismiss()
-                        }
-                    }
-                    .padding(top = 12.dp, bottom = 4.dp),
-                contentAlignment = Alignment.Center
+            // Bottom Home Bar Handle
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Text(
+                    text = if (bn) "↑ ওপরে টানলে হোম স্ক্রিন" else "↑ Swipe up for Home",
+                    color = Color.White.copy(alpha = 0.42f),
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+                Spacer(modifier = Modifier.height(6.dp))
                 Box(
                     modifier = Modifier
                         .width(120.dp)
@@ -241,7 +288,7 @@ fun BharatNotificationCenterOverlay(
     }
 }
 
-/** Built-In "Exit to Original OS" App Tile & Dialog so user can smoothly exit BharatOS anytime. */
+/** Built-In "Exit to Original OS" Dialog so user can smoothly exit BharatOS anytime. */
 @Composable
 fun ExitOriginalOsDialog(
     lang: String,
@@ -255,13 +302,8 @@ fun ExitOriginalOsDialog(
         containerColor = Color(0xFF141821),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Rounded.ExitToApp, null, tint = Color(0xFFFF9933), modifier = Modifier.size(24.dp))
-                Text(
-                    text = if (bn) "ফোনের অরিজিনাল OS" else "Exit to Original OS",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp
-                )
+                Icon(Icons.AutoMirrored.Rounded.ExitToApp, null, tint = Color(0xFFFF9933), modifier = Modifier.size(24.dp))
+                Text(if (bn) "ফোনের অরিজিনাল OS" else "Exit to Original OS", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
         },
         text = {
@@ -272,34 +314,19 @@ fun ExitOriginalOsDialog(
                     fontSize = 13.sp
                 )
                 Button(
-                    onClick = {
-                        onDismiss()
-                        onSwitchDefaultLauncher()
-                    },
+                    onClick = { onDismiss(); onSwitchDefaultLauncher() },
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = if (bn) "অরিজিনাল হোম OS সিলেক্ট করুন" else "Switch Default Home OS",
-                        color = Color.Black,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    )
+                    Text(if (bn) "অরিজিনাল হোম OS সিলেক্ট করুন" else "Switch Default Home OS", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 OutlinedButton(
-                    onClick = {
-                        onDismiss()
-                        onMinimizeToOriginalOs()
-                    },
+                    onClick = { onDismiss(); onMinimizeToOriginalOs() },
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = if (bn) "সাময়িকভাবে বেরিয়ে যান (Minimize)" else "Temporarily Exit (Minimize)",
-                        color = Color.White,
-                        fontSize = 12.sp
-                    )
+                    Text(if (bn) "সাময়িকভাবে বেরিয়ে যান (Minimize)" else "Temporarily Exit (Minimize)", color = Color.White, fontSize = 12.sp)
                 }
             }
         },

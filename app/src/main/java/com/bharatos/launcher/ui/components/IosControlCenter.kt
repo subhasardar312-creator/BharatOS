@@ -35,6 +35,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -42,8 +45,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.geometry.Offset
 import com.bharatos.launcher.data.ControlShortcut
 import com.bharatos.launcher.data.LauncherConfig
 import com.bharatos.launcher.data.RoutineMode
@@ -86,6 +91,40 @@ fun IosControlCenterOverlay(
     var editMode by remember { mutableStateOf(false) }
     val playing = if (liveMedia.hasActiveSession) liveMedia.isPlaying else metrics.isMusicActive
 
+    // Silky finger-tracking Swipe-Up-to-Home from ANYWHERE inside Control Center!
+    val scrollState = rememberScrollState()
+    var pullUpOffset by remember { mutableFloatStateOf(0f) }
+    val smoothOffsetY by animateFloatAsState(
+        targetValue = pullUpOffset,
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f),
+        label = "cc_swipe_up"
+    )
+    val ccNestedScroll = remember(scrollState, editMode) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (!editMode && available.y < 0f && !scrollState.canScrollForward) {
+                    pullUpOffset = (pullUpOffset + available.y).coerceAtMost(0f)
+                    if (pullUpOffset < -130f) {
+                        pullUpOffset = 0f
+                        onDismiss()
+                    }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (!editMode && pullUpOffset < -75f) {
+                    pullUpOffset = 0f
+                    onDismiss()
+                } else {
+                    pullUpOffset = 0f
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
     val bgBrush = when (config.ccGlassStyle) {
         1 -> Brush.verticalGradient(listOf(Color(0xB80E1219), Color(0xC80A0D13), Color(0xB811161F)))
         2 -> Brush.verticalGradient(listOf(Color(0xEB26150B), Color(0xF00B0F17), Color(0xEB0A2116)))
@@ -99,7 +138,12 @@ fun IosControlCenterOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer {
+                translationY = smoothOffsetY
+                alpha = (1f - (-smoothOffsetY / 520f)).coerceIn(0.45f, 1f)
+            }
             .background(bgBrush)
+            .nestedScroll(ccNestedScroll)
             .clickable { if (!editMode) onDismiss() }
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -108,7 +152,7 @@ fun IosControlCenterOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .clickable(enabled = false) {}
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -282,7 +326,8 @@ fun IosControlCenterOverlay(
                                 icon = Icons.Rounded.CellTower,
                                 active = true,
                                 activeColor = IosGreen,
-                                onClick = { DeviceSystemHelper.openMobileDataSettings(context) }
+                                onClick = { DeviceSystemHelper.openInternetPanel(context) },
+                                onLongClick = { DeviceSystemHelper.openMobileDataSettings(context) }
                             )
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -290,7 +335,11 @@ fun IosControlCenterOverlay(
                                 icon = Icons.Rounded.Wifi,
                                 active = metrics.isWifiOn,
                                 activeColor = IosBlue,
-                                onClick = { DeviceSystemHelper.openInternetPanel(context) }
+                                onClick = {
+                                    DeviceSystemHelper.toggleWifiDirect(context)
+                                    onRefreshMetrics()
+                                },
+                                onLongClick = { DeviceSystemHelper.openInternetPanel(context) }
                             )
                             // DIRECT BLUETOOTH TOGGLE (Tap = Direct ON/OFF, Long-Press = Bluetooth Settings)
                             IosCircleToggle(

@@ -1,7 +1,7 @@
 {
-  "versionCode": 7,
-  "versionName": "2.2.0-TirangaEdition",
+  "versionCode": 8,
+  "versionName": "2.3.0-TirangaEdition",
   "releaseDate": "2026-12-28",
-  "apkUrl": "https://github.com/subhasardar312-creator/BharatOS/raw/main/releases/BharatOS-v2.2.0-TirangaEdition.apk",
-  "changelog": "BharatOS 2.2.0 • Tiranga Edition: Smooth swipe-down from App Drawer back to Home Screen, 12 customizable iOS Control Center phone shortcuts (Torch, Timer, UPI, Camera, Silent/Ring, Hotspot, Battery Saver, Calculator, Location, Screen Cast, Lock, Vault), inline iOS 18 Control Center Edit Mode, direct Bluetooth & Silent toggles, and ultra-smooth spring animations!"
+  "apkUrl": "https://github.com/subhasardar312-creator/BharatOS/raw/main/releases/BharatOS-v2.3.0-TirangaEdition.apk",
+  "changelog": "BharatOS 2.3.0 • Tiranga Edition: Native 120Hz peak refresh rate & Home Screen depth zoom-out animations, iOS horizontal slide transitions in Settings, full-screen finger-tracking Swipe-Up-to-Home from Control Center & Notification Center, inline Wi-Fi/5G/Bluetooth toggles, and real hardware Fingerprint matching + Swipe-Up 4-digit Passcode Lock on Lock Screen!"
 }

@@ -138,6 +138,7 @@ data class LauncherConfig(
     val chargingStyle: ChargingStyle = ChargingStyle.TIRANGA_TURBO,
     val showChargingAnimOnPlug: Boolean = true,
     val lockScreenOnWake: Boolean = true,
+    val lockScreenRequireAuth: Boolean = true,
     val immersiveStatusBar: Boolean = true,
     val ccShortcutIds: List<String> = ControlShortcut.DEFAULT_IDS,
     val ccShowMedia: Boolean = true,
@@ -187,6 +188,7 @@ class LauncherPrefs(context: Context) {
             chargingStyle = ChargingStyle.fromId(prefs.getString("charge_style", ChargingStyle.TIRANGA_TURBO.id)),
             showChargingAnimOnPlug = prefs.getBoolean("charge_anim_plug", true),
             lockScreenOnWake = prefs.getBoolean("lock_on_wake", true),
+            lockScreenRequireAuth = prefs.getBoolean("lock_require_auth", true),
             immersiveStatusBar = prefs.getBoolean("immersive_status_bar", true),
             ccShortcutIds = ccIds,
             ccShowMedia = prefs.getBoolean("cc_show_media", true),
@@ -219,6 +221,7 @@ class LauncherPrefs(context: Context) {
             .putString("charge_style", config.chargingStyle.id)
             .putBoolean("charge_anim_plug", config.showChargingAnimOnPlug)
             .putBoolean("lock_on_wake", config.lockScreenOnWake)
+            .putBoolean("lock_require_auth", config.lockScreenRequireAuth)
             .putBoolean("immersive_status_bar", config.immersiveStatusBar)
             .putString("cc_shortcuts", config.ccShortcutIds.joinToString(","))
             .putBoolean("cc_show_media", config.ccShowMedia)
