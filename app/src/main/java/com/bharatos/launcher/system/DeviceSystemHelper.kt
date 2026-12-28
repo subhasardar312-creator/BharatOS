@@ -354,6 +354,18 @@ object DeviceSystemHelper {
     }
 
     fun openHomeLauncherSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && context is Activity) {
+            try {
+                val rm = context.getSystemService(Context.ROLE_SERVICE) as? android.app.role.RoleManager
+                if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME) &&
+                    !rm.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)
+                ) {
+                    val intent = rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME)
+                    context.startActivityForResult(intent, 2048)
+                    return
+                }
+            } catch (_: Throwable) {}
+        }
         launchSystemIntent(context, Settings.ACTION_HOME_SETTINGS, Settings.ACTION_SETTINGS)
     }
 

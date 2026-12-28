@@ -4,7 +4,7 @@
 
 ## 📲 Direct APK Download (Android 8.0 – Android 16/17)
 
-👉 **[Download BharatOS-v2.3.0-TirangaEdition.apk (15 MB)](https://github.com/subhasardar312-creator/BharatOS/raw/main/releases/BharatOS-v2.3.0-TirangaEdition.apk)**
+👉 **[Download BharatOS-v2.4.0-TirangaEdition.apk (15 MB)](https://github.com/subhasardar312-creator/BharatOS/raw/main/releases/BharatOS-v2.4.0-TirangaEdition.apk)**
 
 ## ✨ Highlights
 - **iOS Control Center:** 2×2 Connectivity group, live Now Playing media widget, Focus pill, and interactive vertical Brightness & Volume sliders.

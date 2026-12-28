@@ -114,6 +114,14 @@ class MainActivity : ComponentActivity() {
                 // Intentionally consumed at root; Compose BackHandler handles inner overlays first.
             }
         })
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT
+            ) {
+                // Keep Android 13-17 predictive back gesture inside BharatOS!
+                onBackPressedDispatcher.onBackPressed()
+            }
+        }
 
         val pkgFilter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -141,9 +149,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+            onBackPressedDispatcher.onBackPressed()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
+            DeviceSystemHelper.requestMaxRefreshRate(this)
             applyImmersiveMode(this, LauncherPrefs(this).load().immersiveStatusBar)
         }
     }
@@ -195,6 +212,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
 
     val liveMedia by LiveMediaAndNotifBus.mediaState.collectAsState()
     val liveNotifications by LiveMediaAndNotifBus.notifications.collectAsState()
+    val liveActivity by LiveMediaAndNotifBus.liveActivity.collectAsState()
 
     var timeText by remember { mutableStateOf("12:00") }
     var dateText by remember { mutableStateOf("BharatOS") }
@@ -208,6 +226,23 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
     var rotationLocked by remember { mutableStateOf(true) }
     var brightnessFraction by remember { mutableFloatStateOf(0.88f) }
     var smartWidgetPage by remember { mutableIntStateOf(0) }
+
+    // Show Dynamic Island ONLY when music is playing, Zomato/Swiggy/Ride/Call live activity is active, or Timer is running!
+    val hasDynamicIslandActivity = (liveMedia.hasActiveSession && liveMedia.isPlaying) ||
+        liveActivity != null ||
+        timerRunning
+
+    LaunchedEffect(hasDynamicIslandActivity) {
+        if (!hasDynamicIslandActivity) islandExpanded = false
+    }
+
+    // Prompt 1-tap Default Home OS popup once if BharatOS is not yet set as system Home (prevents OEM Back/Home exit!)
+    LaunchedEffect(Unit) {
+        delay(600L)
+        if (!DeviceSystemHelper.isDefaultHomeLauncher(context)) {
+            DeviceSystemHelper.openHomeLauncherSettings(context)
+        }
+    }
 
     // Full OS Overlays
     var showControlCenter by remember { mutableStateOf(false) }
@@ -490,30 +525,37 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                     }
                 }
 
-                // Center Dynamic Island
-                DynamicIslandBar(
-                    expanded = islandExpanded,
-                    metrics = metrics,
-                    liveMedia = liveMedia,
-                    notifCount = liveNotifications.size,
-                    timerSeconds = timerSeconds,
-                    timerRunning = timerRunning,
-                    torchOn = torchOn,
-                    nothingMono = config.nothingMonochrome,
-                    lang = config.language,
-                    onToggleExpand = { islandExpanded = !islandExpanded },
-                    onStartTimerPreset = { sec -> timerSeconds = sec; timerRunning = true },
-                    onToggleTimer = {
-                        if (timerSeconds <= 0) timerSeconds = 60
-                        timerRunning = !timerRunning
-                    },
-                    onToggleTorch = {
-                        val next = !torchOn
-                        if (DeviceSystemHelper.setTorch(context, next)) torchOn = next
-                    },
-                    onToggleMono = { updateConfig(config.copy(nothingMonochrome = !config.nothingMonochrome)) },
-                    onOpenSettings = { islandExpanded = false; showSettings = true }
-                )
+                // Center Dynamic Island — Hidden completely when idle! Appears smoothly ONLY for Music, Zomato/Swiggy/Ride Live Activity, or Timer
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = hasDynamicIslandActivity,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    enter = scaleIn(initialScale = 0.72f, animationSpec = spring(dampingRatio = 0.8f, stiffness = 360f)) + fadeIn(),
+                    exit = scaleOut(targetScale = 0.72f) + fadeOut()
+                ) {
+                    DynamicIslandBar(
+                        expanded = islandExpanded,
+                        metrics = metrics,
+                        liveMedia = liveMedia,
+                        liveActivity = liveActivity,
+                        timerSeconds = timerSeconds,
+                        timerRunning = timerRunning,
+                        torchOn = torchOn,
+                        nothingMono = config.nothingMonochrome,
+                        lang = config.language,
+                        onToggleExpand = { islandExpanded = !islandExpanded },
+                        onStartTimerPreset = { sec -> timerSeconds = sec; timerRunning = true },
+                        onToggleTimer = {
+                            if (timerSeconds <= 0) timerSeconds = 60
+                            timerRunning = !timerRunning
+                        },
+                        onToggleTorch = {
+                            val next = !torchOn
+                            if (DeviceSystemHelper.setTorch(context, next)) torchOn = next
+                        },
+                        onToggleMono = { updateConfig(config.copy(nothingMonochrome = !config.nothingMonochrome)) },
+                        onOpenSettings = { islandExpanded = false; showSettings = true }
+                    )
+                }
             }
 
             // Middle: Smooth Multi-Page HorizontalPager (Swipe Right/Left for More Apps!)

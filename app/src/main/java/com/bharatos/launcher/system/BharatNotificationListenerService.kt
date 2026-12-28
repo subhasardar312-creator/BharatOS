@@ -35,12 +35,25 @@ data class LiveNotificationItem(
     val postTime: Long
 )
 
+/** Live Activity pill data (Zomato, Swiggy, Blinkit, Zepto, Uber, Ola, Rapido, Calls, Maps, Ongoing). */
+data class LiveActivityBanner(
+    val packageName: String,
+    val appName: String,
+    val title: String,
+    val subtitle: String,
+    val badge: String, // e.g., "FOOD", "RIDE", "CALL", "LIVE"
+    val accentHex: Long
+)
+
 object LiveMediaAndNotifBus {
     private val _mediaState = MutableStateFlow(LiveMediaState())
     val mediaState: StateFlow<LiveMediaState> = _mediaState
 
     private val _notifications = MutableStateFlow<List<LiveNotificationItem>>(emptyList())
     val notifications: StateFlow<List<LiveNotificationItem>> = _notifications
+
+    private val _liveActivity = MutableStateFlow<LiveActivityBanner?>(null)
+    val liveActivity: StateFlow<LiveActivityBanner?> = _liveActivity
 
     @Volatile
     private var activeController: MediaController? = null
@@ -52,6 +65,10 @@ object LiveMediaAndNotifBus {
 
     fun updateNotifications(items: List<LiveNotificationItem>) {
         _notifications.value = items
+    }
+
+    fun updateLiveActivity(banner: LiveActivityBanner?) {
+        _liveActivity.value = banner
     }
 
     fun playPause(): Boolean {
@@ -105,6 +122,22 @@ class BharatNotificationListenerService : NotificationListenerService() {
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
         syncMediaControllers(controllers)
     }
+
+    // Known Indian & global live-tracking apps that should trigger Dynamic Island automatically
+    private val liveActivityPackages = mapOf(
+        "com.application.zomato" to Pair("ZOMATO", 0xFFE23744L),
+        "in.swiggy.android" to Pair("SWIGGY", 0xFFFC8019L),
+        "com.grofers.customerapp" to Pair("BLINKIT", 0xFFF8CB46L),
+        "com.zeptoconsumerapp" to Pair("ZEPTO", 0xFF8B5CF6L),
+        "com.ubercab" to Pair("UBER", 0xFF38BDF8L),
+        "com.olacabs.customer" to Pair("OLA", 0xFF22C55EL),
+        "com.rapido.passenger" to Pair("RAPIDO", 0xFFFACC15L),
+        "com.google.android.apps.maps" to Pair("MAPS", 0xFF34D399L),
+        "com.google.android.dialer" to Pair("CALL", 0xFF22C55EL),
+        "com.samsung.android.incallui" to Pair("CALL", 0xFF22C55EL),
+        "com.android.incallui" to Pair("CALL", 0xFF22C55EL),
+        "com.whatsapp" to Pair("CALL", 0xFF25D366L)
+    )
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -176,17 +209,78 @@ class BharatNotificationListenerService : NotificationListenerService() {
     private fun refreshActiveNotifications() {
         try {
             val pm = packageManager
-            val items = activeNotifications.orEmpty()
+            val all = activeNotifications.orEmpty().filter { it.packageName != packageName }
+
+            // 1. Detect Live Activity for Dynamic Island (Zomato, Swiggy, Rides, Calls, Navigation, Ongoing Order Tracking)
+            var foundLive: LiveActivityBanner? = null
+            for (sbn in all.sortedByDescending { it.postTime }) {
+                val pkg = sbn.packageName
+                val notif = sbn.notification ?: continue
+                val extras = notif.extras ?: continue
+                val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+                val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+                if (title.isEmpty() && text.isEmpty()) continue
+
+                val lowerPkg = pkg.lowercase()
+                val lowerContent = "$title $text".lowercase()
+                val known = liveActivityPackages[pkg]
+
+                val isDeliveryOrRide = known != null && (
+                    sbn.isOngoing ||
+                        lowerPkg.contains("zomato") ||
+                        lowerPkg.contains("swiggy") ||
+                        lowerPkg.contains("grofers") ||
+                        lowerPkg.contains("zepto") ||
+                        lowerPkg.contains("uber") ||
+                        lowerPkg.contains("ola") ||
+                        lowerPkg.contains("rapido") ||
+                        notif.category == Notification.CATEGORY_CALL ||
+                        notif.category == Notification.CATEGORY_NAVIGATION
+                    )
+                val isGenericLiveOrder = sbn.isOngoing && (
+                    lowerContent.contains("arriving") ||
+                        lowerContent.contains("order") ||
+                        lowerContent.contains("delivery") ||
+                        lowerContent.contains("mins") ||
+                        lowerContent.contains("min away") ||
+                        lowerContent.contains("picked up") ||
+                        lowerContent.contains("preparing") ||
+                        lowerContent.contains("ride") ||
+                        notif.category == Notification.CATEGORY_CALL ||
+                        notif.category == Notification.CATEGORY_NAVIGATION ||
+                        notif.category == Notification.CATEGORY_STOPWATCH
+                    )
+
+                if (isDeliveryOrRide || isGenericLiveOrder) {
+                    val appLabel = try {
+                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                    } catch (_: Throwable) {
+                        pkg.substringAfterLast('.')
+                    }
+                    foundLive = LiveActivityBanner(
+                        packageName = pkg,
+                        appName = appLabel,
+                        title = title.ifEmpty { appLabel },
+                        subtitle = text.ifEmpty { appLabel },
+                        badge = known?.first ?: "LIVE",
+                        accentHex = known?.second ?: 0xFFFF9933L
+                    )
+                    break
+                }
+            }
+            LiveMediaAndNotifBus.updateLiveActivity(foundLive)
+
+            // 2. Standard Notification Center items
+            val items = all
                 .asSequence()
-                .filter { !it.isOngoing && it.packageName != packageName }
+                .filter { !it.isOngoing }
                 .mapNotNull { sbn ->
                     val extras = sbn.notification?.extras ?: return@mapNotNull null
                     val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
                     val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
                     if (title.isEmpty() && text.isEmpty()) return@mapNotNull null
                     val appLabel = try {
-                        val ai = pm.getApplicationInfo(sbn.packageName, 0)
-                        pm.getApplicationLabel(ai).toString()
+                        pm.getApplicationLabel(pm.getApplicationInfo(sbn.packageName, 0)).toString()
                     } catch (_: Throwable) {
                         sbn.packageName.substringAfterLast('.')
                     }
@@ -200,7 +294,7 @@ class BharatNotificationListenerService : NotificationListenerService() {
                     )
                 }
                 .sortedByDescending { it.postTime }
-                .take(12)
+                .take(15)
                 .toList()
             LiveMediaAndNotifBus.updateNotifications(items)
         } catch (_: Throwable) {}

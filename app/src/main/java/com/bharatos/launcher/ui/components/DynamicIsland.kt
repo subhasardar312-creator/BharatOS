@@ -1,5 +1,6 @@
 package com.bharatos.launcher.ui.components
 
+import android.content.Intent
 import android.view.KeyEvent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
@@ -36,7 +37,7 @@ fun DynamicIslandBar(
     expanded: Boolean,
     metrics: DeviceMetrics,
     liveMedia: LiveMediaState,
-    notifCount: Int,
+    liveActivity: LiveActivityBanner?,
     timerSeconds: Int,
     timerRunning: Boolean,
     torchOn: Boolean,
@@ -51,6 +52,7 @@ fun DynamicIslandBar(
 ) {
     val context = LocalContext.current
     val shape = RoundedCornerShape(if (expanded) 30.dp else 50.dp)
+    val musicActive = liveMedia.hasActiveSession && liveMedia.isPlaying
 
     Box(
         modifier = Modifier
@@ -66,10 +68,10 @@ fun DynamicIslandBar(
                         stiffness = Spring.StiffnessMediumLow
                     )
                 )
-                .then(if (expanded) Modifier.fillMaxWidth() else Modifier.widthIn(min = 152.dp, max = 228.dp))
+                .then(if (expanded) Modifier.fillMaxWidth() else Modifier.widthIn(min = 152.dp, max = 232.dp))
                 .clip(shape)
                 .background(Color(0xF508090C))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+                .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
                 .clickable { onToggleExpand() }
                 .padding(horizontal = if (expanded) 16.dp else 14.dp, vertical = if (expanded) 14.dp else 7.dp)
         ) {
@@ -90,19 +92,19 @@ fun DynamicIslandBar(
                                 .clip(CircleShape)
                                 .background(
                                     when {
-                                        liveMedia.isPlaying -> Color(0xFF34D399)
+                                        liveActivity != null -> Color(liveActivity.accentHex)
+                                        musicActive -> Color(0xFF34D399)
                                         timerRunning -> Color(0xFFFBBF24)
-                                        metrics.isCharging -> Color(0xFF34D399)
                                         else -> NothingRed
                                     }
                                 )
                         )
                         Text(
                             text = when {
-                                liveMedia.hasActiveSession && liveMedia.title.isNotBlank() -> liveMedia.title
+                                liveActivity != null -> liveActivity.title
+                                musicActive && liveMedia.title.isNotBlank() -> liveMedia.title
                                 timerRunning -> formatCountdown(timerSeconds)
-                                metrics.isCharging -> "${metrics.batteryPct}% ⚡"
-                                else -> "BharatOS"
+                                else -> "Live"
                             },
                             color = Color.White,
                             fontSize = 11.sp,
@@ -115,20 +117,93 @@ fun DynamicIslandBar(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = when {
-                            liveMedia.isPlaying -> "♫"
-                            notifCount > 0 -> "$notifCount"
+                            liveActivity != null -> liveActivity.badge
+                            musicActive -> "♫"
                             timerRunning -> "TMR"
-                            else -> "2.0"
+                            else -> "LIVE"
                         },
-                        color = if (liveMedia.isPlaying) Color(0xFF34D399) else Color.White.copy(alpha = 0.6f),
+                        color = when {
+                            liveActivity != null -> Color(liveActivity.accentHex)
+                            musicActive -> Color(0xFF34D399)
+                            else -> Color(0xFFFBBF24)
+                        },
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold
                     )
                 }
             } else {
-                // Expanded Live Media Row (if NotificationListener active) OR Live Timer
-                if (liveMedia.hasActiveSession) {
+                // Expanded Card: 1) Zomato/Swiggy/Ride/Call Live Activity, 2) Live Music, or 3) Active Timer
+                if (liveActivity != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(liveActivity.accentHex).copy(alpha = 0.22f))
+                                .border(1.dp, Color(liveActivity.accentHex).copy(alpha = 0.6f), RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                when (liveActivity.badge) {
+                                    "ZOMATO", "SWIGGY", "BLINKIT", "ZEPTO" -> Icons.Rounded.DeliveryDining
+                                    "UBER", "OLA", "RAPIDO" -> Icons.Rounded.LocalTaxi
+                                    "CALL" -> Icons.Rounded.Call
+                                    "MAPS" -> Icons.Rounded.Navigation
+                                    else -> Icons.Rounded.NotificationsActive
+                                },
+                                contentDescription = null,
+                                tint = Color(liveActivity.accentHex),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${liveActivity.appName} • ${liveActivity.badge}",
+                                color = Color(liveActivity.accentHex),
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = liveActivity.title,
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = liveActivity.subtitle,
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 11.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color(liveActivity.accentHex))
+                                .clickable {
+                                    val launch = context.packageManager.getLaunchIntentForPackage(liveActivity.packageName)
+                                    if (launch != null) {
+                                        context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Text("Open", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                } else if (musicActive) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -138,9 +213,7 @@ fun DynamicIslandBar(
                             Image(
                                 bitmap = liveMedia.albumArt,
                                 contentDescription = null,
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp))
                             )
                         } else {
                             Box(
@@ -155,21 +228,8 @@ fun DynamicIslandBar(
                         }
 
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = liveMedia.title,
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = liveMedia.artist,
-                                color = Color.White.copy(alpha = 0.62f),
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Text(liveMedia.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(liveMedia.artist, color = Color.White.copy(alpha = 0.62f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -229,8 +289,8 @@ fun DynamicIslandBar(
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IslandChip(text = "1m", onClick = { onStartTimerPreset(60) })
-                            IslandChip(text = "3m", onClick = { onStartTimerPreset(180) })
+                            IslandChip("1m") { onStartTimerPreset(60) }
+                            IslandChip("3m") { onStartTimerPreset(180) }
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
@@ -238,19 +298,13 @@ fun DynamicIslandBar(
                                     .clickable { onToggleTimer() }
                                     .padding(horizontal = 12.dp, vertical = 7.dp)
                             ) {
-                                Text(
-                                    text = if (timerRunning) "Pause" else "Start",
-                                    color = Color.Black,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Text(if (timerRunning) "Pause" else "Start", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                 }
 
-                // Bottom Live Actions Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
