@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,6 +31,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -387,42 +390,132 @@ fun AppDrawerOverlay(
         if (query.isBlank()) apps
         else apps.filter { it.label.contains(query, ignoreCase = true) }
     }
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    var rawPullY by remember { mutableFloatStateOf(0f) }
+    val animatedOffsetY by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = rawPullY,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.85f,
+            stiffness = 420f
+        ),
+        label = "drawer_pull"
+    )
+
+    // Overscroll NestedScrollConnection: when grid is at top, pulling down smoothly dismisses App Drawer!
+    val nestedConnection = remember(gridState) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset,
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource
+            ): androidx.compose.ui.geometry.Offset {
+                val atTop = gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
+                if (atTop && available.y > 0f) {
+                    rawPullY = (rawPullY + available.y).coerceAtLeast(0f)
+                    if (rawPullY > 155f) {
+                        rawPullY = 0f
+                        onDismiss()
+                    }
+                    return androidx.compose.ui.geometry.Offset(0f, available.y)
+                }
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+
+            override suspend fun onPostFling(
+                consumed: androidx.compose.ui.unit.Velocity,
+                available: androidx.compose.ui.unit.Velocity
+            ): androidx.compose.ui.unit.Velocity {
+                if (rawPullY > 95f) {
+                    rawPullY = 0f
+                    onDismiss()
+                } else {
+                    rawPullY = 0f
+                }
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xF00B0D11))
+            .graphicsLayer {
+                translationY = animatedOffsetY
+                alpha = (1f - (animatedOffsetY / 520f)).coerceIn(0.45f, 1f)
+            }
+            .background(Color(0xF20B0D11))
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        Spacer(modifier = Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        // Pull-down Handle + Draggable Header (Swipe down directly returns to Home!)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragEnd = {
+                            if (rawPullY > 90f) {
+                                rawPullY = 0f
+                                onDismiss()
+                            } else {
+                                rawPullY = 0f
+                            }
+                        },
+                        onDragCancel = { rawPullY = 0f },
+                        onVerticalDrag = { _, dragAmount ->
+                            if (dragAmount > 0f || rawPullY > 0f) {
+                                rawPullY = (rawPullY + dragAmount).coerceAtLeast(0f)
+                                if (rawPullY > 170f) {
+                                    rawPullY = 0f
+                                    onDismiss()
+                                }
+                            }
+                        }
+                    )
+                }
         ) {
-            Column {
-                Text(
-                    text = "ONE UI × iOS LIBRARY",
-                    color = Color.White.copy(alpha = 0.5f),
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.4.sp
-                )
-                Text(
-                    text = "${Strings.get(config.language, "all_apps")} (${apps.size})",
-                    color = Color.White,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(44.dp)
+                        .height(5.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.45f))
+                        .clickable { onDismiss() }
                 )
             }
-            IconButton(onClick = onDismiss) {
-                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(28.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = if (config.language == "bn") "নিচে টানলে হোম স্ক্রিন" else "Swipe down for Home",
+                        color = Color.White.copy(alpha = 0.48f),
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        text = "${Strings.get(config.language, "all_apps")} (${apps.size})",
+                        color = Color.White,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(28.dp))
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         OutlinedTextField(
             value = query,
@@ -445,10 +538,13 @@ fun AppDrawerOverlay(
         Spacer(modifier = Modifier.height(14.dp))
 
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Fixed(config.gridColumns),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1f)
+            modifier = Modifier
+                .weight(1f)
+                .nestedScroll(nestedConnection)
         ) {
             items(filtered, key = { it.packageName }) { app ->
                 AppIconCell(

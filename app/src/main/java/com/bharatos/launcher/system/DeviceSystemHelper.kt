@@ -1,14 +1,20 @@
 package com.bharatos.launcher.system
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityManager
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricPrompt
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.CancellationSignal
@@ -21,6 +27,8 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.view.KeyEvent
 import android.widget.Toast
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 
 data class DeviceMetrics(
     val batteryPct: Int = 85,
@@ -32,6 +40,9 @@ data class DeviceMetrics(
     val storageTotalGb: Float = 128.0f,
     val volumeFraction: Float = 0.65f,
     val isMusicActive: Boolean = false,
+    val isBluetoothOn: Boolean = false,
+    val isWifiOn: Boolean = true,
+    val isRingerMuted: Boolean = false,
     val deviceModel: String = Build.MODEL ?: "Bharat Phone",
     val hardwareName: String = Build.HARDWARE ?: "Bharat SoC",
     val kernelVersion: String = System.getProperty("os.version") ?: "6.12-bharat-gki"
@@ -82,6 +93,7 @@ object DeviceSystemHelper {
 
         var volFrac = 0.65f
         var musicActive = false
+        var ringerMuted = false
         try {
             val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             if (audio != null) {
@@ -89,7 +101,20 @@ object DeviceSystemHelper {
                 val cur = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
                 volFrac = (cur.toFloat() / max.toFloat()).coerceIn(0f, 1f)
                 musicActive = audio.isMusicActive
+                ringerMuted = audio.ringerMode != AudioManager.RINGER_MODE_NORMAL
             }
+        } catch (_: Throwable) {}
+
+        var btOn = false
+        try {
+            val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+            btOn = bm?.adapter?.isEnabled == true
+        } catch (_: Throwable) {}
+
+        var wifiOn = true
+        try {
+            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            if (wm != null) wifiOn = wm.isWifiEnabled
         } catch (_: Throwable) {}
 
         val brand = Build.MANUFACTURER?.replaceFirstChar { it.uppercase() }.orEmpty()
@@ -106,10 +131,99 @@ object DeviceSystemHelper {
             storageTotalGb = storageTotal,
             volumeFraction = volFrac,
             isMusicActive = musicActive,
+            isBluetoothOn = btOn,
+            isWifiOn = wifiOn,
+            isRingerMuted = ringerMuted,
             deviceModel = fullModel.ifBlank { "BharatOS Flagship" },
             hardwareName = Build.HARDWARE ?: "Bharat SoC",
             kernelVersion = (System.getProperty("os.version") ?: "6.12-bharat-gki").take(26)
         )
+    }
+
+    /** Direct in-place Bluetooth toggle without opening Settings whenever Android allows it. */
+    @SuppressLint("MissingPermission")
+    fun toggleBluetoothDirect(context: Context): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.BLUETOOTH_CONNECT
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) {
+                    val act = context as? Activity
+                    if (act != null) {
+                        ActivityCompat.requestPermissions(
+                            act,
+                            arrayOf(Manifest.permission.BLUETOOTH_CONNECT),
+                            1042
+                        )
+                        Toast.makeText(context, "Allow Bluetooth permission & tap again", Toast.LENGTH_SHORT).show()
+                        return false
+                    }
+                }
+            }
+
+            val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+            val adapter = bm?.adapter
+            if (adapter == null) {
+                Toast.makeText(context, "Bluetooth not supported", Toast.LENGTH_SHORT).show()
+                return false
+            }
+
+            val currentlyOn = adapter.isEnabled
+            if (!currentlyOn) {
+                @Suppress("DEPRECATION")
+                val enabledDirectly = try { adapter.enable() } catch (_: Throwable) { false }
+                if (enabledDirectly) {
+                    vibrateHaptic(context, 18L)
+                    Toast.makeText(context, "Bluetooth ON", Toast.LENGTH_SHORT).show()
+                    return true
+                }
+                // Android 13+: show inline system popup dialog instead of jumping to full Settings!
+                val reqIntent = Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(reqIntent)
+                true
+            } else {
+                @Suppress("DEPRECATION")
+                val disabledDirectly = try { adapter.disable() } catch (_: Throwable) { false }
+                if (disabledDirectly) {
+                    vibrateHaptic(context, 18L)
+                    Toast.makeText(context, "Bluetooth OFF", Toast.LENGTH_SHORT).show()
+                    return true
+                }
+                // Android 13+ blocks silent disable for non-system apps; fallback gracefully
+                openBluetoothSettings(context)
+                false
+            }
+        } catch (_: Throwable) {
+            openBluetoothSettings(context)
+            false
+        }
+    }
+
+    /** Direct in-place Silent / Vibrate / Normal Ring toggle right inside Control Center. */
+    fun toggleRingerModeDirect(context: Context): Boolean {
+        return try {
+            val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+            val next = if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+                AudioManager.RINGER_MODE_VIBRATE
+            } else {
+                AudioManager.RINGER_MODE_NORMAL
+            }
+            audio.ringerMode = next
+            vibrateHaptic(context, 16L)
+            Toast.makeText(
+                context,
+                if (next == AudioManager.RINGER_MODE_NORMAL) "Sound: Ring ON" else "Sound: Vibrate / Silent",
+                Toast.LENGTH_SHORT
+            ).show()
+            true
+        } catch (_: Throwable) {
+            openSoundSettings(context)
+            false
+        }
     }
 
     fun setMediaVolumeFraction(context: Context, fraction: Float) {
@@ -148,6 +262,7 @@ object DeviceSystemHelper {
                 hasFlash && facingBack
             } ?: cm.cameraIdList.firstOrNull() ?: return false
             cm.setTorchMode(cameraId, enable)
+            vibrateHaptic(context, 16L)
             true
         } catch (_: Throwable) {
             Toast.makeText(context, "Flashlight unavailable on this device", Toast.LENGTH_SHORT).show()
@@ -157,13 +272,44 @@ object DeviceSystemHelper {
 
     fun openCamera(context: Context) {
         try {
-            val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
+            context.startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Throwable) {
             Toast.makeText(context, "Camera app not found", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    fun openCalculatorApp(context: Context): Boolean {
+        val calcPkgs = listOf(
+            "com.google.android.calculator",
+            "com.sec.android.app.popupcalculator",
+            "com.miui.calculator",
+            "com.oneplus.calculator",
+            "com.android.calculator2"
+        )
+        for (pkg in calcPkgs) {
+            val intent = context.packageManager.getLaunchIntentForPackage(pkg)
+            if (intent != null) {
+                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return true
+            }
+        }
+        return false
+    }
+
+    fun openHotspotSettings(context: Context) {
+        launchSystemIntent(context, "android.settings.TETHER_SETTINGS", Settings.ACTION_WIRELESS_SETTINGS)
+    }
+
+    fun openLocationSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_LOCATION_SOURCE_SETTINGS, Settings.ACTION_SETTINGS)
+    }
+
+    fun openCastSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_CAST_SETTINGS, Settings.ACTION_DISPLAY_SETTINGS)
+    }
+
+    fun openBatterySaverSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_BATTERY_SAVER_SETTINGS, Intent.ACTION_POWER_USAGE_SUMMARY)
     }
 
     fun openHomeLauncherSettings(context: Context) {
@@ -209,10 +355,6 @@ object DeviceSystemHelper {
         } else {
             launchSystemIntent(context, Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_SETTINGS)
         }
-    }
-
-    fun openWifiSettings(context: Context) {
-        launchSystemIntent(context, Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_SETTINGS)
     }
 
     fun openAirplaneSettings(context: Context) {

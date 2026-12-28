@@ -700,6 +700,69 @@ private fun PersonalizationStudioPage(
                 }
             }
         }
+
+        // 5. iOS Control Center Customizer Card
+        SettingsGroupCard {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (bn) "iOS কন্ট্রোল সেন্টার কাস্টমাইজ" else "Customize iOS Control Center", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("Frosted", "Crystal", "Tiranga").forEachIndexed { idx, label ->
+                        val active = config.ccGlassStyle == idx
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (active) Color.White else Color.White.copy(alpha = 0.1f))
+                                .clickable { onUpdateConfig(config.copy(ccGlassStyle = idx)) }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(label, color = if (active) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (bn) "মিডিয়া প্লেয়ার কার্ড" else "Now Playing Card", color = Color.White, fontSize = 13.sp)
+                    Switch(checked = config.ccShowMedia, onCheckedChange = { onUpdateConfig(config.copy(ccShowMedia = it)) })
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (bn) "ব্রাইটনেস ও ভলিউম স্লাইডার" else "Brightness & Volume Sliders", color = Color.White, fontSize = 13.sp)
+                    Switch(checked = config.ccShowSliders, onCheckedChange = { onUpdateConfig(config.copy(ccShowSliders = it)) })
+                }
+                Text(if (bn) "শর্টকাট বোতাম বেছে নিন (${config.ccShortcutIds.size}/12):" else "Select Shortcut Buttons (${config.ccShortcutIds.size}/12):", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                ControlShortcut.entries.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        row.forEach { sc ->
+                            val enabled = sc.id in config.ccShortcutIds
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (enabled) Color(0xFF0A84FF) else Color.White.copy(alpha = 0.1f))
+                                    .clickable {
+                                        val next = if (enabled) {
+                                            if (config.ccShortcutIds.size > 1) config.ccShortcutIds - sc.id else config.ccShortcutIds
+                                        } else {
+                                            config.ccShortcutIds + sc.id
+                                        }
+                                        onUpdateConfig(config.copy(ccShortcutIds = next))
+                                    }
+                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = (if (enabled) "✓ " else "+ ") + (if (bn) sc.labelBn else sc.labelEn),
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

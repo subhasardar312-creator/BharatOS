@@ -91,6 +91,29 @@ data class AppFolder(
     val packages: List<String>
 )
 
+enum class ControlShortcut(val id: String, val labelEn: String, val labelBn: String) {
+    TORCH("torch", "Torch", "টর্চ"),
+    TIMER("timer", "Timer", "টাইমার"),
+    UPI("upi", "UPI Pay", "UPI পে"),
+    CAMERA("camera", "Camera", "ক্যামেরা"),
+    SILENT("silent", "Silent/Ring", "সাইলেন্ট"),
+    HOTSPOT("hotspot", "Hotspot", "হটস্পট"),
+    BATTERY_SAVER("battery_saver", "Power Saver", "ব্যাটারি সেভার"),
+    CALCULATOR("calculator", "Calculator", "ক্যালকুলেটর"),
+    LOCATION("location", "Location", "লোকেশন"),
+    CAST("cast", "Screen Cast", "স্ক্রিন কাস্ট"),
+    LOCK_SCREEN("lock_screen", "Lock", "লক স্ক্রিন"),
+    HIDDEN_VAULT("hidden_vault", "Vault", "হাইডেন ভল্ট");
+
+    companion object {
+        val DEFAULT_IDS = listOf(
+            TORCH.id, TIMER.id, UPI.id, CAMERA.id,
+            SILENT.id, HOTSPOT.id, BATTERY_SAVER.id, CALCULATOR.id
+        )
+        fun fromId(id: String): ControlShortcut? = entries.firstOrNull { it.id == id }
+    }
+}
+
 const val DEFAULT_OTA_MANIFEST_URL =
     "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/bharatos-ota.json"
 
@@ -116,6 +139,10 @@ data class LauncherConfig(
     val showChargingAnimOnPlug: Boolean = true,
     val lockScreenOnWake: Boolean = true,
     val immersiveStatusBar: Boolean = true,
+    val ccShortcutIds: List<String> = ControlShortcut.DEFAULT_IDS,
+    val ccShowMedia: Boolean = true,
+    val ccShowSliders: Boolean = true,
+    val ccGlassStyle: Int = 0, // 0=Dark Frosted, 1=Crystal Clear, 2=Tiranga Glass
     val quickNote: String = "BharatOS 2.0 • Tiranga Edition",
     val otaManifestUrl: String = DEFAULT_OTA_MANIFEST_URL
 )
@@ -131,6 +158,13 @@ class LauncherPrefs(context: Context) {
         val locked = prefs.getString("locked_packages", "").orEmpty()
             .split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val savedOta = prefs.getString("ota_manifest_url", "")?.trim().orEmpty()
+        val ccRaw = prefs.getString("cc_shortcuts", null)
+        val ccIds = if (ccRaw.isNullOrBlank()) {
+            ControlShortcut.DEFAULT_IDS
+        } else {
+            ccRaw.split(",").map { it.trim() }.filter { ControlShortcut.fromId(it) != null }
+                .ifEmpty { ControlShortcut.DEFAULT_IDS }
+        }
 
         return LauncherConfig(
             language = prefs.getString("lang", "bn") ?: "bn",
@@ -154,6 +188,10 @@ class LauncherPrefs(context: Context) {
             showChargingAnimOnPlug = prefs.getBoolean("charge_anim_plug", true),
             lockScreenOnWake = prefs.getBoolean("lock_on_wake", true),
             immersiveStatusBar = prefs.getBoolean("immersive_status_bar", true),
+            ccShortcutIds = ccIds,
+            ccShowMedia = prefs.getBoolean("cc_show_media", true),
+            ccShowSliders = prefs.getBoolean("cc_show_sliders", true),
+            ccGlassStyle = prefs.getInt("cc_glass_style", 0).coerceIn(0, 2),
             quickNote = prefs.getString("quick_note", "BharatOS 2.0 • Tiranga Edition") ?: "",
             otaManifestUrl = savedOta.ifBlank { DEFAULT_OTA_MANIFEST_URL }
         )
@@ -182,6 +220,10 @@ class LauncherPrefs(context: Context) {
             .putBoolean("charge_anim_plug", config.showChargingAnimOnPlug)
             .putBoolean("lock_on_wake", config.lockScreenOnWake)
             .putBoolean("immersive_status_bar", config.immersiveStatusBar)
+            .putString("cc_shortcuts", config.ccShortcutIds.joinToString(","))
+            .putBoolean("cc_show_media", config.ccShowMedia)
+            .putBoolean("cc_show_sliders", config.ccShowSliders)
+            .putInt("cc_glass_style", config.ccGlassStyle)
             .putString("quick_note", config.quickNote)
             .putString("ota_manifest_url", config.otaManifestUrl)
             .apply()

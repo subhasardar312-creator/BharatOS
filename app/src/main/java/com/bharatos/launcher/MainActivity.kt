@@ -742,8 +742,11 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
 
         AnimatedVisibility(
             visible = showControlCenter,
-            enter = slideInVertically(initialOffsetY = { -it / 3 }, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { -it / 3 }) + fadeOut()
+            enter = slideInVertically(
+                initialOffsetY = { -it / 4 },
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f)
+            ) + scaleIn(initialScale = 0.94f, animationSpec = silkySpring) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { -it / 4 }) + scaleOut(targetScale = 0.94f) + fadeOut()
         ) {
             IosControlCenterOverlay(
                 config = config,
@@ -777,15 +780,22 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                     islandExpanded = true
                 },
                 onOpenLockScreen = { showLockScreen = true },
+                onOpenHiddenVault = { pendingAuth = PendingAuthAction.OpenHiddenSpace },
+                onOpenSpotlight = { showSpotlight = true },
                 onOpenSettings = { showSettings = true },
+                onUpdateConfig = { updateConfig(it) },
+                onRefreshMetrics = { metrics = DeviceSystemHelper.readMetrics(context) },
                 onDismiss = { showControlCenter = false }
             )
         }
 
         AnimatedVisibility(
             visible = showNotificationCenter,
-            enter = slideInVertically(initialOffsetY = { -it / 3 }, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { -it / 3 }) + fadeOut()
+            enter = slideInVertically(
+                initialOffsetY = { -it / 4 },
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f)
+            ) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { -it / 4 }) + fadeOut()
         ) {
             BharatNotificationCenterOverlay(
                 timeText = timeText,
