@@ -114,6 +114,8 @@ data class LauncherConfig(
     val fingerprintStyle: FingerprintStyle = FingerprintStyle.TIRANGA_RIPPLE,
     val chargingStyle: ChargingStyle = ChargingStyle.TIRANGA_TURBO,
     val showChargingAnimOnPlug: Boolean = true,
+    val lockScreenOnWake: Boolean = true,
+    val immersiveStatusBar: Boolean = true,
     val quickNote: String = "BharatOS 2.0 • Tiranga Edition",
     val otaManifestUrl: String = DEFAULT_OTA_MANIFEST_URL
 )
@@ -150,6 +152,8 @@ class LauncherPrefs(context: Context) {
             fingerprintStyle = FingerprintStyle.fromId(prefs.getString("fp_style", FingerprintStyle.TIRANGA_RIPPLE.id)),
             chargingStyle = ChargingStyle.fromId(prefs.getString("charge_style", ChargingStyle.TIRANGA_TURBO.id)),
             showChargingAnimOnPlug = prefs.getBoolean("charge_anim_plug", true),
+            lockScreenOnWake = prefs.getBoolean("lock_on_wake", true),
+            immersiveStatusBar = prefs.getBoolean("immersive_status_bar", true),
             quickNote = prefs.getString("quick_note", "BharatOS 2.0 • Tiranga Edition") ?: "",
             otaManifestUrl = savedOta.ifBlank { DEFAULT_OTA_MANIFEST_URL }
         )
@@ -176,6 +180,8 @@ class LauncherPrefs(context: Context) {
             .putString("fp_style", config.fingerprintStyle.id)
             .putString("charge_style", config.chargingStyle.id)
             .putBoolean("charge_anim_plug", config.showChargingAnimOnPlug)
+            .putBoolean("lock_on_wake", config.lockScreenOnWake)
+            .putBoolean("immersive_status_bar", config.immersiveStatusBar)
             .putString("quick_note", config.quickNote)
             .putString("ota_manifest_url", config.otaManifestUrl)
             .apply()

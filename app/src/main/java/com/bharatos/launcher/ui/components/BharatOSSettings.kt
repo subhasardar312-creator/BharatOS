@@ -437,11 +437,39 @@ fun BharatOSSettingsScreen(
                                 Text(if (bn) "English" else "বাংলা", color = Color.White, fontSize = 12.sp)
                             }
                         }
+                        SettingsDivider()
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(if (bn) "BharatOS লক স্ক্রিন (স্ক্রিন অন হলে)" else "BharatOS Lock Screen on Wake", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(if (bn) "স্ক্রিন চালু করলেই BharatOS ডেপ্থ লক স্ক্রিন দেখাবে" else "Show BharatOS Depth Lock Screen when screen wakes", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+                            }
+                            Switch(checked = config.lockScreenOnWake, onCheckedChange = { onUpdateConfig(config.copy(lockScreenOnWake = it)) })
+                        }
+                        SettingsDivider()
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(if (bn) "ইমার্সিভ BharatOS স্ট্যাটাস বার" else "Immersive BharatOS Status Bar", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(if (bn) "অরিজিনাল স্ট্যাটাস বার লুকিয়ে BharatOS কন্ট্রোল সেন্টার চালু রাখবে" else "Hide stock bar so swipe-down opens BharatOS Control Center", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+                            }
+                            Switch(checked = config.immersiveStatusBar, onCheckedChange = { onUpdateConfig(config.copy(immersiveStatusBar = it)) })
+                        }
                     }
 
                     SettingsGroupCard {
                         SettingsRowItem(Icons.Rounded.Home, IndiaGreen, if (bn) "BharatOS-কে ডিফল্ট সিস্টেম হোম করুন" else "Set BharatOS as Default System UI", if (bn) "হোম বাটনে চাপলেই সরাসরি BharatOS খুলবে" else "Keep BharatOS active on Home press") {
                             DeviceSystemHelper.openHomeLauncherSettings(context)
+                        }
+                        SettingsDivider()
+                        SettingsRowItem(Icons.Rounded.ExitToApp, Saffron, if (bn) "অরিজিনাল OS-এ ফিরে যান (Exit)" else "Exit to Phone's Original OS", if (bn) "BharatOS থেকে বেরিয়ে ফোনের অরিজিনাল OS-এ প্রবেশ করুন" else "Temporarily leave BharatOS for original OS") {
+                            DeviceSystemHelper.exitToOriginalOs(context)
                         }
                     }
                 }

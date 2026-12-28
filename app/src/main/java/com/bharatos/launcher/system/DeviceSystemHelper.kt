@@ -170,6 +170,39 @@ object DeviceSystemHelper {
         launchSystemIntent(context, Settings.ACTION_HOME_SETTINGS, Settings.ACTION_SETTINGS)
     }
 
+    fun isDefaultHomeLauncher(context: Context): Boolean {
+        return try {
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val resolved = context.packageManager.resolveActivity(intent, 0)
+            resolved?.activityInfo?.packageName == context.packageName
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun exitToOriginalOs(context: Context) {
+        try {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val others = context.packageManager.queryIntentActivities(homeIntent, 0)
+                .filter { it.activityInfo != null && it.activityInfo.packageName != context.packageName }
+            val original = others.firstOrNull()
+            if (original != null) {
+                val launch = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_HOME)
+                    setClassName(original.activityInfo.packageName, original.activityInfo.name)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(launch)
+                return
+            }
+        } catch (_: Throwable) {}
+        try {
+            (context as? Activity)?.moveTaskToBack(true)
+        } catch (_: Throwable) {
+            openHomeLauncherSettings(context)
+        }
+    }
+
     fun openInternetPanel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             launchSystemIntent(context, Settings.Panel.ACTION_INTERNET_CONNECTIVITY, Settings.ACTION_WIFI_SETTINGS)
