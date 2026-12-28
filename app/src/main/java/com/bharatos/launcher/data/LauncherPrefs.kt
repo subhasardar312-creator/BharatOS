@@ -91,6 +91,9 @@ data class AppFolder(
     val packages: List<String>
 )
 
+const val DEFAULT_OTA_MANIFEST_URL =
+    "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/bharatos-ota.json"
+
 data class LauncherConfig(
     val language: String = "bn",
     val nothingMonochrome: Boolean = false,
@@ -112,7 +115,7 @@ data class LauncherConfig(
     val chargingStyle: ChargingStyle = ChargingStyle.TIRANGA_TURBO,
     val showChargingAnimOnPlug: Boolean = true,
     val quickNote: String = "BharatOS 2.0 • Tiranga Edition",
-    val otaManifestUrl: String = ""
+    val otaManifestUrl: String = DEFAULT_OTA_MANIFEST_URL
 )
 
 class LauncherPrefs(context: Context) {
@@ -125,6 +128,7 @@ class LauncherPrefs(context: Context) {
             .split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val locked = prefs.getString("locked_packages", "").orEmpty()
             .split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val savedOta = prefs.getString("ota_manifest_url", "")?.trim().orEmpty()
 
         return LauncherConfig(
             language = prefs.getString("lang", "bn") ?: "bn",
@@ -147,7 +151,7 @@ class LauncherPrefs(context: Context) {
             chargingStyle = ChargingStyle.fromId(prefs.getString("charge_style", ChargingStyle.TIRANGA_TURBO.id)),
             showChargingAnimOnPlug = prefs.getBoolean("charge_anim_plug", true),
             quickNote = prefs.getString("quick_note", "BharatOS 2.0 • Tiranga Edition") ?: "",
-            otaManifestUrl = prefs.getString("ota_manifest_url", "") ?: ""
+            otaManifestUrl = savedOta.ifBlank { DEFAULT_OTA_MANIFEST_URL }
         )
     }
 
