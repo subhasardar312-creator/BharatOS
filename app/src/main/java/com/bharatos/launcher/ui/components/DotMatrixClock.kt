@@ -116,7 +116,7 @@ fun NothingDotClockWidget(
 }
 
 @Composable
-fun DotMatrixCanvas(text: String, modifier: Modifier = Modifier) {
+fun DotMatrixCanvas(text: String, modifier: Modifier = Modifier, dotColor: Color = Color.White) {
     Canvas(modifier = modifier) {
         val colsTotal = text.sumOf { (DOT_PATTERNS[it]?.firstOrNull()?.length ?: 0) + 1 }
         if (colsTotal <= 0) return@Canvas
@@ -136,8 +136,8 @@ fun DotMatrixCanvas(text: String, modifier: Modifier = Modifier) {
                     drawCircle(
                         color = when {
                             on && isColon -> NothingRed
-                            on -> Color.White
-                            else -> Color.White.copy(alpha = 0.08f)
+                            on -> dotColor
+                            else -> dotColor.copy(alpha = 0.10f)
                         },
                         radius = radius,
                         center = Offset(

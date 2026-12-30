@@ -1,7 +1,7 @@
 {
-  "versionCode": 13,
-  "versionName": "2.5.5-TirangaEdition",
+  "versionCode": 14,
+  "versionName": "2.5.6-TirangaEdition",
   "releaseDate": "2026-12-30",
-  "apkUrl": "https://github.com/subhasardar312-creator/BharatOS/raw/main/releases/BharatOS-v2.5.5-TirangaEdition.apk",
-  "changelog": "BharatOS 2.0 • Tiranga Edition (v2.5.5): Settings Icon Red Dot Update Notification Badge (1), Background Auto-Update System with ON/OFF Toggle, iOS 26 Liquid Glass & Frosted Glass Studio (5 glass styles, opacity slider, specular highlight), Live App Icon Sizing (40–68dp), 9 Built-in Native BharatOS Apps (Camera2 Camera, Phone & T9 Dialer, Contacts & Call Logs, Photos Gallery, BharatStore Official App Store with Direct APK & My Apps Uninstall, Calculator, Clock & Notes), and Free Home Screen 2D Drag-and-Drop Reordering with Jiggle Mode & Direct Uninstall!"
+  "apkUrl": "https://github.com/subhasardar312-creator/BharatOS/raw/main/releases/BharatOS-v2.5.6-TirangaEdition.apk",
+  "changelog": "BharatOS 2.0 • Tiranga Edition (v2.5.6): Global Liquid Glass Everywhere (6 styles, 7 tints, opacity & corner radius across Widgets, Settings, Notifications, Drawer, Lock Screen & Apps), Fixed Butter-Smooth 2D Home Screen Drag-and-Drop with Floating Preview & Cross-Page Hopping, 14+ Interactive Liquid Glass Home Widgets Studio, 6-Style Customizable Home Screen Clock, Full Lock Screen Live Customizer Studio (6 fonts, size slider, 8 colors, 3 lock widgets, custom corner shortcuts), Complete App Icon Customization Studio in Settings (6 themes/packs, 6 shapes, 38-72dp size, artwork zoom, label font size, 4/5/6 columns), and Real 8K Offline Nature/Flowers/India/Wildlife Photography Wallpapers + Unlimited Live Online HD Photo Search!"
 }

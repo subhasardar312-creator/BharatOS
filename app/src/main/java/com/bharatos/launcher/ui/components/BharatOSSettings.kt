@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.sp
 import com.bharatos.launcher.data.*
 import com.bharatos.launcher.system.*
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.*
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -95,6 +97,8 @@ private data class SettingsEntryMeta(
     val keywords: String
 )
 
+private val LocalSettingsGlassConfig = compositionLocalOf { LauncherConfig() }
+
 @Composable
 fun BharatOSSettingsScreen(
     config: LauncherConfig,
@@ -106,8 +110,10 @@ fun BharatOSSettingsScreen(
     onVolumeChange: (Float) -> Unit,
     onUpdateConfig: (LauncherConfig) -> Unit,
     onOpenWallpaperGallery: () -> Unit,
+    onOpenWidgetGallery: () -> Unit = {},
     onOpenBharatStore: () -> Unit = {},
     onEnterHomeEditMode: () -> Unit = {},
+    initialPageKey: String? = null,
     availableOtaUpdate: OtaReleaseInfo? = null,
     onOtaChecked: (OtaReleaseInfo?) -> Unit = {},
     onPreviewLockScreen: () -> Unit,
@@ -118,7 +124,16 @@ fun BharatOSSettingsScreen(
 ) {
     val context = LocalContext.current
     val bn = config.language == "bn"
-    var currentPage by remember { mutableStateOf(SettingsPage.ROOT) }
+    val startPage = remember(initialPageKey) {
+        when (initialPageKey) {
+            "theme", "icons", "glass" -> SettingsPage.WALLPAPER_THEME
+            "home", "clock" -> SettingsPage.HOME_GESTURES
+            "lock" -> SettingsPage.LOCK_AOD
+            "update" -> SettingsPage.SYSTEM_UPDATE
+            else -> SettingsPage.ROOT
+        }
+    }
+    var currentPage by remember(initialPageKey) { mutableStateOf(startPage) }
     var searchQuery by remember { mutableStateOf("") }
 
     // Pressing Back inside a sub-page navigates back to Settings Root instead of exiting Settings
@@ -137,21 +152,21 @@ fun BharatOSSettingsScreen(
             ),
             SettingsEntryMeta(
                 SettingsPage.WALLPAPER_THEME, 1, Icons.Rounded.AutoAwesome, Saffron,
-                "লিকুইড গ্লাস, ওয়ালপেপার ও আইকন সাইজ", "Liquid Glass, Wallpapers & Icon Size",
-                "ফ্রস্টেড/লিকুইড গ্লাস, আইকন ছোট-বড়, ২৮৮+ HD ওয়ালপেপার", "Frosted/Liquid Glass, Icon Size, 288+ HD Wallpapers",
-                "wallpaper theme liquid frosted glass blur icon size small large color photo gallery weather ওয়ালপেপার লিকুইড ফ্রস্টেড গ্লাস আইকন ছোট বড় ছবি থিম"
+                "লিকুইড গ্লাস, অ্যাপ আইকন ও HD ওয়ালপেপার", "Liquid Glass, App Icons & HD Wallpapers",
+                "সব জায়গায় লিকুইড গ্লাস, ৬টি আইকন থিম/শেপ/সাইজ, নেচার ও ফুলের HD ওয়ালপেপার", "Global Liquid Glass, 6 Icon Packs/Shapes/Size, Real Nature & Flower Wallpapers",
+                "wallpaper theme liquid frosted glass blur icon size shape pack pack color photo gallery weather ওয়ালপেপার লিকুইড ফ্রস্টেড গ্লাস আইকন কাস্টমাইজ ছোট বড় ছবি ফুল নেচার"
             ),
             SettingsEntryMeta(
-                SettingsPage.HOME_GESTURES, 1, Icons.Rounded.TouchApp, Color(0xFFEC4899),
-                "হোম স্ক্রিন, নিজস্ব অ্যাপস ও জেসচার", "Home Screen, Native Apps & Gestures",
-                "নিজস্ব ক্যামেরা/ফোন, ড্র্যাগ-অ্যান্ড-ড্রপ, ডাবল ট্যাপ লক/ওয়েক", "Native BharatOS Apps, Drag & Drop, Double-Tap Lock/Wake",
-                "home gesture double tap lock wake grid dock native camera phone drag uninstall store ডাবল ট্যাপ হোম জেসচার নিজস্ব ক্যামেরা ফোন"
+                SettingsPage.HOME_GESTURES, 1, Icons.Rounded.Widgets, Color(0xFFEC4899),
+                "হোম স্ক্রিন, ক্লক, ১৪+ উইজেট ও জেসচার", "Home Screen, Clock, 14+ Widgets & Gestures",
+                "হোম ক্লক কাস্টমাইজ, ১৪+ উইজেট, ড্র্যাগ-অ্যান্ড-ড্রপ, ডাবল ট্যাপ লক/ওয়েক", "Home Clock Studio, 14+ Widgets, Drag & Drop, Double-Tap Lock/Wake",
+                "home clock widget gesture double tap lock wake grid dock native camera phone drag uninstall store হোম ক্লক উইজেট ডাবল ট্যাপ জেসচার"
             ),
             SettingsEntryMeta(
                 SettingsPage.LOCK_AOD, 1, Icons.Rounded.PhonelinkLock, Color(0xFF8B5CF6),
-                "লক স্ক্রিন ও অলওয়েজ-অন ডিসপ্লে", "Lock Screen & Always-On Display",
-                "ডাবল ট্যাপ স্ক্রিন অন, ডেপ্থ ঘড়ি, ফিঙ্গারপ্রিন্ট অ্যানিমেশন", "Double-tap wake, AOD clock, Depth scene, Fingerprint",
-                "lock screen aod always on fingerprint depth clock pin owner লক স্ক্রিন ফিঙ্গারপ্রিন্ট ঘড়ি"
+                "লক স্ক্রিন কাস্টমাইজ ও অলওয়েজ-অন", "Lock Screen Studio & Always-On Display",
+                "৬টি ঘড়ি স্টাইল, সাইজ/কালার, লক উইজেট, কর্নার শর্টকাট ও ফিঙ্গারপ্রিন্ট", "6 Clock Styles, Size/Colors, Lock Widgets, Shortcuts, Depth & Fingerprint",
+                "lock screen customize aod always on fingerprint depth clock pin owner widget shortcut লক স্ক্রিন কাস্টমাইজ ফিঙ্গারপ্রিন্ট ঘড়ি"
             ),
             // Group 2: Display, Sound & Notifications
             SettingsEntryMeta(
@@ -206,9 +221,9 @@ fun BharatOSSettingsScreen(
             ),
             SettingsEntryMeta(
                 SettingsPage.SYSTEM_UPDATE, 4, Icons.Rounded.SystemUpdate, IndiaGreen,
-                "সিস্টেম আপডেট (সাইলেন্ট OTA)", "System Update (Silent OTA)",
-                "BharatOS ${OtaUpdateManager.currentVersionName(context)} • সরাসরি ইন-ওএস আপডেট", "BharatOS ${OtaUpdateManager.currentVersionName(context)} • Silent In-OS OTA",
-                "update ota software version upgrade আপডেট সিস্টেম"
+                "সিস্টেম আপডেট (অটো OTA)", "System Update (Auto OTA)",
+                "BharatOS ${OtaUpdateManager.currentVersionName(context)} • অটো-আপডেট ও Red Dot", "BharatOS ${OtaUpdateManager.currentVersionName(context)} • Auto-Update & Red Dot",
+                "update ota software version upgrade auto আপডেট সিস্টেম"
             ),
             SettingsEntryMeta(
                 SettingsPage.ABOUT_PHONE, 4, Icons.Rounded.PhoneAndroid, Color(0xFF334155),
@@ -219,10 +234,11 @@ fun BharatOSSettingsScreen(
         )
     }
 
+    CompositionLocalProvider(LocalSettingsGlassConfig provides config) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(SettingsBg)
+            .background(if (config.liquidGlassEverywhere) Color(0xAD060911) else SettingsBg)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -604,20 +620,27 @@ fun BharatOSSettingsScreen(
                             )
                         }
 
-                        // Frosted Glass & iOS 26 Liquid Glass Studio Card
+                        // Global Liquid Glass & Frosted Glass Studio (Applied Everywhere!)
                         SettingsGroupCard {
+                            SettingsToggleRow(
+                                title = if (bn) "সব জায়গায় লিকুইড গ্লাস (Liquid Glass Everywhere)" else "Apply Liquid Glass Everywhere",
+                                subtitle = if (bn) "হোম উইজেট, ডক, সেটিংস, কন্ট্রোল সেন্টার, নোটিফিকেশন, অ্যাপ ড্রয়ার, লক স্ক্রিন ও সব অ্যাপে" else "Widgets, Dock, Settings, Control/Notification Center, Drawer, Lock Screen & Apps",
+                                checked = config.liquidGlassEverywhere,
+                                onCheckedChange = { onUpdateConfig(config.copy(liquidGlassEverywhere = it)) }
+                            )
+                            SettingsDivider()
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(
-                                    text = if (bn) "ফ্রস্টেড গ্লাস ও লিকুইড গ্লাস (Liquid Glass)" else "Frosted & Liquid Glass Studio",
+                                    text = if (bn) "💎 লিকুইড গ্লাস ও ফ্রস্টেড স্টুডিও (৬টি স্টাইল)" else "💎 Liquid & Frosted Glass Studio (6 Styles)",
                                     color = Color.White,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold
                                 )
-                                // Live Liquid Glass Preview Card over current wallpaper
+                                // Live Liquid Glass Preview Card over current HD wallpaper
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(84.dp)
+                                        .height(86.dp)
                                         .clip(RoundedCornerShape(20.dp))
                                 ) {
                                     BharatWallpaperBackdrop(
@@ -631,7 +654,7 @@ fun BharatOSSettingsScreen(
                                             .fillMaxWidth()
                                             .padding(12.dp)
                                             .align(Alignment.Center)
-                                            .liquidGlass(config, RoundedCornerShape(18.dp))
+                                            .liquidGlass(config, RoundedCornerShape(config.glassCornerRadiusDp.dp))
                                             .padding(horizontal = 14.dp, vertical = 12.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
@@ -643,9 +666,9 @@ fun BharatOSSettingsScreen(
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "${(config.glassOpacity * 100).toInt()}%",
+                                            text = "${(config.glassOpacity * 100).toInt()}% • ${config.glassCornerRadiusDp}dp",
                                             color = Saffron,
-                                            fontSize = 12.sp,
+                                            fontSize = 11.sp,
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -653,13 +676,13 @@ fun BharatOSSettingsScreen(
                                 }
 
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    items((0..4).toList()) { idx ->
+                                    items((0..5).toList()) { idx ->
                                         val active = config.glassStyle == idx
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .background(if (active) Saffron else Color.White.copy(alpha = 0.1f))
-                                                .clickable { onUpdateConfig(config.copy(glassStyle = idx)) }
+                                                .background(if (active) Saffron else Color.White.copy(alpha = 0.12f))
+                                                .clickable { onUpdateConfig(config.copy(glassStyle = idx, liquidGlassEverywhere = true)) }
                                                 .padding(horizontal = 13.dp, vertical = 8.dp)
                                         ) {
                                             Text(
@@ -669,6 +692,22 @@ fun BharatOSSettingsScreen(
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
+                                    }
+                                }
+
+                                // Glass Tint Color Picker
+                                Text(if (bn) "লিকুইড গ্লাস টিন্ট কালার" else "Liquid Glass Tint Color", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    GLASS_TINT_COLORS.forEachIndexed { idx, col ->
+                                        val active = config.glassTintIndex == idx
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(if (idx == 0) Brush.sweepGradient(listOf(Saffron, Color.White, IndiaGreen, Color(0xFF38BDF8))) else Brush.linearGradient(listOf(col, col)))
+                                                .border(if (active) 3.dp else 1.dp, if (active) Color.White else Color.White.copy(alpha = 0.3f), CircleShape)
+                                                .clickable { onUpdateConfig(config.copy(glassTintIndex = idx)) }
+                                        )
                                     }
                                 }
 
@@ -684,13 +723,25 @@ fun BharatOSSettingsScreen(
                                     )
                                 }
 
+                                Column {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(if (bn) "গ্লাস কার্ডের কর্নার রাউন্ডনেস" else "Liquid Glass Corner Radius", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                                        Text("${config.glassCornerRadiusDp} dp", color = Color(0xFF38BDF8), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                                    }
+                                    Slider(
+                                        value = config.glassCornerRadiusDp.toFloat(),
+                                        onValueChange = { onUpdateConfig(config.copy(glassCornerRadiusDp = it.toInt().coerceIn(14, 34))) },
+                                        valueRange = 14f..34f
+                                    )
+                                }
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(if (bn) "লিকুইড স্পেকুলার রিফ্র্যাকশন বর্ডার" else "Liquid Specular Highlight", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        Text(if (bn) "লিকুইড স্পেকুলার রিফ্র্যাকশন বর্ডার" else "Liquid Specular Edge Highlight", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                         Text(if (bn) "iOS 26 স্টাইল গ্লাসের চকচকে প্রান্ত" else "iOS 26 prismatic glass edge sheen", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
                                     }
                                     Switch(
@@ -701,44 +752,128 @@ fun BharatOSSettingsScreen(
                             }
                         }
 
-                        // App Icon Size (Smaller <-> Larger) + Shape + Accent Color
+                        // Complete App Icon Customization Studio (Live Multi-App Preview + 6 Packs + 6 Shapes + Size + Scale + Labels!)
                         SettingsGroupCard {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(if (bn) "অ্যাপ আইকন সাইজ (ছোট ↔ বড়)" else "App Icon Size (Small ↔ Large)", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                    Text("${config.appIconSizeDp} dp", color = Color(0xFF34D399), fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-                                // Live Resizing Icon Preview
-                                Box(modifier = Modifier.fillMaxWidth().height(78.dp), contentAlignment = Alignment.Center) {
-                                    Box(
+                            val accentCol = OS_ACCENT_COLORS.getOrElse(config.accentColorIndex) { Saffron }
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(
+                                    text = if (bn) "🎨 অ্যাপ আইকন কাস্টমাইজেশন স্টুডিও" else "🎨 App Icon Customization Studio",
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+
+                                // Live Interactive Icon Preview Strip over User's Real HD Wallpaper!
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(112.dp)
+                                        .clip(RoundedCornerShape(22.dp))
+                                ) {
+                                    BharatWallpaperBackdrop(
+                                        wallpaperId = config.wallpaperId,
+                                        weather = weather,
+                                        modifier = Modifier.fillMaxSize(),
+                                        rev = config.customWallpaperRev
+                                    )
+                                    Row(
                                         modifier = Modifier
-                                            .size(config.appIconSizeDp.dp)
-                                            .clip(
-                                                when {
-                                                    config.nothingMonochrome || config.iconShapeMode == 2 -> CircleShape
-                                                    config.iconShapeMode == 1 -> RoundedCornerShape(22.dp)
-                                                    config.iconShapeMode == 3 -> RoundedCornerShape(10.dp)
-                                                    else -> RoundedCornerShape(16.dp)
-                                                }
-                                            )
-                                            .background(Brush.linearGradient(listOf(Saffron, IndiaGreen)))
-                                            .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
-                                        contentAlignment = Alignment.Center
+                                            .fillMaxSize()
+                                            .padding(horizontal = 12.dp),
+                                        horizontalArrangement = Arrangement.SpaceEvenly,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(Icons.Rounded.Apps, null, tint = Color.White, modifier = Modifier.size((config.appIconSizeDp * 0.48f).dp))
+                                        val sampleApps = remember(allApps) { allApps.take(4) }
+                                        if (sampleApps.isNotEmpty()) {
+                                            sampleApps.forEach { app ->
+                                                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                                    AppIconCell(
+                                                        app = app,
+                                                        nothingMono = config.nothingMonochrome,
+                                                        showLabel = config.showAppLabels,
+                                                        iconSize = config.appIconSizeDp.coerceIn(38, 66).dp,
+                                                        iconShapeMode = config.iconShapeMode,
+                                                        iconThemeMode = config.iconThemeMode,
+                                                        iconInnerScale = config.iconInnerScale,
+                                                        labelSizeSp = config.iconLabelSizeSp,
+                                                        accentColor = accentCol,
+                                                        glassConfig = config,
+                                                        enableInternalClick = false,
+                                                        onClick = {},
+                                                        onLongClick = {}
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            val previewShape = resolveAppIconShape(config.iconShapeMode, config.nothingMonochrome)
+                                            Box(
+                                                modifier = Modifier.size(config.appIconSizeDp.dp).clip(previewShape).background(Brush.linearGradient(listOf(Saffron, IndiaGreen))),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Rounded.Apps, null, tint = Color.White, modifier = Modifier.size((config.appIconSizeDp * 0.5f).dp))
+                                            }
+                                        }
                                     }
+                                }
+
+                                // 6 App Icon Theme Packs
+                                Text(if (bn) "অ্যাপ আইকন থিম / প্যাক (৬টি স্টাইল)" else "App Icon Theme Pack (6 Styles)", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                val iconThemes = if (bn) {
+                                    listOf("অরিজিনাল", "লিকুইড গ্লাস", "ডার্ক মোড", "Nothing মনো", "অ্যাকসেন্ট টিন্ট", "নিওন গ্লো")
+                                } else {
+                                    listOf("Original", "Liquid Glass", "iOS Dark", "Nothing Mono", "Accent Tint", "Neon Glow")
+                                }
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(iconThemes.indices.toList()) { idx ->
+                                        val act = config.iconThemeMode == idx
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (act) Saffron else Color.White.copy(alpha = 0.12f))
+                                                .clickable {
+                                                    onUpdateConfig(config.copy(iconThemeMode = idx, nothingMonochrome = (idx == 3)))
+                                                }
+                                                .padding(horizontal = 13.dp, vertical = 8.dp)
+                                        ) {
+                                            Text(iconThemes[idx], color = if (act) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+
+                                // 6 App Icon Shapes
+                                Text(if (bn) "অ্যাপ আইকন শেপ (৬টি আকার)" else "App Icon Shape (6 Shapes)", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                val shapes = if (bn) listOf("iOS স্কোয়ার্কল", "One UI", "গোল", "শার্প", "টিয়ারড্রপ", "সফট পিল") else listOf("Squircle", "One UI", "Circle", "Sharp", "Teardrop", "Soft Pill")
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(shapes.indices.toList()) { idx ->
+                                        val active = config.iconShapeMode == idx
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (active) Color.White else Color.White.copy(alpha = 0.12f))
+                                                .clickable { onUpdateConfig(config.copy(iconShapeMode = idx)) }
+                                                .padding(horizontal = 13.dp, vertical = 8.dp)
+                                        ) {
+                                            Text(shapes[idx], color = if (active) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+
+                                // Icon Size Slider (38..72 dp)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (bn) "অ্যাপ আইকন সাইজ (ছোট ↔ বড়)" else "App Icon Size", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Text("${config.appIconSizeDp} dp", color = Color(0xFF34D399), fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Slider(
                                     value = config.appIconSizeDp.toFloat(),
-                                    onValueChange = { onUpdateConfig(config.copy(appIconSizeDp = it.toInt().coerceIn(40, 68))) },
-                                    valueRange = 40f..68f
+                                    onValueChange = { onUpdateConfig(config.copy(appIconSizeDp = it.toInt().coerceIn(38, 72))) },
+                                    valueRange = 38f..72f
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                     listOf(
                                         44 to (if (bn) "ছোট" else "Small"),
                                         54 to (if (bn) "মাঝারি" else "Medium"),
-                                        60 to (if (bn) "বড়" else "Large"),
-                                        66 to (if (bn) "বিশাল" else "XL")
+                                        62 to (if (bn) "বড়" else "Large"),
+                                        70 to (if (bn) "বিশাল" else "XL")
                                     ).forEach { (dpVal, lbl) ->
                                         val act = config.appIconSizeDp == dpVal
                                         Box(
@@ -754,6 +889,28 @@ fun BharatOSSettingsScreen(
                                         }
                                     }
                                 }
+
+                                // Inner Icon Zoom / Padding Slider
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(if (bn) "আইকন ভেতরের ছবি জুম" else "Inner Icon Artwork Scale", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                                    Text("${(config.iconInnerScale * 100).toInt()}%", color = Saffron, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                                }
+                                Slider(
+                                    value = config.iconInnerScale,
+                                    onValueChange = { onUpdateConfig(config.copy(iconInnerScale = it)) },
+                                    valueRange = 0.58f..0.96f
+                                )
+
+                                // Label Size Slider
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(if (bn) "অ্যাপ নামের ফন্ট সাইজ" else "App Label Font Size", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                                    Text("${config.iconLabelSizeSp} sp", color = Color(0xFF38BDF8), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                                }
+                                Slider(
+                                    value = config.iconLabelSizeSp.toFloat(),
+                                    onValueChange = { onUpdateConfig(config.copy(iconLabelSizeSp = it.toInt().coerceIn(9, 14))) },
+                                    valueRange = 9f..14f
+                                )
                             }
                             SettingsDivider()
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -776,52 +933,147 @@ fun BharatOSSettingsScreen(
                                 }
                             }
                             SettingsDivider()
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(if (bn) "অ্যাপ আইকন শেপ (Icon Shape)" else "App Icon Shape", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                val shapes = if (bn) listOf("iOS স্কোয়ার্কল", "One UI", "গোল (Circle)", "শার্প") else listOf("iOS Squircle", "One UI", "Circle", "Sharp")
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    shapes.forEachIndexed { idx, label ->
-                                        val active = config.iconShapeMode == idx
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(if (active) Color.White else Color.White.copy(alpha = 0.1f))
-                                                .clickable { onUpdateConfig(config.copy(iconShapeMode = idx)) }
-                                                .padding(vertical = 8.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(label, color = if (active) Color.Black else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                        }
-                                    }
-                                }
-                            }
-                            SettingsDivider()
                             SettingsToggleRow(
-                                title = if (bn) "Nothing মনোক্রোম আইকন থিম" else "Nothing Monochrome Icon Pack",
-                                subtitle = if (bn) "সব অ্যাপ আইকন মিনিমাল ব্ল্যাক-অ্যান্ড-হোয়াইট স্টাইলে" else "Minimal circular monochrome icon pack",
-                                checked = config.nothingMonochrome,
-                                onCheckedChange = { onUpdateConfig(config.copy(nothingMonochrome = it)) }
+                                title = if (bn) "হোম স্ক্রিনে অ্যাপের নাম দেখান" else "Show App Labels",
+                                subtitle = if (bn) "বন্ধ করলে শুধু ক্লিন আইকন দেখাবে" else "Hide names below app icons",
+                                checked = config.showAppLabels,
+                                onCheckedChange = { onUpdateConfig(config.copy(showAppLabels = it)) }
                             )
                         }
                     }
                 }
 
-                // 3. HOME SCREEN & GESTURES (DOUBLE-TAP LOCK & WAKE!)
+                // 3. HOME SCREEN, CLOCK CUSTOMIZER, 14+ WIDGETS & GESTURES
                 SettingsPage.HOME_GESTURES -> {
                     val accRunning = remember { BharatLockAccessibilityService.isRunning(context) }
-                    SubSettingsScaffold(if (bn) "হোম স্ক্রিন ও জেসচার" else "Home Screen & Gestures", { currentPage = SettingsPage.ROOT }) {
+                    SubSettingsScaffold(if (bn) "হোম স্ক্রিন, ক্লক ও উইজেট" else "Home Screen, Clock & Widgets", { currentPage = SettingsPage.ROOT }) {
+                        // Home Screen Widgets Studio Launcher
+                        SettingsGroupCard {
+                            SettingsRowItem(
+                                icon = Icons.Rounded.Widgets,
+                                iconBg = Saffron,
+                                title = if (bn) "🧩 ১৪+ হোম স্ক্রিন উইজেট স্টুডিও" else "🧩 14+ Home Screen Widgets Studio",
+                                subtitle = if (bn) "বর্তমানে ${config.homeWidgetIds.size}টি উইজেট যুক্ত • ক্যালেন্ডার, মিউজিক, ওয়েদার, ফটো, কুইক কন্ট্রোল..." else "${config.homeWidgetIds.size} widgets active • Calendar, Music, Weather, Photo, Toggles..."
+                            ) {
+                                onDismiss()
+                                onOpenWidgetGallery()
+                            }
+                        }
+
+                        // Home Screen Clock Customization Studio (6 Styles, Size, 8 Colors, Seconds, Weather, Glass Backing!)
+                        SettingsGroupCard {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(
+                                    text = if (bn) "🕒 হোম স্ক্রিন ক্লক কাস্টমাইজ (৬টি স্টাইল)" else "🕒 Home Screen Clock Customizer (6 Styles)",
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+
+                                // Live Home Clock Preview over current HD Wallpaper
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(166.dp)
+                                        .clip(RoundedCornerShape(22.dp))
+                                ) {
+                                    BharatWallpaperBackdrop(
+                                        wallpaperId = config.wallpaperId,
+                                        weather = weather,
+                                        modifier = Modifier.fillMaxSize(),
+                                        rev = config.customWallpaperRev
+                                    )
+                                    Box(modifier = Modifier.fillMaxSize().padding(10.dp), contentAlignment = Alignment.Center) {
+                                        CustomizableHomeClockWidget(
+                                            config = config,
+                                            timeText = SimpleDateFormat(if (config.use24HourClock) "HH:mm" else "hh:mm", Locale.US).format(Date()),
+                                            secondsText = SimpleDateFormat("ss", Locale.US).format(Date()),
+                                            dateText = SimpleDateFormat("EEE, d MMM", Locale.US).format(Date()),
+                                            weather = weather,
+                                            onClick = {}
+                                        )
+                                    }
+                                }
+
+                                val clockStyles = if (bn) {
+                                    listOf("Nothing ডট", "iOS বোল্ড", "অ্যানালগ তিরঙ্গা", "বিশাল স্ট্যাক", "মিনিমাল", "ক্লাসিক সেরিফ")
+                                } else {
+                                    listOf("Nothing Dot", "iOS Bold", "Analog Dial", "Giant Stacked", "Minimal", "Classic Serif")
+                                }
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(clockStyles.indices.toList()) { idx ->
+                                        val active = config.homeClockStyle == idx
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (active) Saffron else Color.White.copy(alpha = 0.12f))
+                                                .clickable { onUpdateConfig(config.copy(homeClockStyle = idx)) }
+                                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                        ) {
+                                            Text(clockStyles[idx], color = if (active) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+
+                                // Home Clock Color Picker (8 colors)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    HOME_CLOCK_COLORS.forEachIndexed { idx, col ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(col)
+                                                .border(if (config.homeClockColorIndex == idx) 3.dp else 1.dp, if (config.homeClockColorIndex == idx) NothingRed else Color.White.copy(alpha = 0.3f), CircleShape)
+                                                .clickable { onUpdateConfig(config.copy(homeClockColorIndex = idx)) }
+                                        )
+                                    }
+                                }
+
+                                // Clock Size Scale Slider
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(if (bn) "ঘড়ির সাইজ" else "Clock Scale", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                                    Text("${(config.homeClockSizeScale * 100).toInt()}%", color = Saffron, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                                }
+                                Slider(
+                                    value = config.homeClockSizeScale,
+                                    onValueChange = { onUpdateConfig(config.copy(homeClockSizeScale = it)) },
+                                    valueRange = 0.75f..1.35f
+                                )
+                            }
+                            SettingsDivider()
+                            SettingsToggleRow(
+                                title = if (bn) "ঘড়িতে লিকুইড গ্লাস ব্যাকগ্রাউন্ড" else "Liquid Glass Backing on Clock",
+                                subtitle = if (bn) "বন্ধ করলে ওয়ালপেপারের ওপর ট্রান্সপারেন্ট ঘড়ি দেখাবে" else "Turn OFF for clean floating transparent clock",
+                                checked = config.homeClockGlassBacking,
+                                onCheckedChange = { onUpdateConfig(config.copy(homeClockGlassBacking = it)) }
+                            )
+                            SettingsDivider()
+                            SettingsToggleRow(
+                                title = if (bn) "ঘড়ির সাথে সেকেন্ড দেখান" else "Show Seconds on Clock",
+                                subtitle = if (bn) "লাইভ সেকেন্ড (HH:MM:SS) বা অ্যানালগ সেকেন্ড কাঁটা" else "Display ticking seconds on Home clock",
+                                checked = config.homeClockShowSeconds,
+                                onCheckedChange = { onUpdateConfig(config.copy(homeClockShowSeconds = it)) }
+                            )
+                            SettingsDivider()
+                            SettingsToggleRow(
+                                title = if (bn) "ঘড়িতে লাইভ ওয়েদার ও তাপমাত্রা" else "Show Live Weather on Clock",
+                                subtitle = if (bn) "শহরের নাম ও তাপমাত্রা দেখাবে" else "Show city name & live °C on clock",
+                                checked = config.homeClockShowWeather,
+                                onCheckedChange = { onUpdateConfig(config.copy(homeClockShowWeather = it)) }
+                            )
+                        }
+
                         SettingsGroupCard {
                             SettingsToggleRow(
                                 title = if (bn) "ডাবল ট্যাপে স্ক্রিন লক (Double-Tap to Lock)" else "Double-Tap to Lock Screen",
-                                subtitle = if (bn) "হোম স্ক্রিন বা লক স্ক্রিনের ফাঁকা জায়গায় দুবার ট্যাপ করলে স্ক্রিন অফ/লক হবে" else "Double-tap empty space on Home or Lock Screen to sleep",
+                                subtitle = if (bn) "হোম স্ক্রিন বা লক স্ক্রিনের ফাঁকা জায়গায় দুবার ট্যাপ করলে স্ক্রিন অফ/লক হবে" else "Double-tap empty space on Home or Lock Screen to sleep",
                                 checked = config.doubleTapToLock,
                                 onCheckedChange = { onUpdateConfig(config.copy(doubleTapToLock = it)) }
                             )
                             SettingsDivider()
                             SettingsToggleRow(
                                 title = if (bn) "ডাবল ট্যাপে স্ক্রিন অন — লক স্ক্রিনে (Double-Tap Wake)" else "Double-Tap to Wake to Lock Screen",
-                                subtitle = if (bn) "স্ক্রিন অফ অবস্থায় দুবার ট্যাপ করলে আবার BharatOS লক স্ক্রিন অন হবে" else "Double-tap sleeping screen to turn on BharatOS Lock Screen",
+                                subtitle = if (bn) "স্ক্রিন অফ অবস্থায় দুবার ট্যাপ করলে আবার BharatOS লক স্ক্রিন অন হবে" else "Double-tap sleeping screen to turn on BharatOS Lock Screen",
                                 checked = config.doubleTapToWake,
                                 onCheckedChange = { onUpdateConfig(config.copy(doubleTapToWake = it)) }
                             )
@@ -865,28 +1117,21 @@ fun BharatOSSettingsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(if (bn) "হোম স্ক্রিন অ্যাপ গ্রিড" else "Home Screen Grid", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(if (bn) "হোম স্ক্রিন অ্যাপ গ্রিড (কলাম)" else "Home Screen Columns", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf(4, 5).forEach { cols ->
+                                    listOf(4, 5, 6).forEach { cols ->
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(10.dp))
                                                 .background(if (config.gridColumns == cols) Saffron else Color.White.copy(alpha = 0.12f))
                                                 .clickable { onUpdateConfig(config.copy(gridColumns = cols)) }
-                                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                                                .padding(horizontal = 12.dp, vertical = 6.dp)
                                         ) {
                                             Text("${cols}×4", color = if (config.gridColumns == cols) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
                             }
-                            SettingsDivider()
-                            SettingsToggleRow(
-                                title = if (bn) "হোম স্ক্রিনে অ্যাপের নাম দেখান" else "Show App Labels on Home Screen",
-                                subtitle = if (bn) "বন্ধ করলে শুধু ক্লিন আইকন দেখাবে (iOS Clean Mode)" else "Hide text below icons for minimal look",
-                                checked = config.showAppLabels,
-                                onCheckedChange = { onUpdateConfig(config.copy(showAppLabels = it)) }
-                            )
                             SettingsDivider()
                             SettingsToggleRow(
                                 title = if (bn) "ইমার্সিভ BharatOS স্ট্যাটাস বার" else "Immersive BharatOS Status Bar",
@@ -904,14 +1149,14 @@ fun BharatOSSettingsScreen(
                             SettingsDivider()
                             SettingsToggleRow(
                                 title = if (bn) "BharatOS নিজস্ব ইন-বিল্ট অ্যাপস (ক্যামেরা/ফোন/কন্টাক্টস/গ্যালারি)" else "Use BharatOS Native Built-In Apps",
-                                subtitle = if (bn) "ক্যামেরা, ফোন, কন্টাক্টস, গ্যালারি, ক্যালকুলেটর, ঘড়ি ও নোটস ফোনের পুরনো অ্যাপের বদলে BharatOS-এর নিজস্ব অ্যাপে খুলবে" else "Open BharatOS Camera, Phone, Contacts, Photos, Calc, Clock & Notes instead of stock OEM apps",
+                                subtitle = if (bn) "ক্যামেরা, ফোন, কন্টাক্টস, গ্যালারি, ক্যালকুলেটর, ঘড়ি ও নোটস BharatOS-এর নিজস্ব অ্যাপে খুলবে" else "Open BharatOS Camera, Phone, Contacts, Photos, Calc, Clock & Notes",
                                 checked = config.useNativeBharatApps,
                                 onCheckedChange = { onUpdateConfig(config.copy(useNativeBharatApps = it)) }
                             )
                         }
 
                         SettingsGroupCard {
-                            SettingsRowItem(Icons.Rounded.OpenWith, Color(0xFF8B5CF6), if (bn) "হোম স্ক্রিন সাজান ও আনইনস্টল (Drag & Drop)" else "Arrange Home Icons & Direct Uninstall", if (bn) "অ্যাপ আইকন টেনে এদিক-ওদিক সরান বা সরাসরি আনইনস্টল করুন" else "Enter jiggle edit mode to drag icons anywhere or uninstall") {
+                            SettingsRowItem(Icons.Rounded.OpenWith, Color(0xFF8B5CF6), if (bn) "হোম স্ক্রিন সাজান ও আনইনস্টল (Drag & Drop)" else "Arrange Home Icons & Direct Uninstall", if (bn) "অ্যাপ আইকন চেপে ধরে এদিক-ওদিক সরান বা সরাসরি আনইনস্টল করুন" else "Enter jiggle edit mode to drag icons anywhere or uninstall") {
                                 onDismiss()
                                 onEnterHomeEditMode()
                             }
@@ -931,14 +1176,231 @@ fun BharatOSSettingsScreen(
                     }
                 }
 
-                // 4. LOCK SCREEN & ALWAYS-ON DISPLAY
+                // 4. LOCK SCREEN LIVE CUSTOMIZER STUDIO & ALWAYS-ON DISPLAY
                 SettingsPage.LOCK_AOD -> {
                     var ownerDraft by remember(config.lockScreenOwnerInfo) { mutableStateOf(config.lockScreenOwnerInfo) }
-                    SubSettingsScaffold(if (bn) "লক স্ক্রিন ও অলওয়েজ-অন" else "Lock Screen & Always-On", { currentPage = SettingsPage.ROOT }) {
+                    val previewTime = remember { SimpleDateFormat(if (config.use24HourClock) "HH:mm" else "hh:mm", Locale.US).format(Date()) }
+                    val previewDate = remember { SimpleDateFormat("EEE, d MMM", Locale.US).format(Date()) }
+                    val lockClockColor = LOCK_CLOCK_COLORS.getOrElse(config.lockClockColorIndex) { Color.White }
+
+                    SubSettingsScaffold(if (bn) "লক স্ক্রিন কাস্টমাইজ স্টুডিও" else "Lock Screen Customize Studio", { currentPage = SettingsPage.ROOT }) {
+                        // Interactive Live Lock Screen Mini-Preview Canvas!
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(248.dp)
+                                .clip(RoundedCornerShape(28.dp))
+                                .border(1.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(28.dp))
+                        ) {
+                            BharatWallpaperBackdrop(
+                                wallpaperId = config.wallpaperId,
+                                weather = weather,
+                                modifier = Modifier.fillMaxSize(),
+                                rev = config.customWallpaperRev
+                            )
+                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x55000000), Color(0x18000000), Color(0x77000000)))))
+                            if (config.depthEffectEnabled) {
+                                DepthForegroundLayer(scene = config.depthScene, modifier = Modifier.fillMaxWidth().fillMaxHeight(0.65f).align(Alignment.BottomCenter))
+                            }
+                            Column(
+                                modifier = Modifier.fillMaxSize().padding(14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("$previewDate • ${weather.tempC}°C", color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Spacer(Modifier.height(2.dp))
+                                    RenderLockClockDisplay(
+                                        style = config.lockClockStyle,
+                                        timeText = previewTime,
+                                        sizeSp = (config.lockClockSizeSp * 0.62f).toInt().coerceIn(36, 68),
+                                        clockColor = lockClockColor
+                                    )
+                                    if (config.lockWidgetIds.isNotEmpty()) {
+                                        Spacer(Modifier.height(6.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            config.lockWidgetIds.take(3).forEach { wId ->
+                                                Box(
+                                                    modifier = Modifier.liquidGlass(config, CircleShape).padding(horizontal = 8.dp, vertical = 3.dp)
+                                                ) {
+                                                    val lbl = when (wId) {
+                                                        "weather" -> "${weather.tempC}°C"
+                                                        "battery" -> "${metrics.batteryPct}%"
+                                                        "calendar" -> previewDate
+                                                        "ram" -> "RAM"
+                                                        "focus" -> config.routineMode.label
+                                                        else -> "6.4k"
+                                                    }
+                                                    Text(lbl, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(config.lockLeftShortcut.uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 9.sp, modifier = Modifier.liquidGlass(config, CircleShape).padding(horizontal = 8.dp, vertical = 4.dp))
+                                    Icon(Icons.Rounded.Fingerprint, null, tint = Saffron, modifier = Modifier.size(28.dp))
+                                    Text(config.lockRightShortcut.uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 9.sp, modifier = Modifier.liquidGlass(config, CircleShape).padding(horizontal = 8.dp, vertical = 4.dp))
+                                }
+                            }
+                        }
+
+                        // Clock Font (6 Styles), Size Slider (54..108 sp), 8 Colors & Depth Effect
+                        SettingsGroupCard {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(if (bn) "🕒 লক স্ক্রিন ঘড়ির স্টাইল (৬টি ফন্ট)" else "🕒 Lock Clock Font Style (6 Fonts)", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(LockClockStyle.entries) { st ->
+                                        val active = config.lockClockStyle == st
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (active) Color.White else Color.White.copy(alpha = 0.12f))
+                                                .clickable { onUpdateConfig(config.copy(lockClockStyle = st)) }
+                                                .padding(horizontal = 13.dp, vertical = 8.dp)
+                                        ) {
+                                            Text(st.label, color = if (active) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(if (bn) "লক ঘড়ির সাইজ" else "Lock Clock Size", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                                    Text("${config.lockClockSizeSp} sp", color = Saffron, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                                }
+                                Slider(
+                                    value = config.lockClockSizeSp.toFloat(),
+                                    onValueChange = { onUpdateConfig(config.copy(lockClockSizeSp = it.toInt().coerceIn(54, 108))) },
+                                    valueRange = 54f..108f
+                                )
+
+                                Text(if (bn) "ঘড়ির কালার (৮টি শেড)" else "Clock Color (8 Shades)", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    LOCK_CLOCK_COLORS.forEachIndexed { idx, col ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(col)
+                                                .border(if (config.lockClockColorIndex == idx) 3.dp else 1.dp, if (config.lockClockColorIndex == idx) NothingRed else Color.White.copy(alpha = 0.3f), CircleShape)
+                                                .clickable { onUpdateConfig(config.copy(lockClockColorIndex = idx)) }
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+                                // Lock Screen Mini-Widgets Picker (Max 3 pills under clock!)
+                                Text(if (bn) "লক স্ক্রিন মিনি-উইজেট (সর্বোচ্চ ৩টি বেছে নিন)" else "Lock Screen Widgets (Pick up to 3)", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                val lockWidgetOpts = listOf(
+                                    "weather" to (if (bn) "ওয়েদার" else "Weather"),
+                                    "battery" to (if (bn) "ব্যাটারি" else "Battery"),
+                                    "calendar" to (if (bn) "তারিখ" else "Calendar"),
+                                    "ram" to "RAM",
+                                    "focus" to (if (bn) "ফোকাস" else "Focus"),
+                                    "steps" to (if (bn) "স্টেপস" else "Steps")
+                                )
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(lockWidgetOpts) { (wId, lbl) ->
+                                        val selected = wId in config.lockWidgetIds
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50.dp))
+                                                .background(if (selected) Color(0xFF138808) else Color.White.copy(alpha = 0.12f))
+                                                .clickable {
+                                                    val next = config.lockWidgetIds.toMutableList()
+                                                    if (selected) next.remove(wId)
+                                                    else if (next.size < 3) next.add(wId)
+                                                    onUpdateConfig(config.copy(lockWidgetIds = next))
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                        ) {
+                                            Text(if (selected) "✓ $lbl" else "+ $lbl", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+                                // Lock Screen Left & Right Bottom Shortcuts Customizer
+                                val shortcutOpts = listOf(
+                                    "torch" to (if (bn) "টর্চ" else "Torch"),
+                                    "camera" to (if (bn) "ক্যামেরা" else "Camera"),
+                                    "phone" to (if (bn) "ফোন" else "Phone"),
+                                    "calculator" to (if (bn) "ক্যালকুলেটর" else "Calc"),
+                                    "store" to (if (bn) "স্টোর" else "Store"),
+                                    "notes" to (if (bn) "নোটস" else "Notes"),
+                                    "none" to (if (bn) "বন্ধ" else "None")
+                                )
+                                Text(if (bn) "বাম কর্নার শর্টকাট বাটন" else "Left Corner Shortcut", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(shortcutOpts) { (id, lbl) ->
+                                        val act = config.lockLeftShortcut == id
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (act) Saffron else Color.White.copy(alpha = 0.1f))
+                                                .clickable { onUpdateConfig(config.copy(lockLeftShortcut = id)) }
+                                                .padding(horizontal = 11.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(lbl, color = if (act) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                                Text(if (bn) "ডান কর্নার শর্টকাট বাটন" else "Right Corner Shortcut", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(shortcutOpts) { (id, lbl) ->
+                                        val act = config.lockRightShortcut == id
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (act) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.1f))
+                                                .clickable { onUpdateConfig(config.copy(lockRightShortcut = id)) }
+                                                .padding(horizontal = 11.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(lbl, color = if (act) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column {
+                                        Text(if (bn) "3D ডেপ্থ ওয়ালপেপার এফেক্ট" else "3D Depth Wallpaper Effect", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        Text(if (bn) "ঘড়ির ওপর ফোরগ্রাউন্ড সিলুয়েট লেয়ার" else "iOS Depth silhouette over clock", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+                                    }
+                                    Switch(checked = config.depthEffectEnabled, onCheckedChange = { onUpdateConfig(config.copy(depthEffectEnabled = it)) })
+                                }
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(DepthScene.entries) { scene ->
+                                        val active = config.depthScene == scene
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (active) Saffron else Color.White.copy(alpha = 0.1f))
+                                                .clickable { onUpdateConfig(config.copy(depthScene = scene)) }
+                                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                        ) {
+                                            Text(scene.label, color = if (active) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Lock Screen Behavior & Privacy Toggles
                         SettingsGroupCard {
                             SettingsToggleRow(
+                                title = if (bn) "লক স্ক্রিনে লিকুইড গ্লাস নোটিফিকেশন কার্ড" else "Liquid Glass Lock Notifications",
+                                subtitle = if (bn) "নোটিফিকেশন কার্ডে ফ্রস্টেড লিকুইড গ্লাস এফেক্ট" else "Frosted Liquid Glass notification cards on Lock Screen",
+                                checked = config.lockShowLiquidNotifs,
+                                onCheckedChange = { onUpdateConfig(config.copy(lockShowLiquidNotifs = it)) }
+                            )
+                            SettingsDivider()
+                            SettingsToggleRow(
                                 title = if (bn) "অলওয়েজ-অন ডিসপ্লে ঘড়ি (AOD)" else "Always-On Display (AOD) Clock",
-                                subtitle = if (bn) "চালু থাকলে স্লিপ স্ক্রিনে হালকা ঘড়ি দেখাবে, বন্ধ থাকলে ১০০% অন্ধকার স্ক্রিন থাকবে (দুবার ট্যাপে লক স্ক্রিন অন হবে)" else "Show dim clock when sleeping, or pure black OLED off",
+                                subtitle = if (bn) "স্লিপ স্ক্রিনে হালকা ঘড়ি দেখাবে, বন্ধ করলে পিওর ব্ল্যাক OLED" else "Show dim clock when sleeping, or pure black OLED off",
                                 checked = config.aodEnabled,
                                 onCheckedChange = { onUpdateConfig(config.copy(aodEnabled = it)) }
                             )
@@ -963,61 +1425,6 @@ fun BharatOSSettingsScreen(
                                 checked = config.hideLockNotificationContent,
                                 onCheckedChange = { onUpdateConfig(config.copy(hideLockNotificationContent = it)) }
                             )
-                        }
-
-                        // Depth Clock & Style
-                        SettingsGroupCard {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Column {
-                                        Text(if (bn) "3D ডেপ্থ ওয়ালপেপার এফেক্ট" else "3D Depth Wallpaper Effect", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                        Text(if (bn) "ঘড়ির ওপর ফোরগ্রাউন্ড সিলুয়েট লেয়ার" else "iOS Depth silhouette over clock", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
-                                    }
-                                    Switch(checked = config.depthEffectEnabled, onCheckedChange = { onUpdateConfig(config.copy(depthEffectEnabled = it)) })
-                                }
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    items(DepthScene.entries) { scene ->
-                                        val active = config.depthScene == scene
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(if (active) Saffron else Color.White.copy(alpha = 0.1f))
-                                                .clickable { onUpdateConfig(config.copy(depthScene = scene)) }
-                                                .padding(horizontal = 12.dp, vertical = 7.dp)
-                                        ) {
-                                            Text(scene.label, color = if (active) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    LockClockStyle.entries.forEach { st ->
-                                        val active = config.lockClockStyle == st
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(if (active) Color.White else Color.White.copy(alpha = 0.1f))
-                                                .clickable { onUpdateConfig(config.copy(lockClockStyle = st)) }
-                                                .padding(vertical = 8.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(st.label.substringBefore(" "), color = if (active) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    LOCK_CLOCK_COLORS.forEachIndexed { idx, col ->
-                                        Box(
-                                            modifier = Modifier
-                                                .size(28.dp)
-                                                .clip(CircleShape)
-                                                .background(col)
-                                                .border(if (config.lockClockColorIndex == idx) 3.dp else 1.dp, if (config.lockClockColorIndex == idx) NothingRed else Color.White.copy(alpha = 0.3f), CircleShape)
-                                                .clickable { onUpdateConfig(config.copy(lockClockColorIndex = idx)) }
-                                        )
-                                    }
-                                }
-                            }
                         }
 
                         // Fingerprint Animation + Owner Signature + Live Previews
@@ -1663,6 +2070,7 @@ fun BharatOSSettingsScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -2152,7 +2560,7 @@ fun TirangaFlagHeroCard(modifier: Modifier = Modifier) {
                 .background(Color.Black.copy(alpha = 0.48f))
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
-            Text("v2.5.5 • A17", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+            Text("v2.5.6 • A17", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
         }
     }
 }
@@ -2215,12 +2623,14 @@ private fun SubSettingsScaffold(title: String, onBack: () -> Unit, content: @Com
 
 @Composable
 private fun SettingsGroupCard(content: @Composable ColumnScope.() -> Unit) {
+    val cfg = LocalSettingsGlassConfig.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(SettingsCard)
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp)),
+            .then(
+                if (cfg.liquidGlassEverywhere) Modifier.liquidGlass(cfg, RoundedCornerShape(cfg.glassCornerRadiusDp.coerceIn(18, 28).dp))
+                else Modifier.clip(RoundedCornerShape(24.dp)).background(SettingsCard).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
+            ),
         content = content
     )
 }
@@ -2284,11 +2694,13 @@ private fun DeviceCareBar(label: String, valueText: String, fraction: Float, col
 
 @Composable
 private fun SpecGridCard(title: String, value: String, accent: Color, modifier: Modifier = Modifier) {
+    val cfg = LocalSettingsGlassConfig.current
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(SettingsCard)
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+            .then(
+                if (cfg.liquidGlassEverywhere) Modifier.liquidGlass(cfg, RoundedCornerShape(20.dp))
+                else Modifier.clip(RoundedCornerShape(20.dp)).background(SettingsCard).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+            )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {

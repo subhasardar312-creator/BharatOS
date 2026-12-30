@@ -3,141 +3,237 @@ package com.bharatos.launcher.system
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.LinearGradient
-import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RadialGradient
-import android.graphics.RectF
+import android.graphics.Rect
 import android.graphics.Shader
 import android.net.Uri
 import android.util.LruCache
+import com.bharatos.launcher.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.hypot
-import kotlin.math.min
-import kotlin.math.sin
-import kotlin.random.Random
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 
-/** Wallpaper gallery categories shown as filter chips. */
-enum class WpCategory(val id: String, val bn: String, val en: String) {
-    ALL("all", "সব", "All"),
-    INDIA("india", "ভারত", "India"),
-    IOS("ios", "iOS ও One UI", "iOS & One UI"),
-    ABSTRACT("abstract", "অ্যাবস্ট্র্যাক্ট", "Abstract"),
-    NATURE("nature", "প্রকৃতি", "Nature"),
-    NOTHING("nothing", "Nothing", "Nothing"),
-    SPACE("space", "স্পেস", "Space")
+/** Curated real-photography categories for the BharatOS HD Wallpaper Store. */
+enum class WpCategory(val id: String, val bn: String, val en: String, val onlineQuery: String) {
+    ALL("all", "ফিচার্ড HD", "Featured HD", "nature mountain flower sunset landscape"),
+    NATURE("nature", "প্রকৃতি ও পাহাড়", "Nature", "mountain waterfall forest alpine lake landscape"),
+    FLOWERS("flowers", "ফুল ও বাগান", "Flowers", "lotus rose sakura orchid tulip flower macro"),
+    SUNSET("sunset", "সমুদ্র ও সূর্যাস্ত", "Ocean & Sky", "tropical beach ocean sunset aurora borealis"),
+    INDIA("india", "ভারত", "India", "taj mahal himalaya kerala varanasi jaipur india"),
+    WILDLIFE("wildlife", "বন্যপ্রাণী", "Wildlife", "bengal tiger peacock butterfly eagle wildlife"),
+    SPACE("space", "মহাকাশ", "Space", "nebula milky way galaxy earth space hubble"),
+    CITY("city", "শহর ও কার", "City & Cars", "tokyo night neon skyline sports car supercar"),
+    MINIMAL("minimal", "লিকুইড গ্লাস", "Liquid Studio", "abstract dark glass neon minimal")
 }
-
-/** Procedural art styles. Every style x every palette = one HD wallpaper. */
-enum class WpKind(val id: String, val bn: String, val en: String, val category: WpCategory) {
-    CHAKRA("chakra", "চক্র", "Chakra", WpCategory.INDIA),
-    MANDALA("mandala", "মন্ডালা", "Mandala", WpCategory.INDIA),
-    TAJ("taj", "তাজমহল", "Taj Night", WpCategory.INDIA),
-    LOTUS("lotus", "পদ্ম", "Lotus", WpCategory.INDIA),
-    MESH("mesh", "মেশ", "Mesh", WpCategory.IOS),
-    AURORA("aurora", "অরোরা", "Aurora", WpCategory.IOS),
-    BOKEH("bokeh", "বোকে", "Bokeh", WpCategory.IOS),
-    GRADIENT("gradient", "গ্রেডিয়েন্ট", "Gradient", WpCategory.ABSTRACT),
-    STRIPES("stripes", "স্ট্রাইপ", "Stripes", WpCategory.ABSTRACT),
-    LOWPOLY("lowpoly", "লো-পলি", "Low Poly", WpCategory.ABSTRACT),
-    RINGS("rings", "রিংস", "Rings", WpCategory.ABSTRACT),
-    WAVES("waves", "ঢেউ", "Waves", WpCategory.NATURE),
-    MOUNTAINS("mountains", "পাহাড়", "Mountains", WpCategory.NATURE),
-    SUNSET("sunset", "সূর্যাস্ত", "Sunset", WpCategory.NATURE),
-    DOTS("dots", "ডট ম্যাট্রিক্স", "Dot Matrix", WpCategory.NOTHING),
-    GLYPH("glyph", "গ্লিফ", "Glyph", WpCategory.NOTHING),
-    STARFIELD("stars", "তারা", "Starfield", WpCategory.SPACE),
-    PLANET("planet", "গ্রহ", "Planet", WpCategory.SPACE)
-}
-
-data class WpPalette(
-    val id: String,
-    val bn: String,
-    val en: String,
-    val top: Int,
-    val mid: Int,
-    val bottom: Int,
-    val a1: Int,
-    val a2: Int,
-    val a3: Int
-)
 
 data class WallpaperSpec(
     val id: String,
     val nameBn: String,
     val nameEn: String,
-    val kind: WpKind,
-    val palette: WpPalette
+    val category: WpCategory,
+    val drawableRes: Int? = null,
+    val studioMode: Int = 0, // Used only for 4 ultra-clean minimal studio backdrops
+    val colors: IntArray = intArrayOf(0xFF0E172A.toInt(), 0xFF090D16.toInt(), 0xFF05070C.toInt())
+)
+
+data class OnlineWallpaperItem(
+    val pageId: String,
+    val title: String,
+    val thumbUrl: String,
+    val fullUrl: String,
+    val width: Int,
+    val height: Int
 )
 
 /**
- * BharatOS Wallpaper Engine: renders 280+ crisp HD wallpapers procedurally (zero download size),
- * plus the user's own gallery photo. Same renderer feeds Home, Lock Screen, thumbnails AND the
- * Android system/lock wallpaper sync, so every surface always matches perfectly.
+ * BharatOS Real HD Photography Wallpaper Engine:
+ * - 13 bundled offline 8K photographic wallpapers (Nature, Flowers, Ocean, Aurora, Taj Mahal, Royal Bengal Tiger)
+ * - 4 clean Liquid Glass / Pure AMOLED studio dark backdrops
+ * - Unlimited Live Online HD Photography Search & Category Browser (Wikimedia Commons high-res JPEG/PNG)
+ * - Phone Gallery custom photo import (persisted locally across reboots)
  */
 object WallpaperEngine {
 
     const val WEATHER_LIVE = "weather_live"
     const val CUSTOM_PHOTO = "custom_photo"
-    const val DEFAULT_ID = "chakra_tiranga"
+    const val DEFAULT_ID = "photo_himalaya"
 
-    private fun c(v: Long): Int = v.toInt()
+    private const val USER_AGENT = "BharatOSLauncher/2.5.6 (https://github.com/subhasardar312-creator/BharatOS)"
 
-    val palettes: List<WpPalette> = listOf(
-        WpPalette("tiranga", "তিরঙ্গা", "Tiranga", c(0xFF331C0F), c(0xFF101926), c(0xFF0A2418), c(0xFFFF9933), c(0xFFFFFFFF), c(0xFF138808)),
-        WpPalette("kesari", "কেশরী", "Saffron", c(0xFF3A1A08), c(0xFF1E1210), c(0xFF0E0A0A), c(0xFFFF9933), c(0xFFFFD27A), c(0xFFE85D04)),
-        WpPalette("ocean", "সমুদ্র", "Ocean", c(0xFF06263D), c(0xFF0A1A2F), c(0xFF050B16), c(0xFF22D3EE), c(0xFF3B82F6), c(0xFF14B8A6)),
-        WpPalette("emerald", "পান্না", "Emerald", c(0xFF052E1F), c(0xFF0A1F17), c(0xFF04100C), c(0xFF34D399), c(0xFFA3E635), c(0xFF10B981)),
-        WpPalette("royal", "রাজকীয়", "Royal", c(0xFF1E0B3A), c(0xFF140A2A), c(0xFF0A0616), c(0xFFA855F7), c(0xFFEC4899), c(0xFF6366F1)),
-        WpPalette("godhuli", "গোধূলি", "Dusk", c(0xFF3B0D1A), c(0xFF2A0E20), c(0xFF120814), c(0xFFFB7185), c(0xFFF59E0B), c(0xFFF97316)),
-        WpPalette("midnight", "মধ্যরাত", "Midnight", c(0xFF0B1026), c(0xFF080C1C), c(0xFF03050D), c(0xFF60A5FA), c(0xFF818CF8), c(0xFFC084FC)),
-        WpPalette("rose", "গোলাপ", "Rose", c(0xFF3A0F25), c(0xFF22091A), c(0xFF10050C), c(0xFFF472B6), c(0xFFFDA4AF), c(0xFFE11D48)),
-        WpPalette("jaipur", "জয়পুর", "Jaipur", c(0xFF3B1D12), c(0xFF23140E), c(0xFF130D0B), c(0xFFF59E0B), c(0xFFFDBA74), c(0xFFB45309)),
-        WpPalette("himalaya", "হিমালয়", "Himalaya", c(0xFF0D2842), c(0xFF13243B), c(0xFF081B22), c(0xFFBAE6FD), c(0xFF7DD3FC), c(0xFFE0F2FE)),
-        WpPalette("mono", "নাথিং মনো", "Nothing Mono", c(0xFF141519), c(0xFF0A0B0D), c(0xFF050505), c(0xFFFFFFFF), c(0xFF9CA3AF), c(0xFFFF3B30)),
-        WpPalette("forest", "বনভূমি", "Forest", c(0xFF0F2417), c(0xFF0B1A10), c(0xFF050D08), c(0xFF86EFAC), c(0xFF4ADE80), c(0xFFFACC15)),
-        WpPalette("cyber", "সাইবার", "Cyber", c(0xFF0A0A1F), c(0xFF120626), c(0xFF05030F), c(0xFF22D3EE), c(0xFFF0ABFC), c(0xFFA3E635)),
-        WpPalette("amoled", "AMOLED ব্ল্যাক", "AMOLED Black", c(0xFF000000), c(0xFF000000), c(0xFF000000), c(0xFF3B82F6), c(0xFFF43F5E), c(0xFF22C55E)),
-        WpPalette("sonali", "সোনালি", "Golden", c(0xFF2A1E05), c(0xFF1A1405), c(0xFF0B0802), c(0xFFFCD34D), c(0xFFF59E0B), c(0xFFFEF3C7)),
-        WpPalette("lavender", "ল্যাভেন্ডার", "Lavender", c(0xFF2B2145), c(0xFF1C1830), c(0xFF0E0C18), c(0xFFC4B5FD), c(0xFFA5B4FC), c(0xFFF9A8D4))
+    val catalog: List<WallpaperSpec> = listOf(
+        // 🌿 Nature & Mountains (Real HD Offline Photos)
+        WallpaperSpec(
+            id = "photo_himalaya",
+            nameBn = "হিমালয় সূর্যোদয়",
+            nameEn = "Himalayan Sunrise",
+            category = WpCategory.NATURE,
+            drawableRes = R.drawable.wp_nature_himalaya,
+            colors = intArrayOf(0xFF1A3A5C.toInt(), 0xFF284B59.toInt(), 0xFF0E2924.toInt())
+        ),
+        WallpaperSpec(
+            id = "photo_waterfall",
+            nameBn = "সবুজ ঝর্ণা ও রংধনু",
+            nameEn = "Emerald Waterfall",
+            category = WpCategory.NATURE,
+            drawableRes = R.drawable.wp_nature_waterfall,
+            colors = intArrayOf(0xFF1E3E26.toInt(), 0xFF0E4B45.toInt(), 0xFF0A2420.toInt())
+        ),
+        WallpaperSpec(
+            id = "photo_forest",
+            nameBn = "সূর্যকিরণ বনভূমি",
+            nameEn = "Forest Sunbeams",
+            category = WpCategory.NATURE,
+            drawableRes = R.drawable.wp_nature_forest,
+            colors = intArrayOf(0xFF2C3E1F.toInt(), 0xFF1B2E16.toInt(), 0xFF0E1B0B.toInt())
+        ),
+        WallpaperSpec(
+            id = "photo_autumn",
+            nameBn = "শরতের লাল অরণ্য",
+            nameEn = "Autumn Maple Valley",
+            category = WpCategory.NATURE,
+            drawableRes = R.drawable.wp_nature_autumn,
+            colors = intArrayOf(0xFF5C2D12.toInt(), 0xFF3E2212.toInt(), 0xFF1C1714.toInt())
+        ),
+
+        // 🌸 Flowers & Botanical (Real HD Offline Photos)
+        WallpaperSpec(
+            id = "photo_lotus",
+            nameBn = "শিশিরভেজা পদ্মফুল",
+            nameEn = "Sacred Pink Lotus",
+            category = WpCategory.FLOWERS,
+            drawableRes = R.drawable.wp_flower_lotus,
+            colors = intArrayOf(0xFF3A1A2C.toInt(), 0xFF251A24.toInt(), 0xFF10221A.toInt())
+        ),
+        WallpaperSpec(
+            id = "photo_sakura",
+            nameBn = "সাকুরা চেরি ব্লসম",
+            nameEn = "Sakura Blossoms",
+            category = WpCategory.FLOWERS,
+            drawableRes = R.drawable.wp_flower_sakura,
+            colors = intArrayOf(0xFF543C54.toInt(), 0xFF422F45.toInt(), 0xFF261C28.toInt())
+        ),
+        WallpaperSpec(
+            id = "photo_rose",
+            nameBn = "লাল গোলাপ ও শিশির",
+            nameEn = "Velvet Red Roses",
+            category = WpCategory.FLOWERS,
+            drawableRes = R.drawable.wp_flower_rose,
+            colors = intArrayOf(0xFF4A0A14.toInt(), 0xFF2B070C.toInt(), 0xFF120A0C.toInt())
+        ),
+        WallpaperSpec(
+            id = "photo_sunflower",
+            nameBn = "সোনালি সূর্যমুখী",
+            nameEn = "Golden Sunflowers",
+            category = WpCategory.FLOWERS,
+            drawableRes = R.drawable.wp_flower_sunflower,
+            colors = intArrayOf(0xFF5C4414.toInt(), 0xFF333614.toInt(), 0xFF162410.toInt())
+        ),
+        WallpaperSpec(
+            id = "photo_lavender",
+            nameBn = "ল্যাভেন্ডার সূর্যাস্ত",
+            nameEn = "Lavender Sunset",
+            category = WpCategory.FLOWERS,
+            drawableRes = R.drawable.wp_flower_lavender,
+            colors = intArrayOf(0xFF5A2B4C.toInt(), 0xFF38224A.toInt(), 0xFF1E1432.toInt())
+        ),
+
+        // 🌅 Ocean, Sky & Aurora (Real HD Offline Photos)
+        WallpaperSpec(
+            id = "photo_ocean_sunset",
+            nameBn = "সমুদ্র সৈকত সূর্যাস্ত",
+            nameEn = "Tropical Ocean Sunset",
+            category = WpCategory.SUNSET,
+            drawableRes = R.drawable.wp_ocean_sunset,
+            colors = intArrayOf(0xFF522A3A.toInt(), 0xFF2E3C4E.toInt(), 0xFF1B242E.toInt())
+        ),
+        WallpaperSpec(
+            id = "photo_aurora",
+            nameBn = "নর্দার্ন লাইটস অরোরা",
+            nameEn = "Northern Lights Aurora",
+            category = WpCategory.SUNSET,
+            drawableRes = R.drawable.wp_sky_aurora,
+            colors = intArrayOf(0xFF0E2938.toInt(), 0xFF0F3B36.toInt(), 0xFF08141E.toInt())
+        ),
+
+        // 🕌 India Heritage & 🐯 Wildlife (Real HD Offline Photos)
+        WallpaperSpec(
+            id = "photo_india_taj",
+            nameBn = "তাজমহল সোনালি ভোর",
+            nameEn = "Taj Mahal Golden Dawn",
+            category = WpCategory.INDIA,
+            drawableRes = R.drawable.wp_india_taj,
+            colors = intArrayOf(0xFF4C3C30.toInt(), 0xFF3A3028.toInt(), 0xFF221E1A.toInt())
+        ),
+        WallpaperSpec(
+            id = "photo_wildlife_tiger",
+            nameBn = "রয়্যাল বেঙ্গল টাইগার",
+            nameEn = "Royal Bengal Tiger",
+            category = WpCategory.WILDLIFE,
+            drawableRes = R.drawable.wp_wildlife_tiger,
+            colors = intArrayOf(0xFF2A321C.toInt(), 0xFF2E2212.toInt(), 0xFF12180E.toInt())
+        ),
+
+        // 💎 Clean Studio Liquid Glass & Pure AMOLED (Only 4 refined minimal options!)
+        WallpaperSpec(
+            id = "studio_liquid_tiranga",
+            nameBn = "তিরঙ্গা লিকুইড গ্লাস",
+            nameEn = "Tiranga Liquid Glass",
+            category = WpCategory.MINIMAL,
+            studioMode = 1,
+            colors = intArrayOf(0xFF3A1E0C.toInt(), 0xFF0E1A2B.toInt(), 0xFF092418.toInt())
+        ),
+        WallpaperSpec(
+            id = "studio_ios_glass",
+            nameBn = "iOS 26 স্যাফায়ার গ্লাস",
+            nameEn = "iOS 26 Sapphire Glass",
+            category = WpCategory.MINIMAL,
+            studioMode = 2,
+            colors = intArrayOf(0xFF0B1F4A.toInt(), 0xFF141838.toInt(), 0xFF060916.toInt())
+        ),
+        WallpaperSpec(
+            id = "studio_emerald_prism",
+            nameBn = "এমেরাল্ড ডার্ক প্রিজম",
+            nameEn = "Emerald Dark Prism",
+            category = WpCategory.MINIMAL,
+            studioMode = 3,
+            colors = intArrayOf(0xFF062C2B.toInt(), 0xFF091B28.toInt(), 0xFF050A12.toInt())
+        ),
+        WallpaperSpec(
+            id = "studio_amoled_obsidian",
+            nameBn = "পিওর AMOLED ব্ল্যাক",
+            nameEn = "Pure AMOLED Black",
+            category = WpCategory.MINIMAL,
+            studioMode = 4,
+            colors = intArrayOf(0xFF050608.toInt(), 0xFF000000.toInt(), 0xFF000000.toInt())
+        )
     )
-
-    val catalog: List<WallpaperSpec> by lazy {
-        val list = mutableListOf<WallpaperSpec>()
-        for (kind in WpKind.entries) {
-            for (p in palettes) {
-                list.add(
-                    WallpaperSpec(
-                        id = "${kind.id}_${p.id}",
-                        nameBn = "${p.bn} ${kind.bn}",
-                        nameEn = "${p.en} ${kind.en}",
-                        kind = kind,
-                        palette = p
-                    )
-                )
-            }
-        }
-        list
-    }
 
     private val byId: Map<String, WallpaperSpec> by lazy { catalog.associateBy { it.id } }
 
-    /** Maps old v1–v2.5 wallpaper ids onto the new gallery so existing users keep their look. */
+    /** Cleanly migrates any older v1–v2.5.5 procedural wallpaper IDs to the new real HD photo collection. */
     fun normalizeId(raw: String?): String {
-        return when (raw) {
-            null, "", "system", "tiranga" -> DEFAULT_ID
-            "nothing" -> "dots_mono"
-            "himalaya" -> "mountains_himalaya"
-            "jaipur" -> "gradient_jaipur"
-            WEATHER_LIVE, CUSTOM_PHOTO -> raw
-            else -> if (byId.containsKey(raw)) raw else DEFAULT_ID
+        return when {
+            raw.isNullOrBlank() -> DEFAULT_ID
+            raw == WEATHER_LIVE || raw == CUSTOM_PHOTO -> raw
+            byId.containsKey(raw) -> raw
+            raw.contains("taj") -> "photo_india_taj"
+            raw.contains("lotus") -> "photo_lotus"
+            raw.contains("rose") -> "photo_rose"
+            raw.contains("forest") -> "photo_forest"
+            raw.contains("sunset") || raw.contains("ocean") -> "photo_ocean_sunset"
+            raw.contains("aurora") || raw.contains("star") -> "photo_aurora"
+            raw.contains("lavender") -> "photo_lavender"
+            raw.contains("tiranga") || raw.contains("chakra") -> "studio_liquid_tiranga"
+            raw.contains("amoled") || raw.contains("mono") -> "studio_amoled_obsidian"
+            else -> DEFAULT_ID
         }
     }
 
@@ -145,690 +241,301 @@ object WallpaperEngine {
 
     fun displayName(id: String, bn: Boolean): String = when (id) {
         WEATHER_LIVE -> if (bn) "লাইভ ওয়েদার" else "Live Weather"
-        CUSTOM_PHOTO -> if (bn) "আমার ছবি" else "My Photo"
-        else -> find(id)?.let { if (bn) it.nameBn else it.nameEn } ?: "BharatOS"
+        CUSTOM_PHOTO -> if (bn) "আমার ছবি / HD ফটো" else "My HD Photo"
+        else -> find(id)?.let { if (bn) it.nameBn else it.nameEn } ?: "BharatOS HD"
     }
 
-    /** Instant placeholder gradient colors (shown for a few ms until the HD bitmap is ready). */
     fun baseColors(id: String): IntArray {
-        val p = find(id)?.palette ?: palettes.first()
-        return intArrayOf(p.top, p.mid, p.bottom)
+        val spec = find(id) ?: catalog.first()
+        return spec.colors
     }
 
-    // ---------------- Caches ----------------
+    // ---------------- Memory & Disk Caches ----------------
     private val fullCache = LruCache<String, Bitmap>(3)
-    private val thumbCache = object : LruCache<String, Bitmap>(28 * 1024 * 1024) {
+    private val thumbCache = object : LruCache<String, Bitmap>(36 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+    private val onlineThumbCache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
-    fun cachedFull(id: String, rev: Long, w: Int, h: Int): Bitmap? = fullCache.get("$id#$rev@${w}x$h")
-    fun cachedThumb(id: String, rev: Long): Bitmap? = thumbCache.get("$id#$rev")
-
-    fun renderFullCached(context: Context, id: String, rev: Long, w: Int, h: Int): Bitmap {
-        val key = "$id#$rev@${w}x$h"
-        fullCache.get(key)?.let { return it }
-        val bmp = renderById(context, id, w, h)
-        fullCache.put(key, bmp)
-        return bmp
-    }
-
-    fun renderThumbCached(context: Context, id: String, rev: Long): Bitmap {
-        val key = "$id#$rev"
-        thumbCache.get(key)?.let { return it }
-        val bmp = renderById(context, id, 216, 468)
-        thumbCache.put(key, bmp)
-        return bmp
-    }
-
-    fun renderById(context: Context, id: String, w: Int, h: Int): Bitmap {
-        return when (id) {
-            CUSTOM_PHOTO -> renderCustomPhoto(context, w, h) ?: render(byId.getValue(DEFAULT_ID), w, h)
-            WEATHER_LIVE -> render(byId["gradient_midnight"] ?: byId.getValue(DEFAULT_ID), w, h)
-            else -> render(byId[id] ?: byId.getValue(DEFAULT_ID), w, h)
-        }
-    }
-
-    // ---------------- Custom gallery photo ----------------
     fun customPhotoFile(context: Context): File = File(context.filesDir, "bharatos_custom_wallpaper.jpg")
 
-    fun hasCustomPhoto(context: Context): Boolean = customPhotoFile(context).let { it.exists() && it.length() > 0 }
+    fun hasCustomPhoto(context: Context): Boolean = customPhotoFile(context).let { it.exists() && it.length() > 1024 }
 
-    /** Copies the picked photo into private storage (downscaled + EXIF-rotated) so it survives reboots. */
+    fun invalidateCustomCaches() {
+        fullCache.evictAll()
+        thumbCache.evictAll()
+    }
+
+    /** Copies the user's chosen phone gallery photo into persistent internal storage. */
     fun importCustomPhoto(context: Context, uri: Uri): Boolean {
         return try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            val maxDim = maxOf(opts.outWidth, opts.outHeight).coerceAtLeast(1)
             var sample = 1
-            while (min(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1300) sample *= 2
-            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            var bmp = context.contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, opts)
+            while (maxDim / sample > 2200) sample *= 2
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val bmp = context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, decodeOpts)
             } ?: return false
 
-            val rotation = try {
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    when (android.media.ExifInterface(input).getAttributeInt(
-                        android.media.ExifInterface.TAG_ORIENTATION,
-                        android.media.ExifInterface.ORIENTATION_NORMAL
-                    )) {
-                        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                        else -> 0f
-                    }
-                } ?: 0f
-            } catch (_: Throwable) { 0f }
-            if (rotation != 0f) {
-                val m = Matrix().apply { postRotate(rotation) }
-                val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
-                if (rotated != bmp) bmp.recycle()
-                bmp = rotated
-            }
-            FileOutputStream(customPhotoFile(context)).use { out ->
-                bmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
-            }
+            val out = customPhotoFile(context)
+            FileOutputStream(out).use { fos -> bmp.compress(Bitmap.CompressFormat.JPEG, 92, fos) }
             bmp.recycle()
+            invalidateCustomCaches()
             true
         } catch (_: Throwable) {
             false
         }
     }
 
-    private fun renderCustomPhoto(context: Context, w: Int, h: Int): Bitmap? {
-        return try {
-            val f = customPhotoFile(context)
-            if (!f.exists()) return null
-            val src = BitmapFactory.decodeFile(f.absolutePath) ?: return null
-            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            val cv = Canvas(out)
-            val scale = maxOf(w.toFloat() / src.width, h.toFloat() / src.height)
-            val dw = src.width * scale
-            val dh = src.height * scale
-            val left = (w - dw) / 2f
-            val top = (h - dh) / 2f
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            cv.drawBitmap(src, null, RectF(left, top, left + dw, top + dh), paint)
-            src.recycle()
-            out
+    /** Downloads a full HD online wallpaper and stores it permanently offline in BharatOS storage! */
+    suspend fun importOnlinePhoto(context: Context, imageUrl: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val conn = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
+                setRequestProperty("User-Agent", USER_AGENT)
+                connectTimeout = 14000
+                readTimeout = 20000
+                instanceFollowRedirects = true
+            }
+            if (conn.responseCode != 200) {
+                conn.disconnect()
+                return@withContext false
+            }
+            val bytes = conn.inputStream.use { it.readBytes() }
+            conn.disconnect()
+            if (bytes.size < 2048) return@withContext false
+
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            val maxDim = maxOf(opts.outWidth, opts.outHeight).coerceAtLeast(1)
+            var sample = 1
+            while (maxDim / sample > 2200) sample *= 2
+
+            val bmp = BitmapFactory.decodeByteArray(
+                bytes, 0, bytes.size,
+                BitmapFactory.Options().apply { inSampleSize = sample }
+            ) ?: return@withContext false
+
+            val out = customPhotoFile(context)
+            FileOutputStream(out).use { fos -> bmp.compress(Bitmap.CompressFormat.JPEG, 92, fos) }
+            bmp.recycle()
+            invalidateCustomCaches()
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /** Live Wikimedia Commons HD real photography search (Nature, Flowers, Ocean, India, Space, Wildlife, Cars). */
+    suspend fun searchOnlineWallpapers(query: String, limit: Int = 28): List<OnlineWallpaperItem> = withContext(Dispatchers.IO) {
+        try {
+            val q = URLEncoder.encode("filetype:bitmap $query", "UTF-8")
+            val apiUrl = "https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*" +
+                "&generator=search&gsrnamespace=6&gsrlimit=$limit&gsrsearch=$q" +
+                "&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=480"
+            val conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
+                setRequestProperty("User-Agent", USER_AGENT)
+                connectTimeout = 10000
+                readTimeout = 12000
+            }
+            if (conn.responseCode != 200) {
+                conn.disconnect()
+                return@withContext emptyList()
+            }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+
+            val pages = JSONObject(body).optJSONObject("query")?.optJSONObject("pages") ?: return@withContext emptyList()
+            val results = mutableListOf<OnlineWallpaperItem>()
+            val keys = pages.keys()
+            while (keys.hasNext()) {
+                val pageId = keys.next()
+                val pageObj = pages.optJSONObject(pageId) ?: continue
+                val rawTitle = pageObj.optString("title", "")
+                    .removePrefix("File:")
+                    .substringBeforeLast('.')
+                    .replace('_', ' ')
+                    .trim()
+                val infoArr = pageObj.optJSONArray("imageinfo") ?: continue
+                if (infoArr.length() == 0) continue
+                val info = infoArr.optJSONObject(0) ?: continue
+                val mime = info.optString("mime", "").lowercase()
+                if (mime != "image/jpeg" && mime != "image/png" && mime != "image/webp") continue
+                val w = info.optInt("width", 0)
+                val h = info.optInt("height", 0)
+                if (w < 600 || h < 600) continue
+                val thumbUrl = info.optString("thumburl", "")
+                val origUrl = info.optString("url", "")
+                if (!thumbUrl.startsWith("https://")) continue
+                // Build a clean 1200px full HD URL (fast & sharp, avoids 25MB raw DSLR files)
+                val hdUrl = if (thumbUrl.contains("/480px-")) {
+                    thumbUrl.replace("/480px-", "/1200px-")
+                } else {
+                    origUrl.ifBlank { thumbUrl }
+                }
+                results.add(
+                    OnlineWallpaperItem(
+                        pageId = pageId,
+                        title = rawTitle.take(42).ifBlank { "HD Photo" },
+                        thumbUrl = thumbUrl,
+                        fullUrl = hdUrl,
+                        width = w,
+                        height = h
+                    )
+                )
+            }
+            results.sortedByDescending { it.height.toFloat() / it.width.coerceAtLeast(1) }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    suspend fun loadOnlineBitmap(context: Context, url: String): Bitmap? = withContext(Dispatchers.IO) {
+        onlineThumbCache.get(url)?.let { return@withContext it }
+        try {
+            val cacheDir = File(context.cacheDir, "wp_online_cache").apply { mkdirs() }
+            val cacheFile = File(cacheDir, "${url.hashCode().toUInt()}.jpg")
+            if (cacheFile.exists() && cacheFile.length() > 1024) {
+                BitmapFactory.decodeFile(cacheFile.absolutePath)?.let { bmp ->
+                    onlineThumbCache.put(url, bmp)
+                    return@withContext bmp
+                }
+            }
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                setRequestProperty("User-Agent", USER_AGENT)
+                connectTimeout = 10000
+                readTimeout = 12000
+                instanceFollowRedirects = true
+            }
+            if (conn.responseCode != 200) {
+                conn.disconnect()
+                return@withContext null
+            }
+            val bytes = conn.inputStream.use { it.readBytes() }
+            conn.disconnect()
+            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@withContext null
+            try { FileOutputStream(cacheFile).use { it.write(bytes) } } catch (_: Throwable) {}
+            onlineThumbCache.put(url, bmp)
+            bmp
         } catch (_: Throwable) {
             null
         }
     }
 
-    // ---------------- Color helpers ----------------
-    private fun withAlpha(color: Int, a: Int): Int = (color and 0x00FFFFFF) or (a.coerceIn(0, 255) shl 24)
+    fun cachedFull(id: String, rev: Long, w: Int, h: Int): Bitmap? = fullCache.get("$id:$rev:${w}x$h")
 
-    private fun lerpColor(a: Int, b: Int, t: Float): Int {
-        val tt = t.coerceIn(0f, 1f)
-        val aa = (a ushr 24) and 0xFF; val ar = (a shr 16) and 0xFF; val ag = (a shr 8) and 0xFF; val ab = a and 0xFF
-        val ba = (b ushr 24) and 0xFF; val br = (b shr 16) and 0xFF; val bg = (b shr 8) and 0xFF; val bb = b and 0xFF
-        return ((aa + (ba - aa) * tt).toInt() shl 24) or
-            ((ar + (br - ar) * tt).toInt() shl 16) or
-            ((ag + (bg - ag) * tt).toInt() shl 8) or
-            (ab + (bb - ab) * tt).toInt()
-    }
-
-    private val BLACK = 0xFF000000.toInt()
-    private val WHITE = 0xFFFFFFFF.toInt()
-
-    private fun darken(color: Int, f: Float): Int = lerpColor(color, BLACK, f)
-
-    private fun glow(cv: Canvas, paint: Paint, x: Float, y: Float, r: Float, color: Int, alpha: Int) {
-        if (r <= 1f) return
-        paint.style = Paint.Style.FILL
-        paint.shader = RadialGradient(x, y, r, intArrayOf(withAlpha(color, alpha), withAlpha(color, 0)), null, Shader.TileMode.CLAMP)
-        cv.drawCircle(x, y, r, paint)
-        paint.shader = null
-    }
-
-    private fun stars(cv: Canvas, paint: Paint, rnd: Random, w: Float, h: Float, count: Int, maxY: Float, s: Float) {
-        paint.style = Paint.Style.FILL
-        paint.shader = null
-        repeat(count) {
-            val x = rnd.nextFloat() * w
-            val y = rnd.nextFloat() * maxY
-            val r = (0.6f + rnd.nextFloat() * 2.0f) * s
-            paint.color = withAlpha(WHITE, 70 + rnd.nextInt(185))
-            cv.drawCircle(x, y, r, paint)
-        }
-    }
-
-    // ---------------- Master renderer ----------------
-    fun render(spec: WallpaperSpec, w: Int, h: Int): Bitmap {
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val cv = Canvas(bmp)
-        val p = spec.palette
-        val rnd = Random(spec.id.hashCode())
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val W = w.toFloat()
-        val H = h.toFloat()
-        val s = W / 1080f
-
-        // Base vertical gradient
-        paint.shader = LinearGradient(0f, 0f, 0f, H, intArrayOf(p.top, p.mid, p.bottom), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-        cv.drawRect(0f, 0f, W, H, paint)
-        paint.shader = null
-
-        when (spec.kind) {
-            WpKind.CHAKRA -> drawChakra(cv, paint, p, W, H, s)
-            WpKind.MANDALA -> drawMandala(cv, paint, p, W, H, s)
-            WpKind.TAJ -> drawTaj(cv, paint, p, rnd, W, H, s)
-            WpKind.LOTUS -> drawLotus(cv, paint, p, W, H, s)
-            WpKind.MESH -> drawMesh(cv, paint, p, rnd, W, H)
-            WpKind.AURORA -> drawAurora(cv, paint, p, rnd, W, H, s)
-            WpKind.BOKEH -> drawBokeh(cv, paint, p, rnd, W, H, s)
-            WpKind.GRADIENT -> drawGradient(cv, paint, p, W, H)
-            WpKind.STRIPES -> drawStripes(cv, paint, p, W, H)
-            WpKind.LOWPOLY -> drawLowPoly(cv, paint, p, rnd, W, H)
-            WpKind.RINGS -> drawRings(cv, paint, p, W, H, s)
-            WpKind.WAVES -> drawWaves(cv, paint, p, rnd, W, H)
-            WpKind.MOUNTAINS -> drawMountains(cv, paint, p, rnd, W, H)
-            WpKind.SUNSET -> drawSunset(cv, paint, p, W, H)
-            WpKind.DOTS -> drawDots(cv, paint, p, W, H, s)
-            WpKind.GLYPH -> drawGlyph(cv, paint, p, W, H, s)
-            WpKind.STARFIELD -> drawStarfield(cv, paint, p, rnd, W, H, s)
-            WpKind.PLANET -> drawPlanet(cv, paint, p, rnd, W, H, s)
-        }
-
-        // Soft vignette + bottom dim so Home icons & Lock clock always stay readable
-        paint.style = Paint.Style.FILL
-        paint.maskFilter = null
-        paint.shader = RadialGradient(
-            W / 2f, H * 0.45f, H * 0.78f,
-            intArrayOf(withAlpha(BLACK, 0), withAlpha(BLACK, 0), withAlpha(BLACK, 120)),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        cv.drawRect(0f, 0f, W, H, paint)
-        paint.shader = LinearGradient(0f, H * 0.78f, 0f, H, intArrayOf(withAlpha(BLACK, 0), withAlpha(BLACK, 90)), null, Shader.TileMode.CLAMP)
-        cv.drawRect(0f, H * 0.78f, W, H, paint)
-        paint.shader = null
+    fun renderFullCached(context: Context, id: String, rev: Long, w: Int, h: Int): Bitmap {
+        val key = "$id:$rev:${w}x$h"
+        fullCache.get(key)?.let { return it }
+        val bmp = renderById(context, id, w, h)
+        fullCache.put(key, bmp)
         return bmp
     }
 
-    // ---------------- India ----------------
-    private fun drawChakra(cv: Canvas, paint: Paint, p: WpPalette, W: Float, H: Float, s: Float) {
-        glow(cv, paint, W * 0.15f, H * 0.04f, W * 1.0f, p.a1, 150)
-        glow(cv, paint, W * 0.9f, H * 0.98f, W * 1.05f, p.a3, 150)
-        glow(cv, paint, W * 0.5f, H * 0.45f, W * 0.6f, p.a2, 36)
-        val cx = W * 0.5f
-        val cy = H * 0.45f
-        val r = W * 0.30f
-        paint.shader = null
-        paint.style = Paint.Style.STROKE
-        paint.color = withAlpha(p.a2, 90)
-        paint.strokeWidth = 7f * s
-        cv.drawCircle(cx, cy, r, paint)
-        paint.strokeWidth = 2.5f * s
-        paint.color = withAlpha(p.a2, 70)
-        for (i in 0 until 24) {
-            val ang = (i * 15.0) * PI / 180.0
-            cv.drawLine(
-                cx + (r * 0.12f) * cos(ang).toFloat(), cy + (r * 0.12f) * sin(ang).toFloat(),
-                cx + r * cos(ang).toFloat(), cy + r * sin(ang).toFloat(), paint
-            )
-        }
-        paint.style = Paint.Style.FILL
-        paint.color = withAlpha(p.a2, 90)
-        cv.drawCircle(cx, cy, r * 0.1f, paint)
-        // Tricolor ribbons
-        paint.shader = LinearGradient(0f, 0f, W, 0f, intArrayOf(withAlpha(p.a1, 0), withAlpha(p.a1, 110), withAlpha(p.a1, 0)), null, Shader.TileMode.CLAMP)
-        cv.drawRect(0f, H * 0.80f, W, H * 0.80f + 6f * s, paint)
-        paint.shader = LinearGradient(0f, 0f, W, 0f, intArrayOf(withAlpha(p.a2, 0), withAlpha(p.a2, 90), withAlpha(p.a2, 0)), null, Shader.TileMode.CLAMP)
-        cv.drawRect(0f, H * 0.80f + 14f * s, W, H * 0.80f + 20f * s, paint)
-        paint.shader = LinearGradient(0f, 0f, W, 0f, intArrayOf(withAlpha(p.a3, 0), withAlpha(p.a3, 120), withAlpha(p.a3, 0)), null, Shader.TileMode.CLAMP)
-        cv.drawRect(0f, H * 0.80f + 28f * s, W, H * 0.80f + 34f * s, paint)
-        paint.shader = null
+    fun cachedThumb(id: String, rev: Long): Bitmap? = thumbCache.get("$id:$rev")
+
+    fun renderThumbCached(context: Context, id: String, rev: Long): Bitmap {
+        val key = "$id:$rev"
+        thumbCache.get(key)?.let { return it }
+        val bmp = renderById(context, id, 280, 496)
+        thumbCache.put(key, bmp)
+        return bmp
     }
 
-    private fun drawMandala(cv: Canvas, paint: Paint, p: WpPalette, W: Float, H: Float, s: Float) {
-        val cx = W * 0.5f
-        val cy = H * 0.44f
-        glow(cv, paint, cx, cy, W * 0.75f, p.a1, 110)
-        paint.shader = null
-        paint.style = Paint.Style.STROKE
-        for (ring in 0 until 6) {
-            val r = W * (0.07f + ring * 0.075f)
-            val petals = 8 + ring * 4
-            val pw = W * (0.018f + ring * 0.006f)
-            val ph = W * (0.035f + ring * 0.008f)
-            paint.strokeWidth = (2.2f + ring * 0.3f) * s
-            paint.color = withAlpha(lerpColor(p.a1, p.a2, ring / 5f), 170 - ring * 18)
-            for (k in 0 until petals) {
-                cv.save()
-                cv.rotate(k * 360f / petals + ring * 7f, cx, cy)
-                cv.drawOval(RectF(cx - pw, cy - r - ph, cx + pw, cy - r + ph), paint)
-                cv.restore()
+    fun renderById(context: Context, id: String, w: Int, h: Int): Bitmap {
+        if (id == CUSTOM_PHOTO) {
+            val file = customPhotoFile(context)
+            if (file.exists()) {
+                try {
+                    val src = BitmapFactory.decodeFile(file.absolutePath)
+                    if (src != null) return centerCropBitmap(src, w, h)
+                } catch (_: Throwable) {}
             }
-            paint.strokeWidth = 1.4f * s
-            paint.color = withAlpha(p.a3, 80)
-            cv.drawCircle(cx, cy, r + ph + 6f * s, paint)
         }
-        paint.style = Paint.Style.FILL
-        paint.color = withAlpha(p.a2, 150)
-        cv.drawCircle(cx, cy, W * 0.03f, paint)
-    }
-
-    private fun drawTaj(cv: Canvas, paint: Paint, p: WpPalette, rnd: Random, W: Float, H: Float, s: Float) {
-        stars(cv, paint, rnd, W, H, 110, H * 0.5f, s)
-        // Moon
-        glow(cv, paint, W * 0.76f, H * 0.15f, W * 0.32f, p.a2, 90)
-        paint.style = Paint.Style.FILL
-        paint.color = withAlpha(lerpColor(p.a2, WHITE, 0.6f), 235)
-        cv.drawCircle(W * 0.76f, H * 0.15f, W * 0.075f, paint)
-        // Horizon glow
-        glow(cv, paint, W * 0.5f, H * 0.70f, W * 0.8f, p.a1, 90)
-
-        val sil = darken(p.bottom, 0.55f)
-        paint.color = sil
-        // Main dome & body
-        cv.drawOval(RectF(W * 0.365f, H * 0.425f, W * 0.635f, H * 0.585f), paint)
-        cv.drawRect(W * 0.497f, H * 0.385f, W * 0.503f, H * 0.43f, paint)
-        cv.drawRect(W * 0.32f, H * 0.53f, W * 0.68f, H * 0.665f, paint)
-        // Small side domes
-        cv.drawCircle(W * 0.37f, H * 0.535f, W * 0.04f, paint)
-        cv.drawCircle(W * 0.63f, H * 0.535f, W * 0.04f, paint)
-        // Minarets
-        cv.drawRect(W * 0.215f, H * 0.47f, W * 0.245f, H * 0.665f, paint)
-        cv.drawRect(W * 0.755f, H * 0.47f, W * 0.785f, H * 0.665f, paint)
-        cv.drawCircle(W * 0.23f, H * 0.468f, W * 0.022f, paint)
-        cv.drawCircle(W * 0.77f, H * 0.468f, W * 0.022f, paint)
-        // Platform
-        cv.drawRect(W * 0.16f, H * 0.665f, W * 0.84f, H * 0.70f, paint)
-        // Arch glow
-        paint.color = withAlpha(p.a1, 120)
-        cv.drawRoundRect(RectF(W * 0.47f, H * 0.585f, W * 0.53f, H * 0.665f), W * 0.03f, W * 0.03f, paint)
-        // Water + reflection shimmer
-        paint.shader = LinearGradient(0f, H * 0.70f, 0f, H, intArrayOf(darken(p.mid, 0.2f), darken(p.bottom, 0.6f)), null, Shader.TileMode.CLAMP)
-        cv.drawRect(0f, H * 0.70f, W, H, paint)
-        paint.shader = null
-        for (k in 0 until 16) {
-            val y = H * 0.715f + k * H * 0.014f
-            val half = W * (0.26f - k * 0.013f)
-            paint.color = withAlpha(p.a2, 70 - k * 4)
-            cv.drawRoundRect(RectF(W * 0.5f - half, y, W * 0.5f + half, y + 3f * s), 2f * s, 2f * s, paint)
-        }
-    }
-
-    private fun drawLotus(cv: Canvas, paint: Paint, p: WpPalette, W: Float, H: Float, s: Float) {
-        val cx = W * 0.5f
-        val cy = H * 0.66f
-        glow(cv, paint, cx, cy - W * 0.15f, W * 0.85f, p.a1, 120)
-        val angles = floatArrayOf(-78f, -52f, -26f, 0f, 26f, 52f, 78f)
-        val lens = floatArrayOf(0.20f, 0.27f, 0.33f, 0.37f, 0.33f, 0.27f, 0.20f)
-        for (i in angles.indices) {
-            val len = W * lens[i]
-            val pw = W * 0.085f
-            val path = Path().apply {
-                moveTo(cx, cy)
-                quadTo(cx - pw, cy - len * 0.55f, cx, cy - len)
-                quadTo(cx + pw, cy - len * 0.55f, cx, cy)
-                close()
-            }
-            cv.save()
-            cv.rotate(angles[i], cx, cy)
-            paint.style = Paint.Style.FILL
-            paint.shader = LinearGradient(cx, cy, cx, cy - len, intArrayOf(withAlpha(p.a3, 210), withAlpha(p.a1, 200), withAlpha(p.a2, 230)), null, Shader.TileMode.CLAMP)
-            cv.drawPath(path, paint)
-            paint.shader = null
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 2f * s
-            paint.color = withAlpha(p.a2, 150)
-            cv.drawPath(path, paint)
-            cv.restore()
-        }
-        // Ripples
-        paint.style = Paint.Style.STROKE
-        for (k in 1..5) {
-            paint.strokeWidth = 2f * s
-            paint.color = withAlpha(p.a2, 80 - k * 12)
-            cv.drawOval(RectF(cx - W * 0.12f * k, cy + 10f * s, cx + W * 0.12f * k, cy + 10f * s + W * 0.035f * k), paint)
-        }
-        paint.style = Paint.Style.FILL
-    }
-
-    // ---------------- iOS / One UI ----------------
-    private fun drawMesh(cv: Canvas, paint: Paint, p: WpPalette, rnd: Random, W: Float, H: Float) {
-        val cols = intArrayOf(p.a1, p.a2, p.a3, p.a1, p.a3, p.a2)
-        for (i in cols.indices) {
-            val x = rnd.nextFloat() * W
-            val y = rnd.nextFloat() * H * 0.95f
-            val r = W * (0.55f + rnd.nextFloat() * 0.45f)
-            glow(cv, paint, x, y, r, cols[i], 150 + rnd.nextInt(60))
-        }
-    }
-
-    private fun drawAurora(cv: Canvas, paint: Paint, p: WpPalette, rnd: Random, W: Float, H: Float, s: Float) {
-        stars(cv, paint, rnd, W, H, 90, H * 0.7f, s)
-        val cols = intArrayOf(p.a1, p.a3, p.a2, p.a1)
-        paint.maskFilter = BlurMaskFilter(46f * s, BlurMaskFilter.Blur.NORMAL)
-        for (i in 0 until 4) {
-            val y0 = H * (0.14f + i * 0.11f)
-            val thick = H * (0.14f + rnd.nextFloat() * 0.06f)
-            val amp = H * (0.03f + rnd.nextFloat() * 0.03f)
-            val freq = 1.2f + rnd.nextFloat() * 1.4f
-            val phase = rnd.nextFloat() * 6.28f
-            val path = Path()
-            val steps = 24
-            for (k in 0..steps) {
-                val x = W * k / steps
-                val y = y0 + amp * sin(freq * k / steps * 2 * PI + phase).toFloat()
-                if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-            for (k in steps downTo 0) {
-                val x = W * k / steps
-                val y = y0 + thick + amp * sin(freq * k / steps * 2 * PI + phase + 0.6f).toFloat()
-                path.lineTo(x, y)
-            }
-            path.close()
-            paint.style = Paint.Style.FILL
-            paint.shader = LinearGradient(0f, y0, 0f, y0 + thick, intArrayOf(withAlpha(cols[i], 0), withAlpha(cols[i], 170), withAlpha(cols[i], 0)), null, Shader.TileMode.CLAMP)
-            cv.drawPath(path, paint)
-        }
-        paint.maskFilter = null
-        paint.shader = null
-        // Dark ridge silhouette
-        val ridge = Path().apply {
-            moveTo(0f, H)
-            lineTo(0f, H * 0.82f)
-            var x = 0f
-            while (x <= W) {
-                lineTo(x, H * (0.80f + rnd.nextFloat() * 0.05f))
-                x += W / 10f
-            }
-            lineTo(W, H)
-            close()
-        }
-        paint.color = darken(p.bottom, 0.6f)
-        cv.drawPath(ridge, paint)
-    }
-
-    private fun drawBokeh(cv: Canvas, paint: Paint, p: WpPalette, rnd: Random, W: Float, H: Float, s: Float) {
-        glow(cv, paint, W * 0.3f, H * 0.3f, W * 0.9f, p.a1, 80)
-        glow(cv, paint, W * 0.8f, H * 0.75f, W * 0.9f, p.a3, 80)
-        val cols = intArrayOf(p.a1, p.a2, p.a3)
-        repeat(46) {
-            val x = rnd.nextFloat() * W
-            val y = rnd.nextFloat() * H
-            val r = (24f + rnd.nextFloat() * 120f) * s
-            val col = cols[rnd.nextInt(3)]
-            val a = 40 + rnd.nextInt(80)
-            paint.style = Paint.Style.FILL
-            paint.shader = RadialGradient(x, y, r, intArrayOf(withAlpha(col, a), withAlpha(col, (a * 0.45f).toInt())), null, Shader.TileMode.CLAMP)
-            cv.drawCircle(x, y, r, paint)
-            paint.shader = null
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 1.6f * s
-            paint.color = withAlpha(col, a + 30)
-            cv.drawCircle(x, y, r, paint)
-        }
-        paint.style = Paint.Style.FILL
-    }
-
-    // ---------------- Abstract ----------------
-    private fun drawGradient(cv: Canvas, paint: Paint, p: WpPalette, W: Float, H: Float) {
-        paint.style = Paint.Style.FILL
-        paint.shader = LinearGradient(0f, 0f, W, H, intArrayOf(withAlpha(p.a1, 170), withAlpha(p.a2, 70), withAlpha(p.a3, 0)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
-        cv.drawRect(0f, 0f, W, H, paint)
-        paint.shader = null
-        glow(cv, paint, W * 0.95f, H * 0.92f, W * 0.95f, p.a3, 140)
-    }
-
-    private fun drawStripes(cv: Canvas, paint: Paint, p: WpPalette, W: Float, H: Float) {
-        val cols = intArrayOf(p.a1, p.a2, p.a3, p.mid, p.a1, p.a3)
-        cv.save()
-        cv.rotate(-32f, W / 2f, H / 2f)
-        val band = W * 0.2f
-        var x = -H
-        var i = 0
-        while (x < W + H) {
-            paint.style = Paint.Style.FILL
-            val col = cols[i % cols.size]
-            paint.shader = LinearGradient(0f, -H, 0f, H * 2f, intArrayOf(withAlpha(col, 30), withAlpha(col, 130), withAlpha(col, 20)), null, Shader.TileMode.CLAMP)
-            cv.drawRect(x, -H, x + band * 0.92f, H * 2f, paint)
-            x += band
-            i++
-        }
-        paint.shader = null
-        cv.restore()
-    }
-
-    private fun drawLowPoly(cv: Canvas, paint: Paint, p: WpPalette, rnd: Random, W: Float, H: Float) {
-        val cols = 7
-        val rows = 14
-        val cw = W / cols
-        val ch = H / rows
-        val px = Array(rows + 1) { FloatArray(cols + 1) }
-        val py = Array(rows + 1) { FloatArray(cols + 1) }
-        for (r in 0..rows) for (c in 0..cols) {
-            val jx = if (c == 0 || c == cols) 0f else (rnd.nextFloat() - 0.5f) * cw * 0.7f
-            val jy = if (r == 0 || r == rows) 0f else (rnd.nextFloat() - 0.5f) * ch * 0.7f
-            px[r][c] = c * cw + jx
-            py[r][c] = r * ch + jy
-        }
-        paint.style = Paint.Style.FILL
-        paint.shader = null
-        for (r in 0 until rows) for (c in 0 until cols) {
-            val t = r / rows.toFloat()
-            val baseCol = if (t < 0.5f) lerpColor(p.a1, p.a2, t * 2f) else lerpColor(p.a2, p.a3, (t - 0.5f) * 2f)
-            for (tri in 0 until 2) {
-                val shade = 0.45f + rnd.nextFloat() * 0.35f
-                paint.color = lerpColor(darken(baseCol, shade), p.mid, 0.25f)
-                val path = Path()
-                if (tri == 0) {
-                    path.moveTo(px[r][c], py[r][c]); path.lineTo(px[r][c + 1], py[r][c + 1]); path.lineTo(px[r + 1][c], py[r + 1][c])
-                } else {
-                    path.moveTo(px[r][c + 1], py[r][c + 1]); path.lineTo(px[r + 1][c + 1], py[r + 1][c + 1]); path.lineTo(px[r + 1][c], py[r + 1][c])
+        val spec = find(normalizeId(id)) ?: catalog.first()
+        if (spec.drawableRes != null) {
+            try {
+                val opts = BitmapFactory.Options().apply {
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                    if (w <= 360) inSampleSize = 2
                 }
-                path.close()
-                cv.drawPath(path, paint)
+                val decoded = BitmapFactory.decodeResource(context.resources, spec.drawableRes, opts)
+                if (decoded != null) return centerCropBitmap(decoded, w, h)
+            } catch (_: Throwable) {}
+        }
+        return renderStudioBackdrop(spec, w, h)
+    }
+
+    private fun centerCropBitmap(src: Bitmap, targetW: Int, targetH: Int): Bitmap {
+        val out = Bitmap.createBitmap(targetW.coerceAtLeast(64), targetH.coerceAtLeast(64), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val srcAspect = src.width.toFloat() / src.height.coerceAtLeast(1)
+        val dstAspect = targetW.toFloat() / targetH.coerceAtLeast(1)
+        val srcRect = if (srcAspect > dstAspect) {
+            val cropW = (src.height * dstAspect).toInt().coerceIn(1, src.width)
+            val left = (src.width - cropW) / 2
+            Rect(left, 0, left + cropW, src.height)
+        } else {
+            val cropH = (src.width / dstAspect).toInt().coerceIn(1, src.height)
+            val top = (src.height - cropH) / 2
+            Rect(0, top, src.width, top + cropH)
+        }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(src, srcRect, Rect(0, 0, targetW, targetH), paint)
+        if (src != out) src.recycle()
+        return out
+    }
+
+    /** Ultra-smooth minimalist Liquid Glass & AMOLED studio gradients (4 curated options). */
+    private fun renderStudioBackdrop(spec: WallpaperSpec, w: Int, h: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(w.coerceAtLeast(64), h.coerceAtLeast(64), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val wf = w.toFloat()
+        val hf = h.toFloat()
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        paint.shader = LinearGradient(
+            0f, 0f, wf * 0.4f, hf,
+            spec.colors, floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, wf, hf, paint)
+
+        when (spec.studioMode) {
+            1 -> {
+                // Tiranga Liquid Glass soft prism orbs
+                drawSoftOrb(canvas, wf * 0.18f, hf * 0.22f, wf * 0.85f, 0x88FF9933.toInt())
+                drawSoftOrb(canvas, wf * 0.82f, hf * 0.48f, wf * 0.72f, 0x44FFFFFF)
+                drawSoftOrb(canvas, wf * 0.30f, hf * 0.82f, wf * 0.90f, 0x88138808.toInt())
+            }
+            2 -> {
+                // iOS 26 Sapphire Liquid Glass
+                drawSoftOrb(canvas, wf * 0.78f, hf * 0.20f, wf * 0.88f, 0xAA38BDF8.toInt())
+                drawSoftOrb(canvas, wf * 0.20f, hf * 0.55f, wf * 0.82f, 0x99818CF8.toInt())
+                drawSoftOrb(canvas, wf * 0.68f, hf * 0.86f, wf * 0.78f, 0x770EA5E9.toInt())
+            }
+            3 -> {
+                // Emerald Dark Prism
+                drawSoftOrb(canvas, wf * 0.25f, hf * 0.26f, wf * 0.82f, 0x9910B981.toInt())
+                drawSoftOrb(canvas, wf * 0.80f, hf * 0.68f, wf * 0.88f, 0x8806B6D4.toInt())
+            }
+            else -> {
+                // Pure AMOLED Black with subtle glass sheen
+                drawSoftOrb(canvas, wf * 0.50f, hf * 0.18f, wf * 0.65f, 0x22FFFFFF)
             }
         }
+        return bmp
     }
 
-    private fun drawRings(cv: Canvas, paint: Paint, p: WpPalette, W: Float, H: Float, s: Float) {
-        paint.style = Paint.Style.STROKE
-        paint.shader = null
-        for (i in 0 until 22) {
-            paint.strokeWidth = W * 0.032f
-            paint.color = withAlpha(lerpColor(p.a1, p.a2, i / 21f), 170 - i * 7)
-            cv.drawCircle(W * 1.05f, H * 0.12f, (i + 1) * W * 0.085f, paint)
-        }
-        for (i in 0 until 12) {
-            paint.strokeWidth = W * 0.022f
-            paint.color = withAlpha(p.a3, 120 - i * 9)
-            cv.drawCircle(-W * 0.1f, H * 0.95f, (i + 1) * W * 0.07f, paint)
-        }
-        paint.style = Paint.Style.FILL
-        paint.strokeWidth = 1f * s
-    }
-
-    // ---------------- Nature ----------------
-    private fun drawWaves(cv: Canvas, paint: Paint, p: WpPalette, rnd: Random, W: Float, H: Float) {
-        glow(cv, paint, W * 0.5f, H * 0.18f, W * 0.9f, p.a1, 120)
-        paint.style = Paint.Style.FILL
-        paint.shader = null
-        for (i in 0 until 6) {
-            val y0 = H * (0.42f + i * 0.09f)
-            val amp = H * (0.022f + rnd.nextFloat() * 0.02f)
-            val freq = 0.8f + rnd.nextFloat() * 1.2f
-            val ph = rnd.nextFloat() * 6.28f
-            val path = Path().apply {
-                moveTo(0f, H)
-                val steps = 30
-                for (k in 0..steps) {
-                    val x = W * k / steps
-                    lineTo(x, y0 + amp * sin(freq * k / steps * 2 * PI + ph).toFloat())
-                }
-                lineTo(W, H)
-                close()
-            }
-            val t = i / 5f
-            paint.color = withAlpha(lerpColor(p.a1, darken(p.a2, 0.55f), t), 110 + i * 25)
-            cv.drawPath(path, paint)
-        }
-    }
-
-    private fun drawMountains(cv: Canvas, paint: Paint, p: WpPalette, rnd: Random, W: Float, H: Float) {
-        glow(cv, paint, W * 0.68f, H * 0.30f, W * 0.55f, p.a1, 140)
-        paint.style = Paint.Style.FILL
-        paint.color = withAlpha(lerpColor(p.a2, WHITE, 0.4f), 220)
-        cv.drawCircle(W * 0.68f, H * 0.30f, W * 0.07f, paint)
-        for (i in 0 until 5) {
-            val baseY = H * (0.50f + i * 0.085f)
-            val peak = H * 0.13f * (1f - i * 0.12f)
-            val path = Path().apply {
-                moveTo(0f, H)
-                lineTo(0f, baseY - rnd.nextFloat() * peak)
-                var x = 0f
-                val step = W / (8 + i)
-                while (x < W) {
-                    x += step
-                    lineTo(x.coerceAtMost(W), baseY - rnd.nextFloat() * peak)
-                }
-                lineTo(W, H)
-                close()
-            }
-            paint.color = lerpColor(lerpColor(p.mid, p.a3, 0.35f), BLACK, 0.22f + i * 0.15f)
-            cv.drawPath(path, paint)
-            // Mist layer
-            paint.shader = LinearGradient(0f, baseY - peak, 0f, baseY + H * 0.06f, intArrayOf(withAlpha(WHITE, 0), withAlpha(p.a2, 26), withAlpha(WHITE, 0)), null, Shader.TileMode.CLAMP)
-            cv.drawRect(0f, baseY - peak, W, baseY + H * 0.06f, paint)
-            paint.shader = null
-        }
-    }
-
-    private fun drawSunset(cv: Canvas, paint: Paint, p: WpPalette, W: Float, H: Float) {
-        val horizon = H * 0.62f
-        paint.style = Paint.Style.FILL
-        paint.shader = LinearGradient(0f, 0f, 0f, horizon, intArrayOf(p.top, darken(p.a3, 0.35f), p.a1), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
-        cv.drawRect(0f, 0f, W, horizon, paint)
-        paint.shader = null
-        glow(cv, paint, W * 0.5f, horizon, W * 0.7f, p.a2, 150)
-        paint.shader = LinearGradient(0f, horizon - W * 0.17f, 0f, horizon, intArrayOf(lerpColor(p.a2, WHITE, 0.3f), p.a1), null, Shader.TileMode.CLAMP)
-        cv.save()
-        cv.clipRect(0f, 0f, W, horizon)
-        cv.drawCircle(W * 0.5f, horizon, W * 0.17f, paint)
-        cv.restore()
-        paint.shader = LinearGradient(0f, horizon, 0f, H, intArrayOf(darken(p.a3, 0.55f), darken(p.bottom, 0.4f)), null, Shader.TileMode.CLAMP)
-        cv.drawRect(0f, horizon, W, H, paint)
-        paint.shader = null
-        for (k in 0 until 20) {
-            val y = horizon + H * 0.012f + k * H * 0.017f
-            val half = W * (0.2f - k * 0.008f) + (if (k % 2 == 0) W * 0.03f else 0f)
-            paint.color = withAlpha(p.a2, 150 - k * 6)
-            cv.drawRoundRect(RectF(W * 0.5f - half, y, W * 0.5f + half, y + H * 0.004f), 4f, 4f, paint)
-        }
-    }
-
-    // ---------------- Nothing ----------------
-    private fun drawDots(cv: Canvas, paint: Paint, p: WpPalette, W: Float, H: Float, s: Float) {
-        paint.style = Paint.Style.FILL
-        paint.shader = null
-        paint.color = withAlpha(BLACK, 150)
-        cv.drawRect(0f, 0f, W, H, paint)
-        val step = 26f * s
-        val cx = W * 0.5f
-        val cy = H * 0.40f
-        val ringR = W * 0.32f
-        var y = step / 2f
-        while (y < H) {
-            var x = step / 2f
-            while (x < W) {
-                val d = hypot(x - cx, y - cy)
-                val onRing = abs(d - ringR) < step * 1.1f
-                val onLine = abs(x - cx) < step * 0.6f && y > cy + ringR + step * 2 && y < H * 0.85f
-                if (onRing || onLine) {
-                    paint.color = withAlpha(p.a1, 225)
-                    cv.drawCircle(x, y, 4.6f * s, paint)
-                } else {
-                    paint.color = withAlpha(p.a2, 38)
-                    cv.drawCircle(x, y, 2.6f * s, paint)
-                }
-                x += step
-            }
-            y += step
-        }
-        // Signature accent dot
-        paint.color = p.a3
-        cv.drawCircle(cx + ringR * 0.707f, cy - ringR * 0.707f, 9f * s, paint)
-    }
-
-    private fun drawGlyph(cv: Canvas, paint: Paint, p: WpPalette, W: Float, H: Float, s: Float) {
-        paint.style = Paint.Style.FILL
-        paint.shader = null
-        paint.color = withAlpha(BLACK, 185)
-        cv.drawRect(0f, 0f, W, H, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeCap = Paint.Cap.ROUND
-        for (pass in 0..1) {
-            if (pass == 0) {
-                paint.maskFilter = BlurMaskFilter(26f * s, BlurMaskFilter.Blur.NORMAL)
-                paint.color = withAlpha(p.a1, 140)
-                paint.strokeWidth = 22f * s
-            } else {
-                paint.maskFilter = null
-                paint.color = withAlpha(WHITE, 235)
-                paint.strokeWidth = 9f * s
-            }
-            cv.drawArc(RectF(W * 0.14f, H * 0.14f, W * 0.46f, H * 0.14f + W * 0.32f), 200f, 260f, false, paint)
-            cv.drawLine(W * 0.62f, H * 0.17f, W * 0.80f, H * 0.29f, paint)
-            cv.drawLine(W * 0.5f, H * 0.46f, W * 0.5f, H * 0.66f, paint)
-            cv.drawArc(RectF(W * 0.28f, H * 0.74f, W * 0.72f, H * 0.74f + W * 0.44f), 200f, 140f, false, paint)
-        }
-        paint.maskFilter = null
-        paint.style = Paint.Style.FILL
-        paint.color = p.a3
-        cv.drawCircle(W * 0.5f, H * 0.70f, 12f * s, paint)
-        paint.strokeCap = Paint.Cap.BUTT
-    }
-
-    // ---------------- Space ----------------
-    private fun drawStarfield(cv: Canvas, paint: Paint, p: WpPalette, rnd: Random, W: Float, H: Float, s: Float) {
-        paint.style = Paint.Style.FILL
-        paint.color = withAlpha(BLACK, 110)
-        cv.drawRect(0f, 0f, W, H, paint)
-        glow(cv, paint, W * 0.25f, H * 0.35f, W * 0.7f, p.a1, 95)
-        glow(cv, paint, W * 0.75f, H * 0.55f, W * 0.65f, p.a2, 85)
-        glow(cv, paint, W * 0.45f, H * 0.75f, W * 0.5f, p.a3, 70)
-        stars(cv, paint, rnd, W, H, 360, H, s)
-        // Bright flare stars
-        paint.strokeWidth = 1.6f * s
-        repeat(7) {
-            val x = rnd.nextFloat() * W
-            val y = rnd.nextFloat() * H
-            val r = (14f + rnd.nextFloat() * 18f) * s
-            glow(cv, paint, x, y, r * 1.6f, WHITE, 120)
-            paint.color = withAlpha(WHITE, 200)
-            cv.drawLine(x - r, y, x + r, y, paint)
-            cv.drawLine(x, y - r, x, y + r, paint)
-        }
-    }
-
-    private fun drawPlanet(cv: Canvas, paint: Paint, p: WpPalette, rnd: Random, W: Float, H: Float, s: Float) {
-        paint.style = Paint.Style.FILL
-        paint.color = withAlpha(BLACK, 120)
-        cv.drawRect(0f, 0f, W, H, paint)
-        stars(cv, paint, rnd, W, H, 220, H, s)
-        val cx = W * 0.56f
-        val cy = H * 0.64f
-        val r = W * 0.42f
-        glow(cv, paint, cx, cy, r * 1.35f, p.a1, 90)
-        paint.shader = RadialGradient(cx - r * 0.45f, cy - r * 0.5f, r * 1.7f, intArrayOf(lerpColor(p.a1, WHITE, 0.15f), darken(p.a2, 0.45f), BLACK), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
-        cv.drawCircle(cx, cy, r, paint)
-        paint.shader = null
-        // Rings
-        cv.save()
-        cv.rotate(-16f, cx, cy)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 7f * s
-        paint.color = withAlpha(p.a2, 170)
-        cv.drawOval(RectF(cx - r * 1.55f, cy - r * 0.2f, cx + r * 1.55f, cy + r * 0.2f), paint)
-        paint.strokeWidth = 3f * s
-        paint.color = withAlpha(p.a3, 130)
-        cv.drawOval(RectF(cx - r * 1.75f, cy - r * 0.26f, cx + r * 1.75f, cy + r * 0.26f), paint)
-        cv.restore()
-        paint.style = Paint.Style.FILL
+    private fun drawSoftOrb(canvas: Canvas, cx: Float, cy: Float, radius: Float, color: Int) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = RadialGradient(cx, cy, radius, intArrayOf(color, 0x00000000), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, radius, p)
     }
 }

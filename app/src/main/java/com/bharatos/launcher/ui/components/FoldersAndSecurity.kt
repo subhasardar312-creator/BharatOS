@@ -31,12 +31,15 @@ import com.bharatos.launcher.data.AppFolder
 import com.bharatos.launcher.data.InstalledApp
 import com.bharatos.launcher.system.DeviceSystemHelper
 
-/** Compact 2x2 Home Screen Folder Tile (iOS × Nothing OS Glass Folder). */
+/** Compact 2x2 Home Screen Folder Tile (iOS × Liquid Glass Folder). */
 @Composable
 fun HomeFolderCell(
     folder: AppFolder,
     allApps: List<InstalledApp>,
     nothingMono: Boolean,
+    config: com.bharatos.launcher.data.LauncherConfig? = null,
+    iconSize: androidx.compose.ui.unit.Dp = 54.dp,
+    enableInternalClick: Boolean = true,
     onClick: () -> Unit
 ) {
     val previewApps = remember(folder.packages, allApps) {
@@ -45,41 +48,44 @@ fun HomeFolderCell(
     val grayFilter = remember {
         ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
     }
+    val shape = resolveAppIconShape(config?.iconShapeMode ?: 0, nothingMono)
 
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
-            .clickable { onClick() }
+            .then(if (enableInternalClick) Modifier.clickable { onClick() } else Modifier)
             .padding(vertical = 4.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             modifier = Modifier
-                .size(54.dp)
-                .clip(if (nothingMono) CircleShape else RoundedCornerShape(16.dp))
-                .background(Color(0xB8181C24))
-                .border(1.dp, Color.White.copy(alpha = 0.24f), if (nothingMono) CircleShape else RoundedCornerShape(16.dp))
+                .size(iconSize)
+                .then(
+                    if (config != null) Modifier.liquidGlass(config, shape)
+                    else Modifier.clip(shape).background(Color(0xB8181C24)).border(1.dp, Color.White.copy(alpha = 0.24f), shape)
+                )
                 .padding(7.dp),
             contentAlignment = Alignment.Center
         ) {
             if (previewApps.isEmpty()) {
-                Icon(Icons.Rounded.Folder, contentDescription = folder.name, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(24.dp))
+                Icon(Icons.Rounded.Folder, contentDescription = folder.name, tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(iconSize * 0.44f))
             } else {
+                val miniSize = (iconSize * 0.32f).coerceIn(14.dp, 22.dp)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         previewApps.getOrNull(0)?.let {
-                            Image(it.icon, null, colorFilter = if (nothingMono) grayFilter else null, modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)))
+                            Image(it.icon, null, colorFilter = if (nothingMono) grayFilter else null, modifier = Modifier.size(miniSize).clip(RoundedCornerShape(5.dp)))
                         }
                         previewApps.getOrNull(1)?.let {
-                            Image(it.icon, null, colorFilter = if (nothingMono) grayFilter else null, modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)))
+                            Image(it.icon, null, colorFilter = if (nothingMono) grayFilter else null, modifier = Modifier.size(miniSize).clip(RoundedCornerShape(5.dp)))
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         previewApps.getOrNull(2)?.let {
-                            Image(it.icon, null, colorFilter = if (nothingMono) grayFilter else null, modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)))
+                            Image(it.icon, null, colorFilter = if (nothingMono) grayFilter else null, modifier = Modifier.size(miniSize).clip(RoundedCornerShape(5.dp)))
                         }
                         previewApps.getOrNull(3)?.let {
-                            Image(it.icon, null, colorFilter = if (nothingMono) grayFilter else null, modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)))
+                            Image(it.icon, null, colorFilter = if (nothingMono) grayFilter else null, modifier = Modifier.size(miniSize).clip(RoundedCornerShape(5.dp)))
                         }
                     }
                 }
@@ -89,7 +95,7 @@ fun HomeFolderCell(
         Text(
             text = folder.name,
             color = Color.White,
-            fontSize = 11.sp,
+            fontSize = (config?.iconLabelSizeSp ?: 11).sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,

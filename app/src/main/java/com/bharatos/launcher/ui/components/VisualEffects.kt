@@ -52,11 +52,14 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 val LOCK_CLOCK_COLORS = listOf(
-    Color.White,
-    Color(0xFFFFB266), // Saffron Glow
-    Color(0xFF4ADE80), // Emerald
-    Color(0xFFFF4D54), // Nothing Red
-    Color(0xFF7DD3FC)  // Ice Blue
+    Color.White,           // 0 = Pure White
+    Color(0xFFFFB266),     // 1 = Saffron Glow
+    Color(0xFF4ADE80),     // 2 = India Emerald
+    Color(0xFFFF4D54),     // 3 = Nothing Red
+    Color(0xFF7DD3FC),     // 4 = Ice Blue
+    Color(0xFFFCD34D),     // 5 = Sun Gold
+    Color(0xFFD8B4FE),     // 6 = Soft Lavender
+    Color(0xFFFDA4AF)      // 7 = Blossom Rose
 )
 
 /** HD Gallery Wallpaper (288+ BharatOS styles / own photo) or Animated Live Weather Backdrop for Home & Lock Screen. */
@@ -311,10 +314,12 @@ fun BharatLockScreenOverlay(
     weather: WeatherSnapshot,
     notifications: List<LiveNotificationItem>,
     torchOn: Boolean,
+    metrics: DeviceMetrics? = null,
     onToggleTorch: () -> Unit,
     onUnlock: () -> Unit,
     onDoubleTapSleep: () -> Unit = {},
-    onOpenCamera: () -> Unit = {}
+    onOpenCamera: () -> Unit = {},
+    onLockShortcutAction: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val bn = config.language == "bn"
@@ -352,9 +357,7 @@ fun BharatLockScreenOverlay(
             context = context,
             title = if (bn) "BharatOS আনলক" else "Unlock BharatOS",
             subtitle = if (bn) "ফোন আনলক করতে আপনার ফিঙ্গারপ্রিন্ট ম্যাচ করুন" else "Verify your enrolled fingerprint to unlock",
-            onSuccess = {
-                fpVerifiedUnlock = true
-            },
+            onSuccess = { fpVerifiedUnlock = true },
             onFallbackToPin = {
                 fpBurstActive = false
                 showPinPad = true
@@ -362,12 +365,23 @@ fun BharatLockScreenOverlay(
         )
     }
 
+    fun invokeShortcut(id: String) {
+        when (id) {
+            "torch" -> onToggleTorch()
+            "camera" -> onOpenCamera()
+            "none" -> {}
+            else -> {
+                onUnlock()
+                onLockShortcutAction(id)
+            }
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .pointerInput(showPinPad) {
                 if (showPinPad) return@pointerInput
-                // Double-tap anywhere on the Lock Screen -> screen goes to sleep (like Pixel / One UI)
                 detectTapGestures(onDoubleTap = { if (latestDoubleTapEnabled) latestOnSleep() })
             }
             .pointerInput(config.lockScreenRequireAuth, showPinPad) {
@@ -376,11 +390,7 @@ fun BharatLockScreenOverlay(
                     onDragEnd = {
                         if (pullUpY < -90f) {
                             pullUpY = 0f
-                            if (config.lockScreenRequireAuth) {
-                                showPinPad = true
-                            } else {
-                                onUnlock()
-                            }
+                            if (config.lockScreenRequireAuth) showPinPad = true else onUnlock()
                         } else {
                             pullUpY = 0f
                         }
@@ -401,6 +411,13 @@ fun BharatLockScreenOverlay(
             rev = config.customWallpaperRev
         )
 
+        // Subtle scrim for crisp white clock legibility over bright nature/flower photography
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(Color(0x55000000), Color(0x18000000), Color(0x66000000))))
+        )
+
         // Main Depth Lock Screen Content (slides smoothly up with finger!)
         Box(
             modifier = Modifier
@@ -410,12 +427,12 @@ fun BharatLockScreenOverlay(
                     alpha = (1f - (-smoothPullY / 480f)).coerceIn(0.45f, 1f)
                 }
         ) {
-            // Depth Effect Clock Layer (Clock rendered BEFORE foreground depth silhouette!)
+            // Depth Effect Clock Layer (6 Styles + Custom Size + 8 Colors + Lock Widgets Row)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(top = 44.dp),
+                    .padding(top = 38.dp, start = 20.dp, end = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(
@@ -425,18 +442,18 @@ fun BharatLockScreenOverlay(
                     Icon(
                         if (fpVerifiedUnlock) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
                         contentDescription = null,
-                        tint = if (fpVerifiedUnlock) Color(0xFF34D399) else Color.White.copy(alpha = 0.85f),
+                        tint = if (fpVerifiedUnlock) Color(0xFF34D399) else Color.White.copy(alpha = 0.9f),
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = dateText,
-                        color = Color.White.copy(alpha = 0.88f),
+                        color = Color.White.copy(alpha = 0.92f),
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = "• ${weather.tempC}°C",
-                        color = Color.White.copy(alpha = 0.82f),
+                        color = Color.White.copy(alpha = 0.86f),
                         fontSize = 14.sp,
                         fontFamily = FontFamily.Monospace
                     )
@@ -444,31 +461,40 @@ fun BharatLockScreenOverlay(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                when (config.lockClockStyle) {
-                    LockClockStyle.NOTHING_DOT -> {
-                        DotMatrixCanvas(
-                            text = timeText,
-                            modifier = Modifier.width(240.dp).height(78.dp)
-                        )
-                    }
-                    LockClockStyle.SERIF_CLASSIC -> {
-                        Text(
-                            text = timeText,
-                            color = clockColor,
-                            fontSize = 86.sp,
-                            fontFamily = FontFamily.Serif,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-2).sp
-                        )
-                    }
-                    LockClockStyle.IOS_BOLD -> {
-                        Text(
-                            text = timeText,
-                            color = clockColor,
-                            fontSize = 90.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-3).sp
-                        )
+                RenderLockClockDisplay(
+                    style = config.lockClockStyle,
+                    timeText = timeText,
+                    sizeSp = config.lockClockSizeSp,
+                    clockColor = clockColor
+                )
+
+                // Customizable Liquid Glass Lock Screen Mini-Widgets Row (up to 3 pills!)
+                if (config.lockWidgetIds.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        config.lockWidgetIds.take(3).forEach { wId ->
+                            val (wIcon, wVal) = when (wId) {
+                                "weather" -> Icons.Rounded.WbSunny to "${weather.tempC}°C ${if (bn) weather.city.nameBn else weather.city.nameEn}"
+                                "battery" -> Icons.Rounded.BatteryChargingFull to "${metrics?.batteryPct ?: 100}%"
+                                "calendar" -> Icons.Rounded.CalendarToday to dateText
+                                "ram" -> Icons.Rounded.Memory to String.format("RAM %.1fG", metrics?.ramUsedGb ?: 4.0f)
+                                "focus" -> Icons.Rounded.SelfImprovement to config.routineMode.label
+                                else -> Icons.Rounded.DirectionsWalk to "6.4k"
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .liquidGlass(config, CircleShape)
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(wIcon, null, tint = clockColor, modifier = Modifier.size(13.dp))
+                                Text(wVal, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            }
+                        }
                     }
                 }
             }
@@ -492,27 +518,28 @@ fun BharatLockScreenOverlay(
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(modifier = Modifier.height(180.dp))
+                Spacer(modifier = Modifier.height(210.dp))
 
-                // Owner Info Signature (if configured in Lock Screen Settings)
+                // Owner Info Signature
                 if (config.lockScreenOwnerInfo.isNotBlank()) {
                     Text(
                         text = config.lockScreenOwnerInfo,
-                        color = Color.White.copy(alpha = 0.78f),
+                        color = Color.White.copy(alpha = 0.85f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
                 }
 
-                // Notifications Preview (with optional Lock Screen Privacy masking)
+                // Liquid Glass Notifications Preview
                 Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (notifications.isEmpty()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(Color(0x99141820))
-                                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+                                .then(
+                                    if (config.lockShowLiquidNotifs) Modifier.liquidGlass(config, RoundedCornerShape(22.dp))
+                                    else Modifier.clip(RoundedCornerShape(22.dp)).background(Color(0x99141820)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+                                )
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -522,7 +549,7 @@ fun BharatLockScreenOverlay(
                                 Text("BharatOS 2.0 • Tiranga Edition", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 Text(
                                     text = if (bn) "ফিঙ্গারপ্রিন্ট / ওপরে টেনে আনলক • ডাবল ট্যাপে স্ক্রিন অফ" else "Match fingerprint or swipe up • Double-tap to sleep",
-                                    color = Color.White.copy(alpha = 0.72f),
+                                    color = Color.White.copy(alpha = 0.78f),
                                     fontSize = 11.sp
                                 )
                             }
@@ -532,23 +559,24 @@ fun BharatLockScreenOverlay(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(Color(0x9E141820))
-                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+                                    .then(
+                                        if (config.lockShowLiquidNotifs) Modifier.liquidGlass(config, RoundedCornerShape(22.dp))
+                                        else Modifier.clip(RoundedCornerShape(22.dp)).background(Color(0x9E141820)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+                                    )
                                     .padding(13.dp)
                             ) {
-                                Text(notif.appName, color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                Text(notif.appName, color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                                 if (config.hideLockNotificationContent) {
                                     Text(
                                         text = if (bn) "🔒 নোটিফিকেশন কন্টেন্ট লুকানো আছে" else "🔒 Notification content hidden",
-                                        color = Color.White.copy(alpha = 0.78f),
+                                        color = Color.White.copy(alpha = 0.8f),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium
                                     )
                                 } else {
                                     Text(notif.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                     if (notif.text.isNotEmpty()) {
-                                        Text(notif.text, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, maxLines = 1)
+                                        Text(notif.text, color = Color.White.copy(alpha = 0.82f), fontSize = 11.sp, maxLines = 1)
                                     }
                                 }
                             }
@@ -556,7 +584,7 @@ fun BharatLockScreenOverlay(
                     }
                 }
 
-                // Bottom: In-Display Real Fingerprint Sensor + Corner Shortcuts + Swipe Up Hint
+                // Bottom: In-Display Real Fingerprint Sensor + Customizable Liquid Glass Corner Shortcuts
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     InDisplayFingerprintSensor(
                         style = config.fingerprintStyle,
@@ -571,21 +599,12 @@ fun BharatLockScreenOverlay(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(if (torchOn) Color.White else Color.White.copy(alpha = 0.16f))
-                                .clickable { onToggleTorch() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Rounded.FlashlightOn,
-                                contentDescription = "Torch",
-                                tint = if (torchOn) Color.Black else Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
+                        LockCornerShortcutButton(
+                            shortcutId = config.lockLeftShortcut,
+                            torchOn = torchOn,
+                            config = config,
+                            onClick = { invokeShortcut(config.lockLeftShortcut) }
+                        )
 
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -595,7 +614,7 @@ fun BharatLockScreenOverlay(
                         ) {
                             Text(
                                 text = if (bn) "↑ ওপরে টেনে আনলক / পিন" else "↑ Swipe up to unlock",
-                                color = Color.White.copy(alpha = 0.72f),
+                                color = Color.White.copy(alpha = 0.78f),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -605,22 +624,16 @@ fun BharatLockScreenOverlay(
                                     .width(108.dp)
                                     .height(4.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.65f))
+                                    .background(Color.White.copy(alpha = 0.7f))
                             )
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.16f))
-                                .clickable {
-                                    onOpenCamera()
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.CameraAlt, contentDescription = "Camera", tint = Color.White, modifier = Modifier.size(22.dp))
-                        }
+                        LockCornerShortcutButton(
+                            shortcutId = config.lockRightShortcut,
+                            torchOn = torchOn,
+                            config = config,
+                            onClick = { invokeShortcut(config.lockRightShortcut) }
+                        )
                     }
                 }
             }
@@ -635,7 +648,7 @@ fun BharatLockScreenOverlay(
             AppLockAuthOverlay(
                 title = if (bn) "BharatOS স্ক্রিন লক" else "BharatOS Passcode",
                 expectedPin = config.appLockPin,
-                useBiometric = false, // User explicitly swiped up for PIN; FP button inside pad can still trigger Biometric!
+                useBiometric = false,
                 lang = config.language,
                 onUnlocked = {
                     showPinPad = false
@@ -644,6 +657,108 @@ fun BharatLockScreenOverlay(
                 onDismiss = { showPinPad = false }
             )
         }
+    }
+}
+
+@Composable
+fun RenderLockClockDisplay(
+    style: LockClockStyle,
+    timeText: String,
+    sizeSp: Int,
+    clockColor: Color
+) {
+    val sz = sizeSp.coerceIn(36, 108)
+    when (style) {
+        LockClockStyle.NOTHING_DOT -> {
+            DotMatrixCanvas(
+                text = timeText,
+                dotColor = clockColor,
+                modifier = Modifier.width((sz * 2.9f).dp).height((sz * 0.92f).dp)
+            )
+        }
+        LockClockStyle.SERIF_CLASSIC -> {
+            Text(
+                text = timeText,
+                color = clockColor,
+                fontSize = sz.sp,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-2).sp
+            )
+        }
+        LockClockStyle.THIN_ELEGANT -> {
+            Text(
+                text = timeText,
+                color = clockColor,
+                fontSize = sz.sp,
+                fontWeight = FontWeight.ExtraLight,
+                letterSpacing = 2.sp
+            )
+        }
+        LockClockStyle.CONDENSED_POSTER -> {
+            Text(
+                text = timeText,
+                color = clockColor,
+                fontSize = (sz + 4).sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = (-4).sp
+            )
+        }
+        LockClockStyle.ROUNDED_BUBBLE -> {
+            Text(
+                text = timeText,
+                color = clockColor,
+                fontSize = sz.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Cursive,
+                letterSpacing = 1.sp
+            )
+        }
+        LockClockStyle.IOS_BOLD -> {
+            Text(
+                text = timeText,
+                color = clockColor,
+                fontSize = sz.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-3).sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun LockCornerShortcutButton(
+    shortcutId: String,
+    torchOn: Boolean,
+    config: LauncherConfig,
+    onClick: () -> Unit
+) {
+    if (shortcutId == "none") {
+        Spacer(Modifier.size(48.dp))
+        return
+    }
+    val active = shortcutId == "torch" && torchOn
+    val icon = when (shortcutId) {
+        "torch" -> Icons.Rounded.FlashlightOn
+        "camera" -> Icons.Rounded.CameraAlt
+        "phone" -> Icons.Rounded.Call
+        "calculator" -> Icons.Rounded.Calculate
+        "store" -> Icons.Rounded.Storefront
+        "notes" -> Icons.Rounded.EditNote
+        else -> Icons.Rounded.CameraAlt
+    }
+    Box(
+        modifier = Modifier
+            .size(50.dp)
+            .then(
+                if (active) Modifier.clip(CircleShape).background(Color.White)
+                else Modifier.liquidGlass(config, CircleShape)
+            )
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = shortcutId, tint = if (active) Color.Black else Color.White, modifier = Modifier.size(22.dp))
     }
 }
 

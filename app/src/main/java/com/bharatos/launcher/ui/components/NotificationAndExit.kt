@@ -48,6 +48,7 @@ fun BharatNotificationCenterOverlay(
     weather: WeatherSnapshot,
     notifications: List<LiveNotificationItem>,
     lang: String,
+    config: com.bharatos.launcher.data.LauncherConfig = com.bharatos.launcher.data.LauncherConfig(),
     onOpenControlCenter: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -98,7 +99,8 @@ fun BharatNotificationCenterOverlay(
             }
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xEB080B10), Color(0xF20A0D14), Color(0xEB0E121B))
+                    if (config.liquidGlassEverywhere) listOf(Color(0xA8070B12), Color(0xC00A0F1A), Color(0xB4080C14))
+                    else listOf(Color(0xEB080B10), Color(0xF20A0D14), Color(0xEB0E121B))
                 )
             )
             .nestedScroll(notifNestedScroll)
@@ -135,7 +137,10 @@ fun BharatNotificationCenterOverlay(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidGlass(config, RoundedCornerShape(26.dp))
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -149,15 +154,14 @@ fun BharatNotificationCenterOverlay(
                         )
                         Text(
                             text = "$dateText • ${weather.tempC}°C ${if (bn) weather.labelBn else weather.labelEn}",
-                            color = Color.White.copy(alpha = 0.72f),
+                            color = Color.White.copy(alpha = 0.78f),
                             fontSize = 12.sp
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.14f))
+                                .liquidGlass(config, CircleShape)
                                 .clickable {
                                     onDismiss()
                                     onOpenControlCenter()
@@ -169,8 +173,7 @@ fun BharatNotificationCenterOverlay(
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.14f))
+                                .liquidGlass(config, CircleShape)
                                 .clickable { onDismiss() },
                             contentAlignment = Alignment.Center
                         ) {
@@ -204,9 +207,7 @@ fun BharatNotificationCenterOverlay(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(Color.White.copy(alpha = 0.09f))
-                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                            .liquidGlass(config, RoundedCornerShape(24.dp))
                             .clickable { LiveMediaAndNotifBus.openListenerSettings(context) }
                             .padding(18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -223,7 +224,7 @@ fun BharatNotificationCenterOverlay(
                     }
                 } else if (notifications.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(if (bn) "কোনো নতুন নোটিফিকেশন নেই" else "No new notifications", color = Color.White.copy(alpha = 0.5f), fontSize = 13.sp)
+                        Text(if (bn) "কোনো নতুন নোটিফিকেশন নেই" else "No new notifications", color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
                     }
                 } else {
                     LazyColumn(
@@ -236,9 +237,7 @@ fun BharatNotificationCenterOverlay(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(Color(0xB8181C24))
-                                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(22.dp))
+                                    .liquidGlass(config, RoundedCornerShape(22.dp))
                                     .clickable {
                                         val intent = context.packageManager.getLaunchIntentForPackage(item.packageName)
                                         if (intent != null) {
@@ -250,12 +249,12 @@ fun BharatNotificationCenterOverlay(
                             ) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(item.appName, color = Color(0xFF38BDF8), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(timeStr, color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                    Text(timeStr, color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                                 }
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(item.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (item.text.isNotEmpty()) {
-                                    Text(item.text, color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(item.text, color = Color.White.copy(alpha = 0.80f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }

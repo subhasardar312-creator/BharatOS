@@ -53,28 +53,80 @@ fun AppIconCell(
     showLabel: Boolean = true,
     iconSize: Dp = 54.dp,
     iconShapeMode: Int = 0,
+    iconThemeMode: Int = 0,
+    iconInnerScale: Float = 0.82f,
+    labelSizeSp: Int = 11,
+    accentColor: Color = Color(0xFFFF9933),
+    glassConfig: LauncherConfig? = null,
+    enableInternalClick: Boolean = true,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
+    val mono = nothingMono || iconThemeMode == 3
     val grayFilter = remember {
         ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+    }
+    val tintFilter = remember(accentColor) {
+        ColorFilter.tint(accentColor.copy(alpha = 0.85f), androidx.compose.ui.graphics.BlendMode.Modulate)
     }
     val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (pressed) 0.88f else 1f,
+        targetValue = if (pressed && enableInternalClick) 0.88f else 1f,
         animationSpec = androidx.compose.animation.core.spring(
             dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
             stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
         ),
         label = "icon_bounce"
     )
-    val outerShape = when {
-        nothingMono || iconShapeMode == 2 -> CircleShape
-        iconShapeMode == 1 -> RoundedCornerShape(22.dp)
-        iconShapeMode == 3 -> RoundedCornerShape(10.dp)
-        else -> RoundedCornerShape(16.dp)
+    val outerShape = resolveAppIconShape(iconShapeMode, mono)
+    val innerShape = if (mono || iconShapeMode == 2) CircleShape else RoundedCornerShape(12.dp)
+
+    val clickMod = if (enableInternalClick) {
+        Modifier.combinedClickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick,
+            onLongClick = onLongClick
+        )
+    } else {
+        Modifier
     }
+
+    val iconBoxMod = when (iconThemeMode) {
+        1 -> { // Liquid Glass Icons
+            if (glassConfig != null) Modifier.size(iconSize).liquidGlass(glassConfig, outerShape, borderWidth = 1.2.dp)
+            else Modifier.size(iconSize).clip(outerShape).background(Color.White.copy(alpha = 0.22f)).border(1.2.dp, Color.White.copy(alpha = 0.55f), outerShape)
+        }
+        2 -> { // Dark Mode Tinted (iOS Dark)
+            Modifier.size(iconSize).clip(outerShape).background(Color(0xEE11151E)).border(1.dp, Color.White.copy(alpha = 0.22f), outerShape)
+        }
+        3 -> { // Nothing Monochrome
+            Modifier.size(iconSize).clip(outerShape).background(Color(0xE816181D)).border(1.dp, Color.White.copy(alpha = 0.30f), outerShape)
+        }
+        4 -> { // Accent / Tiranga Tinted
+            Modifier.size(iconSize).clip(outerShape).background(accentColor.copy(alpha = 0.24f)).border(1.2.dp, accentColor.copy(alpha = 0.72f), outerShape)
+        }
+        5 -> { // Neon Glow Rim
+            Modifier.size(iconSize).clip(outerShape).background(Color(0xCC0D121D)).border(1.8.dp, accentColor, outerShape)
+        }
+        else -> { // Original Vibrant with subtle Liquid Glass backing
+            if (mono) {
+                Modifier.size(iconSize).clip(outerShape).background(Color(0xE016181D)).border(1.dp, Color.White.copy(alpha = 0.24f), outerShape)
+            } else if (glassConfig?.liquidGlassEverywhere == true) {
+                Modifier.size(iconSize).liquidGlass(glassConfig, outerShape, borderWidth = 0.8.dp, opacityBoost = -0.14f)
+            } else {
+                Modifier.size(iconSize).clip(outerShape).background(Color.White.copy(alpha = 0.14f)).border(1.dp, Color.White.copy(alpha = 0.18f), outerShape)
+            }
+        }
+    }
+
+    val appliedFilter = when {
+        mono -> grayFilter
+        iconThemeMode == 4 -> tintFilter
+        else -> null
+    }
+    val resolvedInnerScale = if (mono) (iconInnerScale * 0.78f).coerceIn(0.50f, 0.88f) else iconInnerScale.coerceIn(0.58f, 0.96f)
 
     Column(
         modifier = Modifier
@@ -83,34 +135,21 @@ fun AppIconCell(
                 scaleY = scale
             }
             .clip(RoundedCornerShape(16.dp))
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-                onLongClick = onLongClick
-            )
+            .then(clickMod)
             .padding(vertical = 4.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            modifier = Modifier
-                .size(iconSize)
-                .clip(outerShape)
-                .background(if (nothingMono) Color(0xE016181D) else Color.White.copy(alpha = 0.14f))
-                .border(
-                    width = 1.dp,
-                    color = if (nothingMono) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.18f),
-                    shape = outerShape
-                ),
+            modifier = iconBoxMod,
             contentAlignment = Alignment.Center
         ) {
             Image(
                 bitmap = app.icon,
                 contentDescription = app.label,
-                colorFilter = if (nothingMono) grayFilter else null,
+                colorFilter = appliedFilter,
                 modifier = Modifier
-                    .size(if (nothingMono) iconSize * 0.62f else iconSize * 0.82f)
-                    .clip(if (nothingMono || iconShapeMode == 2) CircleShape else RoundedCornerShape(12.dp))
+                    .size(iconSize * resolvedInnerScale)
+                    .clip(innerShape)
             )
         }
         if (showLabel) {
@@ -118,7 +157,7 @@ fun AppIconCell(
             Text(
                 text = app.label,
                 color = Color.White,
-                fontSize = 11.sp,
+                fontSize = labelSizeSp.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -146,7 +185,7 @@ fun EdgePanelOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
+            .background(Color.Black.copy(alpha = 0.42f))
             .clickable { onDismiss() }
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -156,9 +195,7 @@ fun EdgePanelOverlay(
                 .align(Alignment.CenterEnd)
                 .width(268.dp)
                 .fillMaxHeight(0.82f)
-                .clip(RoundedCornerShape(topStart = 30.dp, bottomStart = 30.dp))
-                .background(Color(0xEB13161B))
-                .border(1.dp, GlassBorder, RoundedCornerShape(topStart = 30.dp, bottomStart = 30.dp))
+                .liquidGlass(config, RoundedCornerShape(topStart = 30.dp, bottomStart = 30.dp), opacityBoost = 0.22f)
                 .clickable(enabled = false) {}
                 .padding(16.dp)
         ) {
@@ -316,26 +353,32 @@ fun SpotlightSearchOverlay(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xEB0A0C10))
+            .background(if (config.liquidGlassEverywhere) Color(0xAA070B12) else Color(0xEB0A0C10))
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(16.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .liquidGlass(config, RoundedCornerShape(24.dp))
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            TextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text(Strings.get(config.language, "search_hint"), color = Color.White.copy(alpha = 0.5f), fontSize = 13.sp) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.8f)) },
+                placeholder = { Text(Strings.get(config.language, "search_hint"), color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.85f)) },
                 singleLine = true,
-                shape = RoundedCornerShape(20.dp),
-                colors = OutlinedTextFieldDefaults.colors(
+                colors = TextFieldDefaults.colors(
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White,
-                    focusedBorderColor = Color.White.copy(alpha = 0.4f),
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
-                    focusedContainerColor = Color.White.copy(alpha = 0.08f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.08f)
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent
                 ),
                 modifier = Modifier.weight(1f)
             )
@@ -349,9 +392,7 @@ fun SpotlightSearchOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0x33F59E0B))
-                    .border(1.dp, Color(0x66F59E0B), RoundedCornerShape(18.dp))
+                    .liquidGlass(config, RoundedCornerShape(18.dp))
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -363,8 +404,9 @@ fun SpotlightSearchOverlay(
 
         Spacer(modifier = Modifier.height(14.dp))
 
+        val accentColor = OS_ACCENT_COLORS.getOrElse(config.accentColorIndex) { Color(0xFFFF9933) }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
+            columns = GridCells.Fixed(config.gridColumns.coerceIn(4, 6)),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.weight(1f)
@@ -373,6 +415,13 @@ fun SpotlightSearchOverlay(
                 AppIconCell(
                     app = app,
                     nothingMono = config.nothingMonochrome,
+                    iconSize = config.appIconSizeDp.dp,
+                    iconShapeMode = config.iconShapeMode,
+                    iconThemeMode = config.iconThemeMode,
+                    iconInnerScale = config.iconInnerScale,
+                    labelSizeSp = config.iconLabelSizeSp,
+                    accentColor = accentColor,
+                    glassConfig = config,
                     onClick = {
                         onDismiss()
                         onLaunchApp(app)
@@ -443,6 +492,8 @@ fun AppDrawerOverlay(
         }
     }
 
+    val accentColor = OS_ACCENT_COLORS.getOrElse(config.accentColorIndex) { Color(0xFFFF9933) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -450,7 +501,7 @@ fun AppDrawerOverlay(
                 translationY = animatedOffsetY
                 alpha = (1f - (animatedOffsetY / 520f)).coerceIn(0.45f, 1f)
             }
-            .background(Color(0xF20B0D11))
+            .background(if (config.liquidGlassEverywhere) Color(0xA6080C14) else Color(0xF20B0D11))
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -493,7 +544,7 @@ fun AppDrawerOverlay(
                         .width(44.dp)
                         .height(5.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.45f))
+                        .background(Color.White.copy(alpha = 0.55f))
                         .clickable { onDismiss() }
                 )
             }
@@ -505,7 +556,7 @@ fun AppDrawerOverlay(
                 Column {
                     Text(
                         text = if (config.language == "bn") "নিচে টানলে হোম স্ক্রিন" else "Swipe down for Home",
-                        color = Color.White.copy(alpha = 0.48f),
+                        color = Color.White.copy(alpha = 0.55f),
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace
                     )
@@ -516,37 +567,49 @@ fun AppDrawerOverlay(
                         fontWeight = FontWeight.Bold
                     )
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(28.dp))
+                IconButton(onClick = onDismiss, modifier = Modifier.liquidGlass(config, CircleShape)) {
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(26.dp))
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text(Strings.get(config.language, "search_hint"), color = Color.White.copy(alpha = 0.5f), fontSize = 13.sp) },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.7f)) },
-            singleLine = true,
-            shape = RoundedCornerShape(18.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-                focusedBorderColor = Color.White.copy(alpha = 0.35f),
-                unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
-                focusedContainerColor = Color.White.copy(alpha = 0.08f),
-                unfocusedContainerColor = Color.White.copy(alpha = 0.08f)
-            ),
-            modifier = Modifier.fillMaxWidth()
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .liquidGlass(config, RoundedCornerShape(22.dp))
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.padding(start = 6.dp))
+            TextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(Strings.get(config.language, "search_hint"), color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp) },
+                singleLine = true,
+                colors = TextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent
+                ),
+                modifier = Modifier.weight(1f)
+            )
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { query = "" }) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(14.dp))
 
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Fixed(config.gridColumns),
+            columns = GridCells.Fixed(config.gridColumns.coerceIn(4, 6)),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
@@ -559,6 +622,11 @@ fun AppDrawerOverlay(
                     nothingMono = config.nothingMonochrome,
                     iconSize = config.appIconSizeDp.dp,
                     iconShapeMode = config.iconShapeMode,
+                    iconThemeMode = config.iconThemeMode,
+                    iconInnerScale = config.iconInnerScale,
+                    labelSizeSp = config.iconLabelSizeSp,
+                    accentColor = accentColor,
+                    glassConfig = config,
                     onClick = {
                         onDismiss()
                         onLaunchApp(app)
