@@ -1,14 +1,14 @@
 {
-  "romName": "Bharat OS 3.4.0 • Kranti 1857 (AOSP Multi-Device ARM64)",
-  "version": "3.4.0-Kranti1857",
-  "buildNumber": 25,
+  "romName": "Bharat OS 3.4.1 • Kranti 1857 (AOSP Multi-Device ARM64)",
+  "version": "3.4.1-Kranti1857",
+  "buildNumber": 26,
   "androidVersion": "15 AOSP Target (SDK 26-35 Compatible Suite)",
   "securityPatch": "2026-12-30",
   "architecture": "arm64-v8a",
   "partitionScheme": "A/B Seamless Dynamic Partitions (EROFS + F2FS)",
   "selinuxMode": "Enforcing",
   "bootAnimationUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/aosp-rom/device/bharat/common/bootanimation/bootanimation.zip",
-  "systemSuiteApkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.4.0-Kranti1857.apk",
+  "systemSuiteApkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.4.1-Kranti1857.apk",
   "buildGuideUrl": "https://github.com/subhasardar312-creator/BharatOS/blob/main/documentation/multi_device/06_MULTI_DEVICE_BUILD_GUIDE.md",
-  "changelog": "Bharat OS 3.4.0 — Kranti 1857 (Build 25 • Universal Multi-Device Platform Edition): Introduces 10-layer Common vs Device-Specific architecture, BharatMultiDeviceEngine + C++ HAL chipset classifier & 20-gate certification guard, reusable aosp-rom/device/bharat/template_arm64/, SQLite device compatibility + HTTP 403 ROM OTA gating, 13 required Multi-Device project documents, and Section 17 13-field Master Matrix."
+  "changelog": "Bharat OS 3.4.1 — Kranti 1857 (Build 26): Silences app-open/drag sound effects by default, fixes rotating square EdgeLighting geometry bug, removes floating drag rectangle card & ripple flashes atop Build 25 Multi-Device Architecture."
 }

@@ -1,12 +1,12 @@
-# Bharat OS 3.4.0 — "Kranti 1857" (Universal Multi-Device Platform Edition) 🏛️🔥
+# Bharat OS 3.4.1 — "Kranti 1857" (Universal Multi-Device Platform Edition) 🏛️🔥
 
-**Bharat OS 3.4.0 • Kranti 1857** (`v3.4.0-Kranti1857`, Build 25 — **Universal Multi-Device Architecture**) separates **Common OS Platform Components** from **Device-Specific Porting Trees (`template_arm64/`)** across three verified pillars:
-1. **Installable Bharat OS 3.4.0 Adaptive System Suite APK (`BharatOS-v3.4.0-Kranti1857.apk`)** — Shared Design System, Dynamic Hardware-Probed Launcher + 24 Apps (SDK 26–35), Multi-Device Compatibility & 20-Gate Certification Engine, Conflict Audit, Sensor Fusion, PrintManager PDF, Emergency ICE, Unified 1–130 Governance/SBOM/DPDP, & 25 Settings categories.
+**Bharat OS 3.4.1 • Kranti 1857** (`v3.4.1-Kranti1857`, Build 26 — **Universal Multi-Device Architecture + Smooth UX Polish**) separates **Common OS Platform Components** from **Device-Specific Porting Trees (`template_arm64/`)** across three verified pillars:
+1. **Installable Bharat OS 3.4.1 Adaptive System Suite APK (`BharatOS-v3.4.1-Kranti1857.apk`)** — Silent zero-chirp app launch & clean icon dragging, bezel-locked Edge Lighting, Dynamic Hardware-Probed Launcher + 24 Apps (SDK 26–35), Multi-Device Compatibility & 20-Gate Certification Engine, Conflict Audit, Sensor Fusion, PrintManager PDF, Emergency ICE, Unified 1–130 Governance/SBOM/DPDP, & 25 Settings categories.
 2. **Modular Multi-Device AOSP Custom ROM & Native C++ Tree (`aosp-rom/`)** — Reusable porting templates (`device/bharat/template_arm64/`), C++17 Hardware HAL + SoC Classifier + 20-Gate Guard (`libbharat_hw`), Boot Watchdog (`bharatos_bootd`), A/B Recovery (`libbharat_recovery`), SELinux Enforcing, & Kranti 1857 `bootanimation.zip`.
 3. **Runnable Bharat Cloud Infrastructure (`backend/`)** — Python 3.12 + SQLite REST Server (`bharat_cloud_server.py`) with PBKDF2-HMAC auth, tenant-isolated Encrypted Backups, `/v1/devices/compatibility`, and strict HTTP `403` ROM OTA gating for uncertified devices.
 
 ## 📲 Direct Downloads & Multi-Device Engineering Docs
-- 👉 **[Download BharatOS-v3.4.0-Kranti1857.apk](https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.4.0-Kranti1857.apk)** *(Android 8.0 – Android 15 (SDK 26–35) • Zero-redirect direct link)*
+- 👉 **[Download BharatOS-v3.4.1-Kranti1857.apk](https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.4.1-Kranti1857.apk)** *(Android 8.0 – Android 15 (SDK 26–35) • Zero-redirect direct link)*
 - 👉 **[Download Flashable AOSP Kranti 1857 bootanimation.zip](https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/aosp-rom/device/bharat/common/bootanimation/bootanimation.zip)** *(Glowing Metallic Gold "Bharat OS" + Golden Sparks • `ZIP_STORED`)*
 - 🌍 **[Universal Multi-Device 13-Doc Engineering Suite](documentation/multi_device/01_UNIVERSAL_OS_ARCHITECTURE.md)** • **[13-Field Master Implementation Matrix](documentation/MODULE_1_TO_130_STATUS_TRACKER.md)** • **[Device Support Matrix & Roadmap](documentation/multi_device/11_DEVICE_SUPPORT_MATRIX.md)**
 - 📱 **[Phase 1: Phone-Only Setup (Termux + AndroidIDE in Bengali)](documentation/PHASE1_PHONE_SETUP_AND_FIRST_TASK_BN.md)** • **[CPH2739 Verified vs Blocked Matrix](documentation/CPH2739_HARDWARE_AND_AOSP_COMPATIBILITY.md)**

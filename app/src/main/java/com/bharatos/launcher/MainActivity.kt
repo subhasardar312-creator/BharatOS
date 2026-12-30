@@ -618,7 +618,6 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
     }
 
     fun openNativeApp(nativeApp: BharatNativeApp) {
-        BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
         if (nativeApp == BharatNativeApp.WALLPAPERS) {
             showWallpaperGallery = true
         } else {
@@ -980,8 +979,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                             } else if (pinchStartDist - d > 78f) {
                                 handledMulti = true
                                 pressed.forEach { it.consume() }
-                                if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 18L)
-                                BharatSoundEngine.playFolderPop(config.uiSoundEffectsEnabled)
+                                if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 10L)
                                 editHomeMode = true
                                 showHomeQuickMenu = true
                             }
@@ -1018,7 +1016,6 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                             if (outcome.allowed && outcome.action == BharatGestureAction.OPEN_APP_DRAWER) {
                                 triggered = true
                                 if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, HybridDesignEngine.hapticMs(config.hapticStrength))
-                                BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
                                 showAppDrawer = true
                             }
                         } else if (accumY > 64f) {
@@ -1031,7 +1028,6 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                             if (outcome.allowed) {
                                 triggered = true
                                 if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, HybridDesignEngine.hapticMs(config.hapticStrength))
-                                BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
                                 when (outcome.action) {
                                     BharatGestureAction.OPEN_NOTIFICATION_CENTER -> showNotificationCenter = true
                                     BharatGestureAction.OPEN_SPOTLIGHT_SEARCH -> showSpotlight = true
@@ -1112,11 +1108,9 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                         metrics = metrics,
                         isCameraActive = activeNativeApp == BharatNativeApp.CAMERA,
                         onTapLeft = {
-                            BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
                             showNotificationCenter = true
                         },
                         onTapRight = {
-                            BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
                             showControlCenter = true
                         }
                     )
@@ -1297,7 +1291,6 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                                             },
                                             onLongPress = {
                                                 if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, HybridDesignEngine.hapticMs(config.hapticStrength))
-                                                BharatSoundEngine.playFolderPop(config.uiSoundEffectsEnabled)
                                                 showHomeQuickMenu = true
                                             }
                                         )
@@ -1366,10 +1359,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
 
                                 fun handleHomeItemTap(tapped: HomeItem) {
                                     when (tapped) {
-                                        is HomeItem.Folder -> {
-                                            BharatSoundEngine.playFolderPop(config.uiSoundEffectsEnabled)
-                                            expandedFolderId = tapped.folder.id
-                                        }
+                                        is HomeItem.Folder -> expandedFolderId = tapped.folder.id
                                         is HomeItem.App -> handleLaunchApp(tapped.app)
                                         is HomeItem.NativeApp -> openNativeApp(tapped.nativeApp)
                                         HomeItem.ExitOriginalOs -> showExitOsDialog = true
@@ -1453,7 +1443,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                                                 draggingKey = startItem.stableKey
                                                 dragFingerOffset = curPos
                                                 dragTotalY = 0f
-                                                if (latestHaptics) DeviceSystemHelper.vibrateHaptic(context, 24L)
+                                                if (latestHaptics) DeviceSystemHelper.vibrateHaptic(context, 8L)
 
                                                 var lastPos = curPos
                                                 var lastPageHopAt = 0L
@@ -1523,15 +1513,9 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                                                         modifier = Modifier
                                                             .weight(1f)
                                                             .graphicsLayer {
-                                                                alpha = if (isBeingDragged) 0.22f else 1f
+                                                                alpha = if (isBeingDragged) 0.16f else 1f
                                                                 rotationZ = if (editHomeMode && !isBeingDragged) jiggleAngle else 0f
-                                                            }
-                                                            .then(
-                                                                if (isBeingDragged) Modifier
-                                                                    .clip(RoundedCornerShape(18.dp))
-                                                                    .border(1.5.dp, Color(0xFFFF9933).copy(alpha = 0.85f), RoundedCornerShape(18.dp))
-                                                                else Modifier
-                                                            ),
+                                                            },
                                                         contentAlignment = Alignment.TopCenter
                                                     ) {
                                                         when (item) {
@@ -1648,22 +1632,21 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                                         }
                                     }
 
-                                    // Floating Elevated Drag Icon tracking finger pixel-for-pixel in 360°!
+                                    // Floating Elevated Drag Icon tracking finger cleanly without ugly outer box!
                                     val floatingItem = draggingKey?.let { key -> orderedHomeItems.firstOrNull { it.stableKey == key } }
                                     if (floatingItem != null && pagerState.currentPage == pageIndex) {
-                                        val halfPx = ((config.appIconSizeDp + 16) * density) / 2f
+                                        val iconBoxDp = (config.appIconSizeDp + 10)
+                                        val halfPx = (iconBoxDp * density) / 2f
                                         Box(
                                             modifier = Modifier
                                                 .zIndex(99f)
-                                                .width((config.appIconSizeDp + 24).dp)
+                                                .width(iconBoxDp.dp)
                                                 .graphicsLayer {
                                                     translationX = dragFingerOffset.x - halfPx
                                                     translationY = dragFingerOffset.y - halfPx
-                                                    scaleX = 1.18f
-                                                    scaleY = 1.18f
-                                                }
-                                                .liquidGlass(config, RoundedCornerShape(22.dp), borderWidth = 1.5.dp)
-                                                .padding(4.dp),
+                                                    scaleX = 1.12f
+                                                    scaleY = 1.12f
+                                                },
                                             contentAlignment = Alignment.Center
                                         ) {
                                             when (floatingItem) {
@@ -1671,7 +1654,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                                                 is HomeItem.App -> AppIconCell(
                                                     app = floatingItem.app,
                                                     nothingMono = config.nothingMonochrome,
-                                                    showLabel = config.showAppLabels,
+                                                    showLabel = false,
                                                     iconSize = iconDp,
                                                     iconShapeMode = config.iconShapeMode,
                                                     iconThemeMode = config.iconThemeMode,
@@ -1685,8 +1668,8 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                                                     onClick = {},
                                                     onLongClick = {}
                                                 )
-                                                is HomeItem.NativeApp -> BharatNativeAppTile(floatingItem.nativeApp, config.nothingMonochrome, config.showAppLabels, iconDp, config.iconShapeMode, config.language, config, activeAccent = accentCol, enableInternalClick = false, onClick = {})
-                                                HomeItem.ExitOriginalOs -> ExitOsAppTile(config.nothingMonochrome, config.showAppLabels, iconDp, config.iconShapeMode, config.language, config, enableInternalClick = false, onClick = {})
+                                                is HomeItem.NativeApp -> BharatNativeAppTile(floatingItem.nativeApp, config.nothingMonochrome, showLabel = false, iconSize = iconDp, iconShapeMode = config.iconShapeMode, lang = config.language, config = config, activeAccent = accentCol, enableInternalClick = false, onClick = {})
+                                                HomeItem.ExitOriginalOs -> ExitOsAppTile(config.nothingMonochrome, showLabel = false, iconSize = iconDp, iconShapeMode = config.iconShapeMode, lang = config.language, config = config, enableInternalClick = false, onClick = {})
                                             }
                                         }
                                     }
@@ -1803,8 +1786,10 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                                             .border(1.dp, Color.White.copy(alpha = 0.25f), dockShape)
                                     }
                                 )
-                                .clickable {
-                                    BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                                .clickable(
+                                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                    indication = null
+                                ) {
                                     settingsStartPage = null
                                     showSettings = true
                                 },
@@ -1852,14 +1837,15 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                                     dy += amt
                                     if (dy < -24f) {
                                         dy = 0f
-                                        BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
                                         showRecents = true
                                     }
                                 }
                             )
                         }
-                        .clickable {
-                            BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null
+                        ) {
                             showRecents = true
                         },
                     contentAlignment = Alignment.Center
@@ -1884,8 +1870,10 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                 .height(92.dp)
                 .clip(RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp))
                 .background(Color.White.copy(alpha = 0.45f))
-                .clickable {
-                    BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                .clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null
+                ) {
                     showEdgePanel = true
                 }
         )
@@ -2226,8 +2214,8 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
         // Native Built-In BharatOS Flagship Apps Suite (Camera, Phone, Contacts, Gallery, BharatStore, Calculator, Clock, Notes)
         AnimatedVisibility(
             visible = activeNativeApp != null,
-            enter = fadeIn() + scaleIn(initialScale = 0.94f, animationSpec = silkySpring),
-            exit = fadeOut() + scaleOut(targetScale = 0.94f)
+            enter = fadeIn(tween(130)),
+            exit = fadeOut(tween(110))
         ) {
             when (activeNativeApp) {
                 BharatNativeApp.CAMERA -> {
@@ -2452,7 +2440,6 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                         updateConfig(config.copy(folders = config.folders.filterNot { it.id == folder.id }))
                     },
                     onToggleEnlarged = {
-                        BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
                         val updated = config.folders.map {
                             if (it.id == folder.id) it.copy(enlarged = !it.enlarged) else it
                         }
@@ -2907,12 +2894,13 @@ private fun HomeQuickActionTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val qaInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
             .background(Color.White.copy(alpha = 0.09f))
             .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
-            .clickable { onClick() }
+            .clickable(interactionSource = qaInteraction, indication = null) { onClick() }
             .padding(vertical = 14.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -2985,10 +2973,11 @@ private fun BharatNativeAppTile(
             .border(if (isSuperIcon) 1.5.dp else borderW, if (isSuperIcon) accent else Color.White.copy(alpha = 0.28f), shape)
     }
 
+    val tileInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
-            .then(if (enableInternalClick) Modifier.clickable { onClick() } else Modifier)
+            .then(if (enableInternalClick) Modifier.clickable(interactionSource = tileInteraction, indication = null) { onClick() } else Modifier)
             .padding(vertical = 4.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -3043,10 +3032,11 @@ private fun ExitOsAppTile(
 ) {
     val mono = nothingMono || config?.iconThemeMode == 3
     val shape = resolveAppIconShape(iconShapeMode, mono)
+    val exitInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
-            .then(if (enableInternalClick) Modifier.clickable { onClick() } else Modifier)
+            .then(if (enableInternalClick) Modifier.clickable(interactionSource = exitInteraction, indication = null) { onClick() } else Modifier)
             .padding(vertical = 4.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

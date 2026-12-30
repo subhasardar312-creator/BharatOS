@@ -20,12 +20,12 @@ object BharatSoundEngine {
 
     fun playToggleClick(enabled: Boolean) {
         if (!enabled) return
-        playTone(freqHz = 780.0, durationMs = 24, gain = 0.16, sweepToHz = 540.0)
+        playTone(freqHz = 520.0, durationMs = 14, gain = 0.05, sweepToHz = 460.0)
     }
 
     fun playFolderPop(enabled: Boolean) {
         if (!enabled) return
-        playTone(freqHz = 420.0, durationMs = 45, gain = 0.18, sweepToHz = 860.0)
+        playTone(freqHz = 440.0, durationMs = 18, gain = 0.06, sweepToHz = 520.0)
     }
 
     fun playLockChime(enabled: Boolean) {

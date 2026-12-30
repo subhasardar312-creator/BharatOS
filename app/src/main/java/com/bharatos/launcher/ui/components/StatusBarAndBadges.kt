@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -267,7 +266,7 @@ fun StatusBatteryIndicator(style: Int, pct: Int, isCharging: Boolean) {
     }
 }
 
-/** Animated Neon / Tiranga Edge Lighting Glow around entire display perimeter on incoming notifications! */
+/** Animated Neon / Tiranga Edge Lighting Glow locked smoothly along display bezel edges! */
 @Composable
 fun EdgeLightingOverlay(
     visible: Boolean,
@@ -276,48 +275,55 @@ fun EdgeLightingOverlay(
 ) {
     val colors = EDGE_LIGHTING_PALETTES.getOrElse(paletteIndex) { EDGE_LIGHTING_PALETTES.first() }
     val infinite = rememberInfiniteTransition(label = "edge_light")
-    val angle by infinite.animateFloat(
+    val shift by infinite.animateFloat(
         initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing)),
-        label = "edge_rot"
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
+        label = "edge_shift"
     )
     val pulse by infinite.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(800), RepeatMode.Reverse),
+        initialValue = 0.45f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
         label = "edge_pulse"
     )
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(260)),
-        exit = fadeOut(tween(520)),
+        enter = fadeIn(tween(240)),
+        exit = fadeOut(tween(480)),
         modifier = modifier
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokePx = 6.dp.toPx()
-            val glowPx = 16.dp.toPx()
-            val corner = CornerRadius(38.dp.toPx(), 38.dp.toPx())
-            rotate(degrees = angle, pivot = Offset(size.width / 2f, size.height / 2f)) {
-                val sweep = Brush.sweepGradient(colors)
-                drawRoundRect(
-                    brush = sweep,
-                    topLeft = Offset(glowPx / 2f, glowPx / 2f),
-                    size = Size(size.width - glowPx, size.height - glowPx),
-                    cornerRadius = corner,
-                    alpha = 0.34f * pulse,
-                    style = Stroke(width = glowPx)
-                )
-                drawRoundRect(
-                    brush = sweep,
-                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                    size = Size(size.width - strokePx, size.height - strokePx),
-                    cornerRadius = corner,
-                    alpha = 0.92f * pulse,
-                    style = Stroke(width = strokePx)
-                )
-            }
+            val strokePx = 2.5.dp.toPx()
+            val glowPx = 8.dp.toPx()
+            val corner = CornerRadius(32.dp.toPx(), 32.dp.toPx())
+            val cCount = colors.size.coerceAtLeast(2)
+            val rotatedColors = List(cCount) { idx ->
+                val f = ((idx.toFloat() / cCount) + shift) % 1f
+                val mapped = f * cCount
+                val i0 = mapped.toInt() % cCount
+                val i1 = (i0 + 1) % cCount
+                val frac = mapped - mapped.toInt()
+                androidx.compose.ui.graphics.lerp(colors[i0], colors[i1], frac)
+            } + colors.first()
+            val perimeterBrush = Brush.verticalGradient(rotatedColors)
+            drawRoundRect(
+                brush = perimeterBrush,
+                topLeft = Offset(glowPx / 2f, glowPx / 2f),
+                size = Size((size.width - glowPx).coerceAtLeast(1f), (size.height - glowPx).coerceAtLeast(1f)),
+                cornerRadius = corner,
+                alpha = 0.22f * pulse,
+                style = Stroke(width = glowPx)
+            )
+            drawRoundRect(
+                brush = perimeterBrush,
+                topLeft = Offset(strokePx / 2f, strokePx / 2f),
+                size = Size((size.width - strokePx).coerceAtLeast(1f), (size.height - strokePx).coerceAtLeast(1f)),
+                cornerRadius = corner,
+                alpha = 0.72f * pulse,
+                style = Stroke(width = strokePx)
+            )
         }
     }
 }

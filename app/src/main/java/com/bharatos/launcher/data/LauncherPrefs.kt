@@ -331,7 +331,7 @@ data class LauncherConfig(
     // 2. Audio, Glass Volume Panel & Organic UI Sounds
     val customVolumePanelEnabled: Boolean = true,
     val volumePanelSide: Int = 0, // 0=Right, 1=Left
-    val uiSoundEffectsEnabled: Boolean = true,
+    val uiSoundEffectsEnabled: Boolean = false,
     val perAppVolumes: Map<String, Float> = emptyMap(),
 
     // 3. Multitasking, Sidebar, Dock & 2-Mode App Drawer
@@ -424,6 +424,9 @@ class LauncherPrefs(context: Context) {
         val gamePkgs = prefs.getString("game_mode_pkgs", "").orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val superIcons = prefs.getString("super_icon_keys", "").orEmpty().split("|").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val hasExistingPrefs = prefs.contains("lang") || prefs.contains("wallpaper")
+        if (hasExistingPrefs && !prefs.getBoolean("quiet_ui_sound_v341", false)) {
+            prefs.edit().putBoolean("ui_sound_effects", false).putBoolean("quiet_ui_sound_v341", true).apply()
+        }
 
         return LauncherConfig(
             language = prefs.getString("lang", "bn") ?: "bn",
@@ -510,7 +513,7 @@ class LauncherPrefs(context: Context) {
             notifBadgeStyle = prefs.getInt("notif_badge_style", 0).coerceIn(0, 2),
             customVolumePanelEnabled = prefs.getBoolean("custom_volume_panel", true),
             volumePanelSide = prefs.getInt("volume_panel_side", 0).coerceIn(0, 1),
-            uiSoundEffectsEnabled = prefs.getBoolean("ui_sound_effects", true),
+            uiSoundEffectsEnabled = prefs.getBoolean("ui_sound_effects", false),
             perAppVolumes = decodeFloatMap(prefs.getString("per_app_volumes_json", null)),
             sidebarFavoritePkgs = sidebarFavs,
             lockedRecentPkgs = lockedRecents,

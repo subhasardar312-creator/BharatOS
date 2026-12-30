@@ -52,10 +52,18 @@ fun HomeFolderCell(
     val shape = resolveAppIconShape(config?.iconShapeMode ?: 0, nothingMono)
     val boxSize = if (folder.enlarged) (iconSize * 1.24f).coerceAtMost(74.dp) else iconSize
 
+    val folderInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
-            .then(if (enableInternalClick) Modifier.clickable { onClick() } else Modifier)
+            .then(
+                if (enableInternalClick) {
+                    Modifier.clickable(
+                        interactionSource = folderInteraction,
+                        indication = null
+                    ) { onClick() }
+                } else Modifier
+            )
             .padding(vertical = 4.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

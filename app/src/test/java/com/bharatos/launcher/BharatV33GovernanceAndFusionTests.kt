@@ -51,6 +51,7 @@ class BharatV33GovernanceAndFusionTests {
         val (validFixed, validRepairs) = BharatOsGovernanceEngine.validateAndRepairConfig(LauncherConfig())
         assertTrue(validRepairs.isEmpty())
         assertEquals(4, validFixed.gridColumns)
+        assertFalse(validFixed.uiSoundEffectsEnabled)
 
         val broken = LauncherConfig(
             gridColumns = 12,

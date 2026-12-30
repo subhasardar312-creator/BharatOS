@@ -1,7 +1,7 @@
 {
-  "versionCode": 25,
-  "versionName": "3.4.0-Kranti1857",
+  "versionCode": 26,
+  "versionName": "3.4.1-Kranti1857",
   "releaseDate": "2026-12-30",
-  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.4.0-Kranti1857.apk",
-  "changelog": "Bharat OS 3.4.0 — Kranti 1857 (Build 25 • Universal Multi-Device Platform Edition): 1) 10-Layer Multi-Device Compatibility, Chipset Adaptation (Snapdragon/MediaTek/Tensor/Exynos), Runtime Device Probe & 20-Gate Certification Guard (BharatMultiDeviceEngine), 2) Reusable AOSP Porting Templates (BoardConfigTemplate.mk, device_template.mk, bharat_device_manifest.template.json) + Stage-4 Pixel GKI Reference Criteria, 3) C++17 Multi-Device HAL Chipset/OTA Checks & Cloud SQLite /v1/devices/compatibility + Strict 403 ROM OTA Gating, 4) Complete 13-Document Multi-Device Suite & Section 17 13-Field Master Matrix."
+  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.4.1-Kranti1857.apk",
+  "changelog": "Bharat OS 3.4.1 — Kranti 1857 (Build 26 • Smooth Silent Launcher & UX Polish): 1) Fixed unwanted click/pop audio chirps when opening apps, dragging home icons, or swiping gestures (default UI sound effects off + automatic silent upgrade), 2) Fixed spinning/rotating rounded-square Edge Lighting bug on screen (now stationary bezel perimeter glow), 3) Removed clunky floating rectangular glass box during icon dragging so dragged icons glide smoothly under your finger, 4) Removed square-clipped Material ripple flashes on Native & Folder tiles."
 }

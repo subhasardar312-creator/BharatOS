@@ -248,11 +248,11 @@ def make_handler(db: BharatCloudDatabase, start_time: float):
                         "updateAllowed": True,
                         "packageType": pkg_type,
                         "model": model or "UNIVERSAL_SDK26_PLUS",
-                        "versionCode": 25,
-                        "versionName": "3.4.0-Kranti1857",
+                        "versionCode": 26,
+                        "versionName": "3.4.1-Kranti1857",
                         "releaseDate": "2026-12-30",
-                        "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.4.0-Kranti1857.apk",
-                        "changelog": "Bharat OS 3.4.0 • Kranti 1857 Universal Multi-Device Platform Release",
+                        "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.4.1-Kranti1857.apk",
+                        "changelog": "Bharat OS 3.4.1 • Kranti 1857 Smooth Silent Launcher & Multi-Device Platform Release",
                     },
                 )
             elif path == "/v1/sync/backups":
