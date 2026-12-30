@@ -55,16 +55,27 @@ import androidx.core.content.ContextCompat
 import com.bharatos.launcher.data.LauncherConfig
 import com.bharatos.launcher.system.DeviceSystemHelper
 import com.bharatos.launcher.ui.components.liquidGlass
+import android.content.Intent
+import android.util.Size
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
+
+private data class CameraHardwareCaps(
+    val hasPortrait: Boolean = false,
+    val hasNight: Boolean = false,
+    val hasHdr: Boolean = false,
+    val aeMin: Int = 0,
+    val aeMax: Int = 0,
+    val resolutions: List<Size> = emptyList()
+)
 
 /**
  * BharatOS Native Camera App (Real Android Camera2 API):
  * - Live viewfinder (Front & Back camera switching)
  * - Real JPEG capture saved straight to DCIM/BharatOS in MediaStore
- * - Flash toggle (Off / Auto / On), Zoom (1x / 2x / 4x), 3x3 Grid, Modes & Gallery shortcut
+ * - Real Hardware HDR/Portrait/Night scene probing, EV exposure control & Camera2 resolution selector
+ * - Flash toggle (Off / Auto / On), Zoom (1x / 2x / 4x), 3x3 Grid, Video launcher & Gallery shortcut
  */
 @Composable
 fun BharatCameraApp(
@@ -73,7 +84,6 @@ fun BharatCameraApp(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val bn = config.language == "bn"
 
     BackHandler(enabled = true) { onDismiss() }
@@ -86,6 +96,11 @@ fun BharatCameraApp(
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         hasCameraPerm = granted
     }
+    val videoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == android.app.Activity.RESULT_OK) {
+            Toast.makeText(context, if (bn) "✓ ভিডিও গ্যালারিতে সেভ হয়েছে" else "✓ Video saved to Gallery", Toast.LENGTH_SHORT).show()
+        }
+    }
     LaunchedEffect(Unit) {
         if (!hasCameraPerm) permLauncher.launch(Manifest.permission.CAMERA)
     }
@@ -94,10 +109,38 @@ fun BharatCameraApp(
     var flashMode by remember { mutableIntStateOf(0) } // 0=OFF, 1=AUTO, 2=ON
     var zoomLevel by remember { mutableFloatStateOf(1f) } // 1f, 2f, 4f
     var showGrid by remember { mutableStateOf(false) }
-    var selectedMode by remember { mutableIntStateOf(0) } // 0=PHOTO, 1=PORTRAIT, 2=NIGHT, 3=PRO
+    var hdrEnabled by remember { mutableStateOf(false) }
+    var evCompensation by remember { mutableIntStateOf(0) }
+    var selectedResIdx by remember(useFrontCamera) { mutableIntStateOf(0) }
+    var selectedMode by remember { mutableIntStateOf(0) } // 0=PHOTO, 1=PORTRAIT, 2=NIGHT, 3=PRO, 4=VIDEO
     var shutterFlash by remember { mutableStateOf(false) }
     var lastThumb by remember { mutableStateOf<ImageBitmap?>(null) }
     var captureTrigger by remember { mutableIntStateOf(0) }
+
+    val camCaps = remember(useFrontCamera) {
+        runCatching {
+            val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+            val facing = if (useFrontCamera) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
+            val id = cm?.cameraIdList?.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == facing }
+            val chars = id?.let { cm.getCameraCharacteristics(it) }
+            val scenes = chars?.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)?.toSet().orEmpty()
+            val aeRange = chars?.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
+            val sizes = chars?.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                ?.getOutputSizes(ImageFormat.JPEG)
+                ?.sortedByDescending { it.width * it.height }
+                ?.take(4)
+                .orEmpty()
+            CameraHardwareCaps(
+                hasPortrait = CaptureRequest.CONTROL_SCENE_MODE_PORTRAIT in scenes,
+                hasNight = CaptureRequest.CONTROL_SCENE_MODE_NIGHT in scenes,
+                hasHdr = CaptureRequest.CONTROL_SCENE_MODE_HDR in scenes,
+                aeMin = aeRange?.lower ?: 0,
+                aeMax = aeRange?.upper ?: 0,
+                resolutions = sizes
+            )
+        }.getOrDefault(CameraHardwareCaps())
+    }
+    val chosenSize = camCaps.resolutions.getOrNull(selectedResIdx)
 
     val controller = remember { BharatCamera2Controller(context) }
 
@@ -105,9 +148,17 @@ fun BharatCameraApp(
         onDispose { controller.close() }
     }
 
-    LaunchedEffect(useFrontCamera, flashMode, zoomLevel, hasCameraPerm) {
+    LaunchedEffect(useFrontCamera, flashMode, zoomLevel, evCompensation, hdrEnabled, selectedResIdx, hasCameraPerm) {
         if (hasCameraPerm) {
-            controller.updateParams(useFrontCamera, flashMode, zoomLevel)
+            controller.updateParams(
+                front = useFrontCamera,
+                flash = flashMode,
+                zoom = zoomLevel,
+                evBias = evCompensation,
+                hdr = hdrEnabled && camCaps.hasHdr,
+                targetWidth = chosenSize?.width ?: 1280,
+                targetHeight = chosenSize?.height ?: 960
+            )
         }
     }
 
@@ -243,12 +294,30 @@ fun BharatCameraApp(
                         tint = if (showGrid) Color(0xFFFF9933) else Color.White
                     )
                 }
+                TextButton(onClick = {
+                    if (camCaps.hasHdr) {
+                        hdrEnabled = !hdrEnabled
+                    } else {
+                        Toast.makeText(
+                            context,
+                            if (bn) "হার্ডওয়্যার HDR সিন মোড অনুপলব্ধ (Unavailable)" else "Hardware HDR scene mode unavailable",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }) {
+                    Text(
+                        "HDR",
+                        color = if (hdrEnabled && camCaps.hasHdr) Color(0xFFFFD60A) else Color.White.copy(alpha = if (camCaps.hasHdr) 0.72f else 0.35f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
             Text(
-                text = "BharatCAM",
+                text = chosenSize?.let { "${it.width}×${it.height}" } ?: "BharatCAM",
                 color = Color.White,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
                 modifier = Modifier.padding(end = 10.dp)
@@ -263,8 +332,51 @@ fun BharatCameraApp(
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // PRO Manual EV Compensation & Camera2 JPEG Resolution Controls
+            if (selectedMode == 3) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidGlass(config, RoundedCornerShape(20.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (camCaps.aeMax > camCaps.aeMin) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("EV Exposure (${camCaps.aeMin}..+${camCaps.aeMax})", color = Color.White, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                            Text(if (evCompensation >= 0) "+$evCompensation" else "$evCompensation", color = Color(0xFFFF9933), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Slider(
+                            value = evCompensation.toFloat(),
+                            onValueChange = { evCompensation = it.toInt().coerceIn(camCaps.aeMin, camCaps.aeMax) },
+                            valueRange = camCaps.aeMin.toFloat()..camCaps.aeMax.toFloat()
+                        )
+                    } else {
+                        Text("Camera2 Exposure Control: Unavailable on this sensor", color = Color(0xFFFCA5A5), fontSize = 10.sp)
+                    }
+                    if (camCaps.resolutions.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            camCaps.resolutions.forEachIndexed { rIdx, sz ->
+                                val active = rIdx == selectedResIdx
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (active) Color(0xFF34D399) else Color.White.copy(alpha = 0.1f))
+                                        .clickable { selectedResIdx = rIdx }
+                                        .padding(vertical = 5.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("${sz.width}×${sz.height}", color = if (active) Color.Black else Color.White, fontSize = 9.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Zoom Pill (1x / 2x / 4x)
             Row(
                 modifier = Modifier
@@ -287,29 +399,16 @@ fun BharatCameraApp(
             }
 
             // Camera Mode Strip + Real Hardware Capability Badge
-            val modes = if (bn) listOf("ফটো", "পোর্ট্রেট", "নাইট", "প্রো") else listOf("PHOTO", "PORTRAIT", "NIGHT", "PRO")
-            val camCaps = remember(useFrontCamera) {
-                runCatching {
-                    val cm = context.getSystemService(Context.CAMERA_SERVICE) as? android.hardware.camera2.CameraManager
-                    val facing = if (useFrontCamera) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
-                    val id = cm?.cameraIdList?.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == facing }
-                    val chars = id?.let { cm.getCameraCharacteristics(it) }
-                    val scenes = chars?.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)?.toSet().orEmpty()
-                    val hasNight = CaptureRequest.CONTROL_SCENE_MODE_NIGHT in scenes
-                    val hasPortrait = CaptureRequest.CONTROL_SCENE_MODE_PORTRAIT in scenes
-                    val aeRange = chars?.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
-                    Triple(hasPortrait, hasNight, aeRange?.let { "${it.lower}..+${it.upper} EV" } ?: "Fixed AE")
-                }.getOrDefault(Triple(false, false, "Unavailable"))
-            }
-            if (selectedMode == 1 && !camCaps.first) {
+            val modes = if (bn) listOf("ফটো", "পোর্ট্রেট", "নাইট", "প্রো", "ভিডিও") else listOf("PHOTO", "PORTRAIT", "NIGHT", "PRO", "VIDEO")
+            if (selectedMode == 1 && !camCaps.hasPortrait) {
                 Text(if (bn) "হার্ডওয়্যার Portrait সিন মোড অনুপলব্ধ — স্ট্যান্ডার্ড ক্যাপচার ব্যবহৃত হবে" else "Hardware Portrait scene unavailable — using standard Photo pipeline", color = Color(0xFFFCA5A5), fontSize = 10.sp)
-            } else if (selectedMode == 2 && !camCaps.second) {
+            } else if (selectedMode == 2 && !camCaps.hasNight) {
                 Text(if (bn) "হার্ডওয়্যার Night সিন মোড অনুপলব্ধ — স্ট্যান্ডার্ড ক্যাপচার ব্যবহৃত হবে" else "Hardware Night scene unavailable — using standard Photo pipeline", color = Color(0xFFFCA5A5), fontSize = 10.sp)
-            } else if (selectedMode == 3) {
-                Text("Camera2 Exposure Range: ${camCaps.third}", color = Color(0xFF34D399), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            } else if (selectedMode == 4) {
+                Text(if (bn) "ভিডিও রেকর্ড শুরু করতে নিচের লাল শাটার চাপুন" else "Tap red shutter below to launch hardware Video capture", color = Color(0xFF34D399), fontSize = 10.sp)
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 modes.forEachIndexed { idx, label ->
@@ -359,8 +458,24 @@ fun BharatCameraApp(
                         .border(4.dp, Color.White, CircleShape)
                         .padding(6.dp)
                         .clip(CircleShape)
-                        .background(if (selectedMode == 2) Color(0xFFFFD60A) else Color.White)
-                        .clickable { captureTrigger++ }
+                        .background(
+                            when (selectedMode) {
+                                4 -> Color(0xFFEF4444)
+                                2 -> Color(0xFFFFD60A)
+                                else -> Color.White
+                            }
+                        )
+                        .clickable {
+                            if (selectedMode == 4) {
+                                runCatching {
+                                    videoLauncher.launch(Intent(MediaStore.ACTION_VIDEO_CAPTURE))
+                                }.onFailure {
+                                    Toast.makeText(context, "System video recorder unavailable", Toast.LENGTH_SHORT).show()
+                                }
+                            } else {
+                                captureTrigger++
+                            }
+                        }
                 )
 
                 // Flip Front / Rear Camera Button
@@ -397,6 +512,10 @@ private class BharatCamera2Controller(private val context: Context) {
     private var currentFront = false
     private var currentFlash = 0
     private var currentZoom = 1f
+    private var currentEv = 0
+    private var currentHdr = false
+    private var desiredWidth = 1280
+    private var desiredHeight = 960
     private var pendingCaptureCallback: ((ByteArray) -> Unit)? = null
     private var pendingErrorCallback: ((String) -> Unit)? = null
 
@@ -417,12 +536,24 @@ private class BharatCamera2Controller(private val context: Context) {
         openCamera()
     }
 
-    fun updateParams(front: Boolean, flash: Int, zoom: Float) {
-        val lensChanged = front != currentFront
+    fun updateParams(
+        front: Boolean,
+        flash: Int,
+        zoom: Float,
+        evBias: Int = 0,
+        hdr: Boolean = false,
+        targetWidth: Int = 1280,
+        targetHeight: Int = 960
+    ) {
+        val reopenNeeded = front != currentFront || targetWidth != desiredWidth || targetHeight != desiredHeight
         currentFront = front
         currentFlash = flash
         currentZoom = zoom
-        if (lensChanged && surfaceTexture != null) {
+        currentEv = evBias
+        currentHdr = hdr
+        desiredWidth = targetWidth
+        desiredHeight = targetHeight
+        if (reopenNeeded && surfaceTexture != null) {
             reopenCamera()
         } else {
             applyRepeatingPreview()
@@ -452,13 +583,12 @@ private class BharatCamera2Controller(private val context: Context) {
 
             val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             val jpegSizes = map?.getOutputSizes(ImageFormat.JPEG)
-            val bestJpeg = jpegSizes
-                ?.filter { it.width <= 2560 && it.height <= 1920 }
-                ?.maxByOrNull { it.width * it.height }
+            val matchedJpeg = jpegSizes?.firstOrNull { it.width == desiredWidth && it.height == desiredHeight }
+                ?: jpegSizes?.filter { it.width <= 2560 && it.height <= 1920 }?.maxByOrNull { it.width * it.height }
                 ?: jpegSizes?.minByOrNull { it.width * it.height }
 
-            val jw = bestJpeg?.width ?: 1280
-            val jh = bestJpeg?.height ?: 960
+            val jw = matchedJpeg?.width ?: 1280
+            val jh = matchedJpeg?.height ?: 960
             imageReader?.close()
             imageReader = ImageReader.newInstance(jw, jh, ImageFormat.JPEG, 2).apply {
                 setOnImageAvailableListener({ reader ->
@@ -534,6 +664,13 @@ private class BharatCamera2Controller(private val context: Context) {
                 builder.set(CaptureRequest.SCALER_CROP_REGION, Rect(left, top, left + cw, top + ch))
             }
         }
+        try {
+            builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, currentEv)
+            if (currentHdr) {
+                builder.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_USE_SCENE_MODE)
+                builder.set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_HDR)
+            }
+        } catch (_: Throwable) {}
         when (currentFlash) {
             1 -> builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON_AUTO_FLASH)
             2 -> {

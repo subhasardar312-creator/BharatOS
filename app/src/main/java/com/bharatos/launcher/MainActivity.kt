@@ -264,7 +264,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
     var timerSeconds by remember { mutableIntStateOf(180) }
     var timerRunning by remember { mutableStateOf(false) }
     var torchOn by remember { mutableStateOf(false) }
-    var rotationLocked by remember { mutableStateOf(true) }
+    var rotationLocked by remember { mutableStateOf(!BharatSystemBridge.isAutoRotateOn(context)) }
     var brightnessFraction by remember { mutableFloatStateOf(0.88f) }
     var smartWidgetPage by remember { mutableIntStateOf(0) }
 

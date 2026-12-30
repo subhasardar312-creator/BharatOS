@@ -11,12 +11,16 @@ android {
         applicationId = "com.bharatos.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "3.0.1-Kranti1857"
+        versionCode = 21
+        versionName = "3.0.2-Kranti1857"
 
         vectorDrawables {
             useSupportLibrary = true
         }
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 
     buildTypes {
@@ -66,4 +70,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20231013")
 }

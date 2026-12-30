@@ -291,27 +291,45 @@ internal fun PerformanceSettingsPage(bn: Boolean, config: LauncherConfig, metric
 
 @Composable
 internal fun GamingSettingsPage(bn: Boolean, config: LauncherConfig, allApps: List<InstalledApp>, onUpdateConfig: (LauncherConfig) -> Unit, onBack: () -> Unit) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var ping by remember { mutableIntStateOf(-2) }
+    var appFilter by remember { mutableStateOf("") }
     val bypassOk = remember { BharatSystemBridge.isBypassChargingSupported() }
+    val filteredGames = remember(allApps, appFilter) {
+        val q = appFilter.trim()
+        if (q.isEmpty()) allApps else allApps.filter { it.label.contains(q, ignoreCase = true) || it.packageName.contains(q, ignoreCase = true) }
+    }
     LaunchedEffect(Unit) { ping = BharatAudioEffectsEngine.measureNetworkLatencyMs() }
 
     ExtSettingsScaffold(if (bn) "Bharat গেমিং সেন্টার" else "Bharat Gaming Center", onBack) {
         ExtCard {
-            ExtSwitchRow(if (bn) "অটো গেম স্পেস চালু" else "Auto-Launch Game Space HUD", "Opens FPS/Ping/Temp overlay on detected games", config.gameModeAutoEnabled) { onUpdateConfig(config.copy(gameModeAutoEnabled = it)) }
+            ExtSwitchRow(if (bn) "অটো গেম স্পেস চালু" else "Auto-Launch Game Space HUD", if (bn) "নির্বাচিত গেমে FPS/Ping/Temp ওভারলে খুলবে" else "Opens FPS/Ping/Temp overlay on detected games", config.gameModeAutoEnabled) { onUpdateConfig(config.copy(gameModeAutoEnabled = it)) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Network Latency Ping:", color = Color.White, fontSize = 12.sp)
+                Text(if (bn) "নেটওয়ার্ক ল্যাটেন্সি (Ping):" else "Network Latency Ping:", color = Color.White, fontSize = 12.sp)
                 Text(when (ping) { -2 -> "Testing..."; -1 -> "Offline"; else -> "${ping} ms" }, color = ExtGreen, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
             }
-            Text("Hardware Bypass Charging: ${if (bypassOk) "Supported" else "Unavailable (requires kernel sysfs/HAL)"}", color = if (bypassOk) ExtGreen else Color(0xFFFCA5A5), fontSize = 11.sp)
+            Text(
+                if (bn) "হার্ডওয়্যার বাইপাস চার্জিং: ${if (bypassOk) "সমর্থিত" else "Unavailable (কার্নেল sysfs/HAL প্রয়োজন)"}"
+                else "Hardware Bypass Charging: ${if (bypassOk) "Supported" else "Unavailable (requires kernel sysfs/HAL)"}",
+                color = if (bypassOk) ExtGreen else Color(0xFFFCA5A5),
+                fontSize = 11.sp
+            )
             Button(onClick = { ping = -2; scope.launch { ping = BharatAudioEffectsEngine.measureNetworkLatencyMs() } }, colors = ButtonDefaults.buttonColors(containerColor = ExtSaffron)) {
-                Text("Re-test Latency Ping", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text(if (bn) "পুনরায় Ping পরীক্ষা করুন" else "Re-test Latency Ping", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp)
             }
         }
         ExtCard {
-            Text(if (bn) "গেম লাইব্রেরি (${config.gameModePackages.size}টি নির্বাচিত)" else "Game Library (${config.gameModePackages.size} selected)", color = ExtGold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            allApps.take(25).forEach { app ->
+            Text(if (bn) "গেম লাইব্রেরি (${config.gameModePackages.size}টি নির্বাচিত • মোট ${allApps.size}টি অ্যাপ)" else "Game Library (${config.gameModePackages.size} selected of ${allApps.size})", color = ExtGold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = appFilter,
+                onValueChange = { appFilter = it },
+                placeholder = { Text(if (bn) "গেম বা অ্যাপ খুঁজুন..." else "Search apps to add as games...", fontSize = 12.sp) },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            filteredGames.forEach { app ->
                 val isGame = app.packageName in config.gameModePackages
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(app.label, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
@@ -330,19 +348,19 @@ internal fun AccessibilitySettingsPage(bn: Boolean, config: LauncherConfig, onUp
     val context = LocalContext.current
     ExtSettingsScaffold(if (bn) "অ্যাক্সেসিবিলিটি" else "Accessibility", onBack) {
         ExtCard {
-            ExtSwitchRow(if (bn) "রিডিউসড মোশন" else "Reduced Motion", "Smoother low-motion UI transitions", config.reducedMotionEnabled) { onUpdateConfig(config.copy(reducedMotionEnabled = it)) }
-            ExtSwitchRow(if (bn) "হাই-কনট্রাস্ট বর্ডার" else "High-Contrast Card Borders", "Sharper glass edges for readability", config.highContrastBorders) { onUpdateConfig(config.copy(highContrastBorders = it)) }
-            ExtSwitchRow(if (bn) "এক হাতে ব্যবহারের মোড" else "One-Handed Launcher Layout", "Brings controls closer to thumb", config.oneHandedLayout) { onUpdateConfig(config.copy(oneHandedLayout = it)) }
+            ExtSwitchRow(if (bn) "রিডিউসড মোশন" else "Reduced Motion", if (bn) "ব্যাটারি সাশ্রয়ে হালকা অ্যানিমেশন" else "Smoother low-motion UI transitions", config.reducedMotionEnabled) { onUpdateConfig(config.copy(reducedMotionEnabled = it)) }
+            ExtSwitchRow(if (bn) "হাই-কনট্রাস্ট কার্ড বর্ডার" else "High-Contrast Card Borders", if (bn) "গ্লাস কার্ডে উজ্জ্বল ২dp বর্ডার" else "Sharper 2dp high-contrast glass edges", config.highContrastBorders) { onUpdateConfig(config.copy(highContrastBorders = it)) }
+            ExtSwitchRow(if (bn) "এক হাতে ব্যবহারের মোড" else "One-Handed Launcher Layout", if (bn) "উপরের আইকন আঙুলের কাছে আনে" else "Brings top controls into thumb reach", config.oneHandedLayout) { onUpdateConfig(config.copy(oneHandedLayout = it)) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(if (bn) "ফন্ট সাইজ স্কেল" else "Large Text Scale", color = Color.White, fontSize = 12.sp)
                 Text("${(config.fontSizeScale * 100).toInt()}%", color = ExtSaffron, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
             }
-            Slider(value = config.fontSizeScale, onValueChange = { onUpdateConfig(config.copy(fontSizeScale = it)) }, valueRange = 0.85f..1.35f)
+            Slider(value = config.fontSizeScale, onValueChange = { onUpdateConfig(config.copy(fontSizeScale = it)) }, valueRange = 0.85f..1.25f)
         }
         ExtCard {
-            ExtActionRow(if (bn) "সিস্টেম অ্যাক্সেসিবিলিটি (TalkBack / Zoom)" else "System Accessibility Services", "Screen Reader, Magnification & Switch Access") { DeviceSystemHelper.openAccessibilitySystemSettings(context) }
-            ExtActionRow(if (bn) "ক্যাপশন ও সাবটাইটেল" else "Captions Settings", "System live captions preferences") { DeviceSystemHelper.openCaptionSettings(context) }
-            ExtActionRow("BharatOS Lock Service", "Double-tap hardware screen lock") { BharatLockAccessibilityService.openAccessibilitySettings(context) }
+            ExtActionRow(if (bn) "সিস্টেম অ্যাক্সেসিবিলিটি (TalkBack / Zoom)" else "System Accessibility Services", if (bn) "স্ক্রিন রিডার ও সুইচ অ্যাক্সেস" else "Screen Reader, Magnification & Switch Access") { DeviceSystemHelper.openAccessibilitySystemSettings(context) }
+            ExtActionRow(if (bn) "ক্যাপশন ও সাবটাইটেল" else "Captions Settings", if (bn) "সিস্টেম লাইভ ক্যাপশন" else "System live captions preferences") { DeviceSystemHelper.openCaptionSettings(context) }
+            ExtActionRow("BharatOS Lock Service", if (bn) "ডাবল-ট্যাপ হার্ডওয়্যার স্ক্রিন লক" else "Double-tap hardware screen lock") { BharatLockAccessibilityService.openAccessibilitySettings(context) }
         }
     }
 }
@@ -354,9 +372,18 @@ internal fun LocationSettingsPage(bn: Boolean, onBack: () -> Unit) {
     val hasFine = remember { BharatSystemBridge.hasFineLocationPermission(context) }
     ExtSettingsScaffold(if (bn) "লোকেশন ও GPS" else "Location & GPS", onBack) {
         ExtCard {
-            Text("System Location: ${if (enabled) "ON" else "OFF"}", color = if (enabled) ExtGreen else ExtSaffron, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text("Fine Location Permission (Wi-Fi Scan): ${if (hasFine) "Granted ✓" else "Not Granted"}", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
-            ExtActionRow(if (bn) "লোকেশন সেটিংস খুলুন" else "Open Location Settings", "GPS accuracy & app permissions") { DeviceSystemHelper.openLocationSettings(context) }
+            Text(
+                if (bn) "সিস্টেম লোকেশন: ${if (enabled) "চালু (ON)" else "বন্ধ (OFF)"}" else "System Location: ${if (enabled) "ON" else "OFF"}",
+                color = if (enabled) ExtGreen else ExtSaffron,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                if (bn) "ফাইন লোকেশন পারমিশন (Wi-Fi স্ক্যান): ${if (hasFine) "অনুমোদিত ✓" else "অনুমোদিত নয়"}" else "Fine Location Permission (Wi-Fi Scan): ${if (hasFine) "Granted ✓" else "Not Granted"}",
+                color = Color.White.copy(alpha = 0.78f),
+                fontSize = 12.sp
+            )
+            ExtActionRow(if (bn) "লোকেশন সেটিংস খুলুন" else "Open Location Settings", if (bn) "GPS একুরেসি ও পারমিশন" else "GPS accuracy & app permissions") { DeviceSystemHelper.openLocationSettings(context) }
         }
     }
 }
@@ -403,9 +430,16 @@ internal fun BackupRestoreSettingsPage(
 ) {
     ExtSettingsScaffold(if (bn) "ব্যাকআপ, রিস্টোর ও রিসেট" else "Backup, Restore & Reset", onBack) {
         ExtCard {
-            ExtActionRow(if (bn) "ব্যাকআপ এক্সপোর্ট (.bharatos)" else "Export Full Backup (.bharatos)", "Save home layout, widgets, folders & preferences") { onExport() }
-            ExtActionRow(if (bn) "ব্যাকআপ রিস্টোর (.bharatos)" else "Restore from .bharatos Backup", "Restore saved layout in 1 tap") { onImport() }
-            ExtActionRow(if (bn) "ডিফল্ট সেটিংস রিসেট" else "Reset BharatOS Preferences", "Restores Kranti 1857 defaults safely", badge = "!") { onRequestReset() }
+            Text(
+                text = if (bn) "বর্তমান কনফিগারেশন: ${config.pinnedPackages.size}টি পিন্ড অ্যাপ • ${config.folders.size}টি ফোল্ডার • ${config.homeWidgetIds.size}টি উইজেট (${config.osLookPreset.nameBn})"
+                else "Current Snapshot: ${config.pinnedPackages.size} pinned apps • ${config.folders.size} folders • ${config.homeWidgetIds.size} widgets (${config.osLookPreset.nameEn})",
+                color = ExtGold,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+            ExtActionRow(if (bn) "ব্যাকআপ এক্সপোর্ট (.bharatos)" else "Export Full Backup (.bharatos)", if (bn) "হোম লেআউট, উইজেট, ফোল্ডার ও সেটিংস সেভ করুন" else "Save home layout, widgets, folders & preferences") { onExport() }
+            ExtActionRow(if (bn) "ব্যাকআপ রিস্টোর (.bharatos)" else "Restore from .bharatos Backup", if (bn) "১ ট্যাপে সেভ করা লেআউট ফিরিয়ে আনুন" else "Restore saved layout in 1 tap") { onImport() }
+            ExtActionRow(if (bn) "ডিফল্ট সেটিংস রিসেট" else "Reset BharatOS Preferences", if (bn) "Kranti 1857 ডিফল্ট সেটিংসে ফিরে যান" else "Restores Kranti 1857 defaults safely", badge = "!") { onRequestReset() }
         }
     }
 }

@@ -1,7 +1,7 @@
 {
-  "versionCode": 20,
-  "versionName": "3.0.1-Kranti1857",
+  "versionCode": 21,
+  "versionName": "3.0.2-Kranti1857",
   "releaseDate": "2026-12-30",
-  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.0.1-Kranti1857.apk",
-  "changelog": "Bharat OS 3.0.1 — Kranti 1857 (Build 20): 1) All 24 First-Party Bharat System Apps completed (Calendar, Weather, Compass, Video, Security, Theme Studio, Cloud, AI Assistant with confirmation gate, AndroidKeyStore AES-256-GCM Password Manager & Device Manager), 2) Complete 25-category Bharat Settings Hub with offline universal search, live hardware display mode probe & Android Equalizer/BassBoost DSP engine, 3) Honest Hardware & Privileged API Guardrails (removed simulated toggles, fake Wi-Fi SSIDs, hardcoded 120Hz/wattage claims & added explicit Unavailable indicators), 4) 12-Language Localization (EN, BN, HI, TA, TE, ML, KN, MR, GU, PA, UR, ES), 5) Notification History, Clear All & Per-App Mute, and 6) Expanded Control Center with VPN, Private DNS, Reading Mode, Display Refresh, Accessibility, Nearby Share & AI Assistant shortcuts."
+  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.0.2-Kranti1857.apk",
+  "changelog": "Bharat OS 3.0.2 — Kranti 1857 (Build 21): 1) Functional High-Contrast Borders (Accessibility), real Rotation-Lock Write-Settings handling, active Reading Mode & Refresh Rate tiles in Control Center, 2) Hardened SELinux Sandbox Honesty in Bharat Security + Credential Search in AndroidKeyStore Password Vault, 3) Camera2 Hardware HDR Probe, PRO EV Exposure Slider, Camera2 JPEG Resolution Selector & Video Capture Mode, 4) Complete 12-Language localization across all 29 core Strings keys + all 25 Offline Settings Search categories, and 5) Automated JUnit4 unit test verification suite!"
 }

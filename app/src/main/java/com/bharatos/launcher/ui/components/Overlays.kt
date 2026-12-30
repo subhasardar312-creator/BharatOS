@@ -387,7 +387,7 @@ private fun EdgeToolButton(icon: ImageVector, label: String, active: Boolean, on
     }
 }
 
-private data class OfflineSettingMatch(
+internal data class OfflineSettingMatch(
     val titleEn: String,
     val titleBn: String,
     val keywords: List<String>,
@@ -395,7 +395,7 @@ private data class OfflineSettingMatch(
     val icon: ImageVector
 )
 
-private val OFFLINE_SETTINGS_INDEX = listOf(
+internal val OFFLINE_SETTINGS_INDEX = listOf(
     OfflineSettingMatch("Wi-Fi & Internet", "ওয়াইফাই ও ইন্টারনেট", listOf("wifi", "hotspot", "network", "internet", "5g", "vpn", "dns"), "wifi", Icons.Rounded.Wifi),
     OfflineSettingMatch("Connected Devices & Bluetooth", "কানেক্টেড ডিভাইস ও ব্লুটুথ", listOf("bluetooth", "nfc", "cast", "nearby", "devices", "headphones"), "devices", Icons.Rounded.DevicesOther),
     OfflineSettingMatch("Display, Refresh Rate & Dark Mode", "ডিসপ্লে ও ডার্ক/AMOLED মোড", listOf("dark", "light", "amoled", "display", "hz", "refresh", "eye", "brightness", "color"), "display", Icons.Rounded.DarkMode),
@@ -417,9 +417,10 @@ private val OFFLINE_SETTINGS_INDEX = listOf(
     OfflineSettingMatch("Location & GPS", "লোকেশন ও GPS", listOf("location", "gps"), "location", Icons.Rounded.LocationOn),
     OfflineSettingMatch("Language & Region (12)", "ভাষা ও অঞ্চল (১২টি)", listOf("language", "bengali", "hindi", "tamil", "telugu", "urdu", "marathi"), "language", Icons.Rounded.Language),
     OfflineSettingMatch("Digital Wellbeing & Modes", "ওয়েলবিয়িং, টাইমার ও মোডস", listOf("timer", "focus", "grayscale", "wellbeing", "routine"), "modes", Icons.Rounded.SelfImprovement),
+    OfflineSettingMatch("System Updates (OTA)", "সিস্টেম আপডেট (OTA)", listOf("update", "ota", "patch", "upgrade"), "update", Icons.Rounded.SystemUpdate),
     OfflineSettingMatch("Backup (.bharatos) & Restore", "ব্যাকআপ (.bharatos) ও রিস্টোর", listOf("backup", "restore", "export", "import", "reset"), "backup", Icons.Rounded.Backup),
     OfflineSettingMatch("Developer Options", "ডেভেলপার অপশনস", listOf("developer", "debug", "usb", "boot", "fps"), "developer", Icons.Rounded.Code),
-    OfflineSettingMatch("BharatOS Software Update & About", "সিস্টেম আপডেট ও অ্যাবাউট", listOf("update", "ota", "version", "about", "bharatos", "1857"), "update", Icons.Rounded.SystemUpdate)
+    OfflineSettingMatch("About Bharat OS (Kranti 1857)", "Bharat OS 3.0 সম্পর্কে", listOf("about", "bharatos", "1857", "kranti", "kernel", "version", "hardware"), "about", Icons.Rounded.PhoneAndroid)
 )
 
 @Composable

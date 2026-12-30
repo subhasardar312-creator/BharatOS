@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
@@ -119,6 +120,7 @@ fun IosControlCenterOverlay(
     var powerSaverOn by remember { mutableStateOf(BharatSystemBridge.isPowerSaverOn(context)) }
     var nfcOn by remember { mutableStateOf(BharatSystemBridge.isNfcOn(context)) }
     var dndOn by remember(metrics.isRingerMuted) { mutableStateOf(BharatSystemBridge.isDndOn(context) || metrics.isRingerMuted) }
+    var rotLocked by remember(rotationLocked) { mutableStateOf(!BharatSystemBridge.isAutoRotateOn(context)) }
     var screenRecActive by remember { mutableStateOf(false) }
 
     val playing = if (liveMedia.hasActiveSession) liveMedia.isPlaying else metrics.isMusicActive
@@ -434,7 +436,7 @@ fun IosControlCenterOverlay(
                         }
 
                         Text(
-                            text = if (bn) "সব ১৮টি শর্টকাট যোগ/বাদ দিন:" else "Add / Remove from all 18 shortcuts:",
+                            text = if (bn) "সব ${ControlShortcut.entries.size}টি শর্টকাট যোগ/বাদ দিন:" else "Add / Remove from all ${ControlShortcut.entries.size} shortcuts:",
                             color = Color.White.copy(alpha = 0.7f),
                             fontSize = 11.sp
                         )
@@ -654,18 +656,21 @@ fun IosControlCenterOverlay(
                         ) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 IosSquircleTile(
-                                    icon = if (rotationLocked) Icons.Rounded.ScreenLockRotation else Icons.Rounded.ScreenRotation,
+                                    icon = if (rotLocked) Icons.Rounded.ScreenLockRotation else Icons.Rounded.ScreenRotation,
                                     label = null,
-                                    active = rotationLocked,
+                                    active = rotLocked,
                                     activeColor = Color.White,
                                     activeIconTint = Color(0xFFFF3B30),
                                     cardBg = cardBg,
                                     shape = gridTileShape,
                                     modifier = Modifier.weight(1f).height(76.dp),
                                     onClick = {
-                                        BharatSystemBridge.toggleAutoRotateInPlace(context)
-                                        onToggleRotationLock()
-                                        showFeedback(if (!rotationLocked) "রোটেশন লক চালু" else "অটো-রোটেট চালু", if (!rotationLocked) "Rotation Locked" else "Auto-Rotate ON")
+                                        val res = BharatSystemBridge.toggleAutoRotateInPlace(context)
+                                        if (res.appliedDirectly) {
+                                            rotLocked = !res.newState
+                                            onToggleRotationLock()
+                                        }
+                                        showFeedback(res.messageBn, res.messageEn)
                                     }
                                 )
                                 IosSquircleTile(
@@ -840,12 +845,13 @@ fun IosControlCenterOverlay(
                                     powerSaverOn = powerSaverOn,
                                     locationOn = locationOn,
                                     screenRecOn = screenRecActive,
-                                    darkModeOn = if (isHeritagePreset) !config.heritageLightMode else config.nothingMonochrome,
+                                    darkModeOn = if (isHeritagePreset) !config.heritageLightMode else (config.nothingMonochrome || config.themeColorSchemeMode == 2),
                                     eyeComfortOn = config.eyeComfortEnabled,
                                     nfcOn = nfcOn,
                                     gameModeOn = config.routineMode == RoutineMode.GAMING,
                                     extraDimOn = config.extraDimEnabled,
-                                    batteryShareOn = config.batteryShareEnabled
+                                    readingModeOn = config.displayColorProfile == 2,
+                                    highRefreshOn = config.preferredRefreshRateHz != 0 && (config.preferredRefreshRateHz >= 90 || metrics.currentRefreshHz >= 90)
                                 )
                                 IosSquircleTile(
                                     icon = style.icon,
@@ -1328,7 +1334,8 @@ private fun shortcutVisual(
     nfcOn: Boolean,
     gameModeOn: Boolean,
     extraDimOn: Boolean,
-    batteryShareOn: Boolean
+    readingModeOn: Boolean,
+    highRefreshOn: Boolean
 ): ShortcutStyle {
     return when (sc) {
         ControlShortcut.TORCH -> ShortcutStyle(Icons.Rounded.FlashlightOn, torchOn, Color.White, IosBlue)
@@ -1360,8 +1367,8 @@ private fun shortcutVisual(
         ControlShortcut.HIDDEN_VAULT -> ShortcutStyle(Icons.Rounded.VisibilityOff, false, IosIndigo, Color.White)
         ControlShortcut.VPN -> ShortcutStyle(Icons.Rounded.VpnKey, false, Color(0xFF8B5CF6), Color.White)
         ControlShortcut.PRIVATE_DNS -> ShortcutStyle(Icons.Rounded.Dns, false, Color(0xFF06B6D4), Color.Black)
-        ControlShortcut.READING_MODE -> ShortcutStyle(Icons.Rounded.MenuBook, false, IosOrange, Color.Black)
-        ControlShortcut.REFRESH_RATE -> ShortcutStyle(Icons.Rounded.Speed, false, Color(0xFF34D399), Color.Black)
+        ControlShortcut.READING_MODE -> ShortcutStyle(Icons.AutoMirrored.Rounded.MenuBook, readingModeOn, IosOrange, Color.Black)
+        ControlShortcut.REFRESH_RATE -> ShortcutStyle(Icons.Rounded.Speed, highRefreshOn, Color(0xFF34D399), Color.Black)
         ControlShortcut.ACCESSIBILITY -> ShortcutStyle(Icons.Rounded.AccessibilityNew, false, Color(0xFF10B981), Color.Black)
         ControlShortcut.NEARBY_SHARE -> ShortcutStyle(Icons.Rounded.Share, false, Color(0xFFFFD60A), Color.Black)
         ControlShortcut.AI_ASSISTANT -> ShortcutStyle(Icons.Rounded.AutoAwesome, false, Color(0xFFFF9933), Color.Black)

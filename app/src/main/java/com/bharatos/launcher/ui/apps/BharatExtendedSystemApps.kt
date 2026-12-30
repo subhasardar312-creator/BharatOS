@@ -732,8 +732,14 @@ fun BharatSecurityApp(
     val selinuxMode = remember {
         runCatching {
             val p = Runtime.getRuntime().exec("getenforce")
-            p.inputStream.bufferedReader().readText().trim().ifBlank { "Enforcing (Sandbox)" }
-        }.getOrDefault("Enforcing (Android Sandbox)")
+            val out = p.inputStream.bufferedReader().readText().trim()
+            if (out.isNotBlank()) out
+            else if (bn) "সীমাবদ্ধ (অ্যাপ স্যান্ডবক্স — kernel পড়তে AOSP/shell প্রয়োজন)"
+            else "Restricted (App Sandbox — read requires AOSP/shell)"
+        }.getOrElse {
+            if (bn) "অপ্রাপ্য (অ্যান্ড্রয়েড স্যান্ডবক্স)"
+            else "Unavailable (Restricted by Android Sandbox)"
+        }
     }
     val keyStoreOk = remember { BharatEncryptedVault.isEncryptionAvailable() }
 
@@ -1094,92 +1100,73 @@ fun BharatAiAssistantApp(
         val cmd = raw.trim()
         if (cmd.isEmpty()) return
         messages = messages + AiChatEntry(true, cmd)
-        val q = cmd.lowercase(Locale.ROOT)
-
-        // 1. Math & Currency
-        DeviceSystemHelper.evaluateCurrencyConversion(cmd)?.let { conv ->
-            reply("💱 $cmd = $conv", speak = true)
-            return
-        }
-        DeviceSystemHelper.evaluateSimpleMath(cmd)?.let { math ->
-            reply("🧮 $cmd = $math", speak = true)
-            return
-        }
-
-        // 2. Sensitive system actions -> Mandatory inline confirmation!
-        if (q.contains("torch") || q.contains("flashlight") || q.contains("টর্চ")) {
-            pendingAction = PendingAiAction(if (bn) "ফ্ল্যাশলাইট টগল করবেন?" else "Toggle hardware Flashlight?") {
-                onToggleTorch()
-                reply("✓ Flashlight toggled.")
+        val appPairs = allApps.map { it.packageName to it.label }
+        when (val intent = BharatAiCommandEngine.parse(cmd, appPairs)) {
+            is AiCommandIntent.Currency -> reply("💱 $cmd = ${intent.converted}", speak = true)
+            is AiCommandIntent.Math -> reply("🧮 $cmd = ${intent.result}", speak = true)
+            AiCommandIntent.ConfirmTorch -> {
+                pendingAction = PendingAiAction(if (bn) "ফ্ল্যাশলাইট টগল করবেন?" else "Toggle hardware Flashlight?") {
+                    onToggleTorch()
+                    reply("✓ Flashlight toggled.")
+                }
+                reply(if (bn) "নিরাপত্তার জন্য নিচে নিশ্চিত করুন (Confirm)।" else "Please confirm below before toggling Flashlight.")
             }
-            reply(if (bn) "নিরাপত্তার জন্য নিচে নিশ্চিত করুন (Confirm)।" else "Please confirm below before toggling Flashlight.")
-            return
-        }
-        if (q.contains("bluetooth") || q.contains("ব্লুটুথ")) {
-            pendingAction = PendingAiAction(if (bn) "ব্লুটুথ টগল/প্যানেল খুলবেন?" else "Toggle Bluetooth / open system dialog?") {
-                val out = BharatSystemBridge.toggleBluetoothInPlace(context)
-                reply(if (bn) out.messageBn else out.messageEn)
+            AiCommandIntent.ConfirmBluetooth -> {
+                pendingAction = PendingAiAction(if (bn) "ব্লুটুথ টগল/প্যানেল খুলবেন?" else "Toggle Bluetooth / open system dialog?") {
+                    val out = BharatSystemBridge.toggleBluetoothInPlace(context)
+                    reply(if (bn) out.messageBn else out.messageEn)
+                }
+                reply(if (bn) "ব্লুটুথ অ্যাকশন কনফার্ম করুন:" else "Please confirm Bluetooth action below:")
             }
-            reply(if (bn) "ব্লুটুথ অ্যাকশন কনফার্ম করুন:" else "Please confirm Bluetooth action below:")
-            return
-        }
-        if (q.contains("lock") || q.contains("লক")) {
-            pendingAction = PendingAiAction(if (bn) "স্ক্রিন লক করবেন?" else "Lock device screen now?") {
+            AiCommandIntent.ConfirmLockScreen -> {
+                pendingAction = PendingAiAction(if (bn) "স্ক্রিন লক করবেন?" else "Lock device screen now?") {
+                    onDismiss()
+                    onLockScreen()
+                }
+                reply(if (bn) "স্ক্রিন লক করার আগে নিশ্চিত করুন:" else "Confirm before locking the screen:")
+            }
+            AiCommandIntent.ConfirmDnd -> {
+                pendingAction = PendingAiAction(if (bn) "DND টগল করবেন?" else "Toggle Do Not Disturb?") {
+                    val out = BharatSystemBridge.toggleDndInPlace(context)
+                    reply(if (bn) out.messageBn else out.messageEn)
+                }
+                reply(if (bn) "DND পরিবর্তনের আগে নিশ্চিত করুন:" else "Please confirm DND change below:")
+            }
+            AiCommandIntent.QueryBattery -> reply(
+                "🔋 Battery: ${metrics.batteryPct}% (${metrics.batteryHealthEn}) • ${String.format("%.1f°C", metrics.batteryTempC)} • ${metrics.batteryPlugType} • ${metrics.batteryVoltageMv}mV",
+                speak = true
+            )
+            AiCommandIntent.QueryMemory -> reply(
+                String.format("💾 RAM: %.1f / %.1f GB • Storage: %.1f / %.0f GB", metrics.ramUsedGb, metrics.ramTotalGb, metrics.storageUsedGb, metrics.storageTotalGb),
+                speak = true
+            )
+            AiCommandIntent.QueryDisplay -> reply(
+                "🖥️ Display: ${metrics.currentRefreshHz}Hz live (Hardware Max: ${metrics.maxSupportedRefreshHz}Hz, Modes: ${metrics.supportedRefreshRates.joinToString("/")}Hz) • ${metrics.screenResolutionText}",
+                speak = true
+            )
+            is AiCommandIntent.SaveNote -> {
+                onUpdateConfig(config.copy(quickNote = intent.noteText))
+                reply("📝 Quick Note updated: \"${intent.noteText}\"")
+            }
+            is AiCommandIntent.OpenSettings -> {
                 onDismiss()
-                onLockScreen()
+                onOpenSettingsPage(intent.pageKey)
             }
-            reply(if (bn) "স্ক্রিন লক করার আগে নিশ্চিত করুন:" else "Confirm before locking the screen:")
-            return
-        }
-        if (q.contains("dnd") || q.contains("silent")) {
-            pendingAction = PendingAiAction(if (bn) "DND টগল করবেন?" else "Toggle Do Not Disturb?") {
-                val out = BharatSystemBridge.toggleDndInPlace(context)
-                reply(if (bn) out.messageBn else out.messageEn)
+            is AiCommandIntent.LaunchApp -> {
+                val app = allApps.firstOrNull { it.packageName == intent.packageName }
+                if (app != null) {
+                    reply("🚀 Opening ${app.label}...")
+                    onDismiss()
+                    com.bharatos.launcher.data.AppRepository.launchApp(context, app)
+                } else {
+                    reply("App unavailable: ${intent.label}")
+                }
             }
-            reply(if (bn) "DND পরিবর্তনের আগে নিশ্চিত করুন:" else "Please confirm DND change below:")
-            return
+            AiCommandIntent.Unknown -> reply(
+                if (bn) "আমি অন-ডিভাইস কমান্ড বুঝি। চেষ্টা করুন: \"battery\", \"ram\", \"refresh rate\", \"100 USD\", \"25*8\", \"note hello\", বা \"torch\"।"
+                else "Try on-device commands like: \"battery\", \"ram\", \"display hz\", \"100 USD\", \"45*12\", \"note Buy milk\", \"torch\", or an app name!"
+            )
         }
-
-        // 3. Live system queries
-        if (q.contains("battery") || q.contains("charge") || q.contains("ব্যাটারি")) {
-            reply("🔋 Battery: ${metrics.batteryPct}% (${metrics.batteryHealthEn}) • ${String.format("%.1f°C", metrics.batteryTempC)} • ${metrics.batteryPlugType} • ${metrics.batteryVoltageMv}mV", speak = true)
-            return
-        }
-        if (q.contains("ram") || q.contains("storage") || q.contains("memory") || q.contains("র‍্যাম")) {
-            reply(String.format("💾 RAM: %.1f / %.1f GB • Storage: %.1f / %.0f GB", metrics.ramUsedGb, metrics.ramTotalGb, metrics.storageUsedGb, metrics.storageTotalGb), speak = true)
-            return
-        }
-        if (q.contains("hz") || q.contains("refresh") || q.contains("display")) {
-            reply("🖥️ Display: ${metrics.currentRefreshHz}Hz live (Hardware Max: ${metrics.maxSupportedRefreshHz}Hz, Modes: ${metrics.supportedRefreshRates.joinToString("/")}Hz) • ${metrics.screenResolutionText}", speak = true)
-            return
-        }
-        if (q.contains("note ") || q.startsWith("নোট ")) {
-            val txt = cmd.substringAfter(" ").trim()
-            onUpdateConfig(config.copy(quickNote = txt))
-            reply("📝 Quick Note updated: \"$txt\"")
-            return
-        }
-        if (q.contains("wifi") || q.contains("setting")) {
-            onDismiss()
-            onOpenSettingsPage(if (q.contains("wifi")) "wifi" else "root")
-            return
-        }
-
-        // 4. App launcher match
-        val matchedApp = allApps.firstOrNull { app ->
-            q.contains(app.label.lowercase(Locale.ROOT)) && app.label.length >= 3
-        }
-        if (matchedApp != null) {
-            reply("🚀 Opening ${matchedApp.label}...")
-            onDismiss()
-            com.bharatos.launcher.data.AppRepository.launchApp(context, matchedApp)
-            return
-        }
-
-        reply(
-            if (bn) "আমি অন-ডিভাইস কমান্ড বুঝি। চেষ্টা করুন: \"battery\", \"ram\", \"refresh rate\", \"100 USD\", \"25*8\", \"note hello\", বা \"torch\"।"
-            else "Try on-device commands like: \"battery\", \"ram\", \"display hz\", \"100 USD\", \"45*12\", \"note Buy milk\", \"torch\", or an app name!"
-        )
     }
 
     BharatAppScaffold(
@@ -1271,11 +1258,22 @@ fun BharatPasswordManagerApp(
     var unlocked by remember { mutableStateOf(false) }
     var pinInput by remember { mutableStateOf("") }
     var creds by remember { mutableStateOf<List<VaultCredential>>(emptyList()) }
+    var vaultSearch by remember { mutableStateOf("") }
     var revealedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var newTitle by remember { mutableStateOf("") }
     var newUser by remember { mutableStateOf("") }
     var newPass by remember { mutableStateOf("") }
     var showAddForm by remember { mutableStateOf(false) }
+
+    val filteredCreds = remember(creds, vaultSearch) {
+        val q = vaultSearch.trim()
+        if (q.isEmpty()) creds
+        else creds.filter {
+            it.title.contains(q, ignoreCase = true) ||
+                it.username.contains(q, ignoreCase = true) ||
+                it.siteUrl.contains(q, ignoreCase = true)
+        }
+    }
 
     fun unlockAndLoad() {
         unlocked = true
@@ -1328,7 +1326,7 @@ fun BharatPasswordManagerApp(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = {
                         if (pinInput == config.appLockPin) unlockAndLoad()
-                        else Toast.makeText(context, "Wrong PIN", Toast.LENGTH_SHORT).show()
+                        else Toast.makeText(context, if (bn) "ভুল পিন" else "Wrong PIN", Toast.LENGTH_SHORT).show()
                     }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6366F1))) {
                         Text(if (bn) "আনলক" else "Unlock", color = Color.White, fontWeight = FontWeight.Bold)
                     }
@@ -1342,12 +1340,22 @@ fun BharatPasswordManagerApp(
                 }
             }
         } else {
+            OutlinedTextField(
+                value = vaultSearch,
+                onValueChange = { vaultSearch = it },
+                placeholder = { Text(if (bn) "সেভ করা পাসওয়ার্ড খুঁজুন..." else "Search saved credentials...", fontSize = 12.sp) },
+                leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Color.White.copy(alpha = 0.6f)) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
+                modifier = Modifier.fillMaxWidth()
+            )
             if (showAddForm) {
                 Column(Modifier.fillMaxWidth().liquidGlass(config, RoundedCornerShape(20.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = newTitle, onValueChange = { newTitle = it }, label = { Text("Service / App") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = newUser, onValueChange = { newUser = it }, label = { Text("Username / Email") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = newTitle, onValueChange = { newTitle = it }, label = { Text(if (bn) "সার্ভিস / অ্যাপ" else "Service / App") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = newUser, onValueChange = { newUser = it }, label = { Text(if (bn) "ইউজারনেম / ইমেইল" else "Username / Email") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White), modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(value = newPass, onValueChange = { newPass = it }, label = { Text("Password") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = newPass, onValueChange = { newPass = it }, label = { Text(if (bn) "পাসওয়ার্ড" else "Password") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White), modifier = Modifier.weight(1f))
                         TextButton(onClick = { newPass = BharatEncryptedVault.generateStrongPassword() }) { Text("Gen", color = GoldAccent, fontWeight = FontWeight.Bold) }
                     }
                     Button(onClick = {
@@ -1358,18 +1366,32 @@ fun BharatPasswordManagerApp(
                             if (BharatEncryptedVault.saveCredentials(context, next)) {
                                 creds = next
                                 newTitle = ""; newUser = ""; newPass = ""; showAddForm = false
+                            } else {
+                                Toast.makeText(context, if (bn) "এনক্রিপশন ত্রুটি — সংরক্ষণ করা যায়নি" else "AndroidKeyStore encryption failed — could not save", Toast.LENGTH_SHORT).show()
                             }
+                        } else {
+                            Toast.makeText(context, if (bn) "অ্যাপ ও পাসওয়ার্ড লিখুন" else "Enter title and password", Toast.LENGTH_SHORT).show()
                         }
                     }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF30D158)), modifier = Modifier.fillMaxWidth()) {
-                        Text("Encrypt & Save", color = Color.Black, fontWeight = FontWeight.Bold)
+                        Text(if (bn) "এনক্রিপ্ট ও সেভ করুন" else "Encrypt & Save", color = Color.Black, fontWeight = FontWeight.Bold)
                     }
                 }
             }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
-                if (creds.isEmpty()) {
-                    item { Text(if (bn) "কোনো পাসওয়ার্ড সেভ নেই। উপরে + চেপে যোগ করুন।" else "Vault is empty. Tap + to add an AES-256 encrypted credential.", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp) }
+                if (filteredCreds.isEmpty()) {
+                    item {
+                        Text(
+                            if (creds.isEmpty()) {
+                                if (bn) "কোনো পাসওয়ার্ড সেভ নেই। উপরে + চেপে যোগ করুন।" else "Vault is empty. Tap + to add an AES-256 encrypted credential."
+                            } else {
+                                if (bn) "কোনো মিল পাওয়া যায়নি।" else "No matching credentials."
+                            },
+                            color = Color.White.copy(alpha = 0.6f),
+                            fontSize = 12.sp
+                        )
+                    }
                 }
-                items(creds, key = { it.id }) { c ->
+                items(filteredCreds, key = { it.id }) { c ->
                     val shown = c.id in revealedIds
                     Column(Modifier.fillMaxWidth().liquidGlass(config, RoundedCornerShape(18.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1384,12 +1406,11 @@ fun BharatPasswordManagerApp(
                                 IconButton(onClick = {
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                     cm?.setPrimaryClip(ClipData.newPlainText(c.title, c.password))
-                                    Toast.makeText(context, "Password copied", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, if (bn) "কপি হয়েছে" else "Password copied", Toast.LENGTH_SHORT).show()
                                 }) { Icon(Icons.Rounded.ContentCopy, null, tint = Color(0xFF34D399), modifier = Modifier.size(18.dp)) }
                                 IconButton(onClick = {
                                     val next = creds.filterNot { it.id == c.id }
-                                    BharatEncryptedVault.saveCredentials(context, next)
-                                    creds = next
+                                    if (BharatEncryptedVault.saveCredentials(context, next)) creds = next
                                 }) { Icon(Icons.Rounded.DeleteOutline, null, tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp)) }
                             }
                         }

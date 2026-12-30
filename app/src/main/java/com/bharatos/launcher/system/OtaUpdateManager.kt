@@ -129,15 +129,15 @@ object OtaUpdateManager {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode.toInt()
             else @Suppress("DEPRECATION") pi.versionCode
         } catch (_: Throwable) {
-            20
+            21
         }
     }
 
     fun currentVersionName(context: Context): String {
         return try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "3.0.1-Kranti1857"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "3.0.2-Kranti1857"
         } catch (_: Throwable) {
-            "3.0.1-Kranti1857"
+            "3.0.2-Kranti1857"
         }
     }
 
@@ -149,7 +149,7 @@ object OtaUpdateManager {
                 readTimeout = readTimeoutMs
                 requestMethod = "GET"
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "BharatOS-OTA/3.0.1-Kranti1857")
+                setRequestProperty("User-Agent", "BharatOS-OTA/3.0.2-Kranti1857")
                 setRequestProperty("Cache-Control", "no-cache")
             }
             val code = conn.responseCode
@@ -165,6 +165,29 @@ object OtaUpdateManager {
         throw IllegalStateException("Too many OTA redirects")
     }
 
+    fun parseManifestJson(body: String, currentCode: Int): Result<OtaReleaseInfo> {
+        return try {
+            val json = JSONObject(body)
+            val remoteCode = json.optInt("versionCode", currentCode)
+            val remoteName = json.optString("versionName", "Bharat OS Update")
+            val apkUrl = json.optString("apkUrl", "")
+            val changelog = json.optString("changelog", "Performance & security improvements.")
+            val date = json.optString("releaseDate", "2026")
+            Result.success(
+                OtaReleaseInfo(
+                    versionCode = remoteCode,
+                    versionName = remoteName,
+                    changelog = changelog,
+                    apkUrl = apkUrl,
+                    releaseDate = date,
+                    isUpdateAvailable = remoteCode > currentCode && apkUrl.startsWith("https://")
+                )
+            )
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
+
     suspend fun checkForUpdate(context: Context, manifestUrl: String): Result<OtaReleaseInfo> = withContext(Dispatchers.IO) {
         val currentCode = currentVersionCode(context)
         if (manifestUrl.isBlank()) {
@@ -172,7 +195,7 @@ object OtaUpdateManager {
                 OtaReleaseInfo(
                     versionCode = currentCode,
                     versionName = currentVersionName(context),
-                    changelog = "Bharat OS 3.0.1 • Kranti 1857 Edition — All system modules up to date.",
+                    changelog = "Bharat OS 3.0.2 • Kranti 1857 Edition — All system modules up to date.",
                     apkUrl = "",
                     releaseDate = "Dec 2026",
                     isUpdateAvailable = false
@@ -188,24 +211,7 @@ object OtaUpdateManager {
             }
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             conn.disconnect()
-
-            val json = JSONObject(body)
-            val remoteCode = json.optInt("versionCode", currentCode)
-            val remoteName = json.optString("versionName", "Bharat OS Update")
-            val apkUrl = json.optString("apkUrl", "")
-            val changelog = json.optString("changelog", "Performance & security improvements.")
-            val date = json.optString("releaseDate", "2026")
-
-            Result.success(
-                OtaReleaseInfo(
-                    versionCode = remoteCode,
-                    versionName = remoteName,
-                    changelog = changelog,
-                    apkUrl = apkUrl,
-                    releaseDate = date,
-                    isUpdateAvailable = remoteCode > currentCode && apkUrl.startsWith("https://")
-                )
-            )
+            parseManifestJson(body, currentCode)
         } catch (t: Throwable) {
             Result.failure(t)
         }

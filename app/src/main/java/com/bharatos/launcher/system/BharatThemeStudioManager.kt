@@ -107,16 +107,20 @@ object BharatThemeStudioManager {
         return wrapper.toString(2)
     }
 
-    fun importThemeJson(context: Context, rawJson: String): SavedBharatTheme? {
+    fun parseThemeJson(rawJson: String): SavedBharatTheme? {
         return runCatching {
             val obj = JSONObject(rawJson)
-            val parsed = fromJsonObject(obj) ?: return null
-            val imported = parsed.copy(id = UUID.randomUUID().toString().take(8), createdAt = System.currentTimeMillis())
-            val current = listThemes(context).toMutableList()
-            current.add(0, imported)
-            saveList(context, current.take(30))
-            imported
+            fromJsonObject(obj)
         }.getOrNull()
+    }
+
+    fun importThemeJson(context: Context, rawJson: String): SavedBharatTheme? {
+        val parsed = parseThemeJson(rawJson) ?: return null
+        val imported = parsed.copy(id = UUID.randomUUID().toString().take(8), createdAt = System.currentTimeMillis())
+        val current = listThemes(context).toMutableList()
+        current.add(0, imported)
+        saveList(context, current.take(30))
+        return imported
     }
 
     private fun toJsonObject(t: SavedBharatTheme): JSONObject = JSONObject()

@@ -34,11 +34,13 @@ fun Modifier.liquidGlass(
     opacityBoost: Float = 0f
 ): Modifier {
     val resolvedShape = shape ?: RoundedCornerShape(config.glassCornerRadiusDp.dp)
+    val effectiveBorderWidth = if (config.highContrastBorders) borderWidth.coerceAtLeast(2.dp) else borderWidth
     if (!config.liquidGlassEverywhere) {
+        val solidBorderAlpha = if (config.highContrastBorders) 0.72f else 0.12f
         return this
             .clip(resolvedShape)
             .background(Color(0xE8131720))
-            .border(borderWidth, Color.White.copy(alpha = 0.12f), resolvedShape)
+            .border(effectiveBorderWidth, Color.White.copy(alpha = solidBorderAlpha), resolvedShape)
     }
 
     val alpha = (config.glassOpacity + opacityBoost).coerceIn(0.12f, 0.92f)
@@ -93,7 +95,15 @@ fun Modifier.liquidGlass(
         )
     }
 
-    val borderBrush = if (config.liquidSpecularHighlight) {
+    val borderBrush = if (config.highContrastBorders) {
+        Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = 0.92f),
+                Color(0xFFFFD60A).copy(alpha = 0.75f),
+                Color.White.copy(alpha = 0.85f)
+            )
+        )
+    } else if (config.liquidSpecularHighlight) {
         when {
             hasTint -> Brush.linearGradient(
                 listOf(
@@ -143,7 +153,7 @@ fun Modifier.liquidGlass(
     return this
         .clip(resolvedShape)
         .background(bgBrush)
-        .border(borderWidth, borderBrush, resolvedShape)
+        .border(effectiveBorderWidth, borderBrush, resolvedShape)
 }
 
 fun glassStyleLabel(style: Int, bn: Boolean): String = when (style) {
