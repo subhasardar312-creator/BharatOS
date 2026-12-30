@@ -108,6 +108,8 @@ fun BharatOSSettingsScreen(
     onOpenWallpaperGallery: () -> Unit,
     onOpenBharatStore: () -> Unit = {},
     onEnterHomeEditMode: () -> Unit = {},
+    availableOtaUpdate: OtaReleaseInfo? = null,
+    onOtaChecked: (OtaReleaseInfo?) -> Unit = {},
     onPreviewLockScreen: () -> Unit,
     onPreviewAodSleep: () -> Unit,
     onPreviewCharging: () -> Unit,
@@ -337,6 +339,46 @@ fun BharatOSSettingsScreen(
                                 Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.6f))
                             }
 
+                            // Red Dot Software Update Available Banner (like iOS Settings!)
+                            availableOtaUpdate?.takeIf { it.isUpdateAvailable }?.let { pendingOta ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .background(Brush.horizontalGradient(listOf(Color(0xFF3A1216), Color(0xFF231319))))
+                                        .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.65f), RoundedCornerShape(22.dp))
+                                        .clickable { currentPage = SettingsPage.SYSTEM_UPDATE }
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFEF4444)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("1", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (bn) "নতুন BharatOS আপডেট এসেছে!" else "BharatOS Update Available!",
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = if (bn) "${pendingOta.versionName} • ইনস্টল করতে ট্যাপ করুন" else "${pendingOta.versionName} • Tap to install",
+                                            color = Color(0xFFFCA5A5),
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                    Icon(Icons.Rounded.ChevronRight, null, tint = Color.White)
+                                }
+                            }
+
+                            val hasOtaUpdate = availableOtaUpdate?.isUpdateAvailable == true
                             listOf(1, 2, 3, 4).forEach { grp ->
                                 val grpItems = entries.filter { it.group == grp }
                                 SettingsGroupCard {
@@ -346,7 +388,12 @@ fun BharatOSSettingsScreen(
                                             icon = item.icon,
                                             iconBg = item.iconBg,
                                             title = if (bn) item.titleBn else item.titleEn,
-                                            subtitle = if (bn) item.subBn else item.subEn,
+                                            subtitle = if (item.page == SettingsPage.SYSTEM_UPDATE && hasOtaUpdate) {
+                                                if (bn) "🔴 নতুন আপডেট প্রস্তুত: ${availableOtaUpdate?.versionName}" else "🔴 New Update Ready: ${availableOtaUpdate?.versionName}"
+                                            } else {
+                                                if (bn) item.subBn else item.subEn
+                                            },
+                                            showRedDot = item.page == SettingsPage.SYSTEM_UPDATE && hasOtaUpdate,
                                             onClick = { currentPage = item.page }
                                         )
                                     }
@@ -361,6 +408,7 @@ fun BharatOSSettingsScreen(
                                     modifier = Modifier.padding(16.dp)
                                 )
                             } else {
+                                val hasOtaUpdate = availableOtaUpdate?.isUpdateAvailable == true
                                 SettingsGroupCard {
                                     filtered.forEachIndexed { idx, item ->
                                         if (idx > 0) SettingsDivider()
@@ -369,6 +417,7 @@ fun BharatOSSettingsScreen(
                                             iconBg = item.iconBg,
                                             title = if (bn) item.titleBn else item.titleEn,
                                             subtitle = if (bn) item.subBn else item.subEn,
+                                            showRedDot = item.page == SettingsPage.SYSTEM_UPDATE && hasOtaUpdate,
                                             onClick = { currentPage = item.page }
                                         )
                                     }
@@ -1594,6 +1643,10 @@ fun BharatOSSettingsScreen(
                 SettingsPage.SYSTEM_UPDATE -> {
                     OtaSystemUpdatePage(
                         bn = bn,
+                        config = config,
+                        onUpdateConfig = onUpdateConfig,
+                        availableOtaUpdate = availableOtaUpdate,
+                        onOtaChecked = onOtaChecked,
                         onBack = { currentPage = SettingsPage.ROOT }
                     )
                 }
@@ -1735,6 +1788,10 @@ private fun SecurityAndMediaPage(
 @Composable
 private fun OtaSystemUpdatePage(
     bn: Boolean,
+    config: LauncherConfig,
+    onUpdateConfig: (LauncherConfig) -> Unit,
+    availableOtaUpdate: OtaReleaseInfo?,
+    onOtaChecked: (OtaReleaseInfo?) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1743,15 +1800,34 @@ private fun OtaSystemUpdatePage(
     var checking by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableFloatStateOf(0f) }
-    var releaseInfo by remember { mutableStateOf<OtaReleaseInfo?>(null) }
-    var statusMsg by remember {
+    var releaseInfo by remember(availableOtaUpdate) { mutableStateOf(availableOtaUpdate) }
+    var statusMsg by remember(availableOtaUpdate) {
         mutableStateOf(
-            if (bn) "BharatOS ${OtaUpdateManager.currentVersionName(context)} সক্রিয় আছে।"
-            else "Running BharatOS ${OtaUpdateManager.currentVersionName(context)}."
+            if (availableOtaUpdate?.isUpdateAvailable == true) {
+                if (bn) "🔴 নতুন সিস্টেম আপডেট প্রস্তুত: ${availableOtaUpdate.versionName}!"
+                else "🔴 New System Update Ready: ${availableOtaUpdate.versionName}!"
+            } else {
+                if (bn) "BharatOS ${OtaUpdateManager.currentVersionName(context)} সক্রিয় আছে।"
+                else "Running BharatOS ${OtaUpdateManager.currentVersionName(context)}."
+            }
         )
     }
 
     SubSettingsScaffold(if (bn) "সিস্টেম আপডেট" else "System Update", onBack) {
+        // Auto-Update ON / OFF Control Card
+        SettingsGroupCard {
+            SettingsToggleRow(
+                title = if (bn) "অটো সিস্টেম আপডেট (Auto-Update)" else "Auto System Update",
+                subtitle = if (bn) {
+                    "চালু থাকলে নতুন BharatOS আপডেট এলে ব্যাকগ্রাউন্ডে অটো ডাউনলোড ও ইনস্টল হবে; বন্ধ থাকলে শুধু সেটিংসে রেড ডট দেখাবে"
+                } else {
+                    "Automatically download & silently install new BharatOS updates in background (when off, only shows red dot badge)"
+                },
+                checked = config.autoUpdateEnabled,
+                onCheckedChange = { onUpdateConfig(config.copy(autoUpdateEnabled = it)) }
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1830,6 +1906,7 @@ private fun OtaSystemUpdatePage(
                         checking = false
                         res.onSuccess { info ->
                             releaseInfo = info
+                            onOtaChecked(if (info.isUpdateAvailable) info else null)
                             statusMsg = if (info.isUpdateAvailable) {
                                 if (bn) "নতুন সিস্টেম আপডেট পাওয়া গেছে: ${info.versionName}!" else "New System Update Available: ${info.versionName}!"
                             } else {
@@ -1939,7 +2016,7 @@ private fun AboutBharatOSPage(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            SpecGridCard(if (bn) "ইউআই ভার্সন" else "UI Version", "BharatOS 2.6", Saffron, Modifier.weight(1f))
+            SpecGridCard(if (bn) "ইউআই ভার্সন" else "UI Version", "BharatOS 2.0", Saffron, Modifier.weight(1f))
             SpecGridCard(
                 if (bn) "অ্যান্ড্রয়েড ভার্সন" else "Android Base",
                 "Android 17",
@@ -1983,15 +2060,15 @@ private fun AboutBharatOSPage(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     TirangaMiniEmblem(size = 64.dp)
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text("BharatOS 2.6 × Android 17", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("BharatOS 2.5.5 × Android 17", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 }
             },
             text = {
                 Text(
                     text = if (bn) {
-                        "ভারত ওএস ২.০ (তিরঙ্গা এডিশন)\n২৮৮+ HD ওয়ালপেপার, ডাবল-ট্যাপ লক ও ওয়েক, iOS কন্ট্রোল সেন্টার, ডেপ্থ লক স্ক্রিন, ফিঙ্গারপ্রিন্ট ও সাইলেন্ট OTA আপডেট।"
+                        "ভারত ওএস ২.০ (তিরঙ্গা এডিশন)\nফ্রস্টেড ও লিকুইড গ্লাস, ৯টি নিজস্ব অ্যাপ, ২৮৮+ ওয়ালপেপার, ডাবল-ট্যাপ লক ও ওয়েক, এবং অটো সাইলেন্ট OTA আপডেট।"
                     } else {
-                        "BharatOS 2.0 (Tiranga Edition)\n288+ HD Wallpapers, Double-Tap Lock & Wake, iOS Control Center, Depth Lock Screen & Silent OTA Updates."
+                        "BharatOS 2.0 (Tiranga Edition)\nFrosted & Liquid Glass, 9 Native Apps, 288+ Wallpapers, Double-Tap Lock & Wake, and Auto Silent OTA Updates."
                     },
                     color = Color.White.copy(alpha = 0.8f),
                     fontSize = 13.sp,
@@ -2075,7 +2152,7 @@ fun TirangaFlagHeroCard(modifier: Modifier = Modifier) {
                 .background(Color.Black.copy(alpha = 0.48f))
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
-            Text("v2.6 • A17", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+            Text("v2.5.5 • A17", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
         }
     }
 }
@@ -2149,7 +2226,14 @@ private fun SettingsGroupCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun SettingsRowItem(icon: ImageVector, iconBg: Color, title: String, subtitle: String, onClick: () -> Unit) {
+private fun SettingsRowItem(
+    icon: ImageVector,
+    iconBg: Color,
+    title: String,
+    subtitle: String,
+    showRedDot: Boolean = false,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2164,6 +2248,17 @@ private fun SettingsRowItem(icon: ImageVector, iconBg: Color, title: String, sub
         Column(modifier = Modifier.weight(1f)) {
             Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             Text(subtitle, color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (showRedDot) {
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFEF4444)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("1", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+            }
         }
         Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))
     }

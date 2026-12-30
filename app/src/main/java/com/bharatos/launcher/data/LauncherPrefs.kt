@@ -157,7 +157,8 @@ data class LauncherConfig(
     val ccShowSliders: Boolean = true,
     val ccGlassStyle: Int = 0, // 0=Dark Frosted, 1=Crystal Clear, 2=Tiranga Glass
     val quickNote: String = "BharatOS 2.0 • Tiranga Edition",
-    val otaManifestUrl: String = DEFAULT_OTA_MANIFEST_URL
+    val otaManifestUrl: String = DEFAULT_OTA_MANIFEST_URL,
+    val autoUpdateEnabled: Boolean = true
 )
 
 class LauncherPrefs(context: Context) {
@@ -233,7 +234,8 @@ class LauncherPrefs(context: Context) {
             ccShowSliders = prefs.getBoolean("cc_show_sliders", true),
             ccGlassStyle = prefs.getInt("cc_glass_style", 0).coerceIn(0, 2),
             quickNote = prefs.getString("quick_note", "BharatOS 2.0 • Tiranga Edition") ?: "",
-            otaManifestUrl = savedOta.ifBlank { DEFAULT_OTA_MANIFEST_URL }
+            otaManifestUrl = savedOta.ifBlank { DEFAULT_OTA_MANIFEST_URL },
+            autoUpdateEnabled = prefs.getBoolean("auto_update_enabled", true)
         )
     }
 
@@ -291,6 +293,7 @@ class LauncherPrefs(context: Context) {
             .putInt("cc_glass_style", config.ccGlassStyle)
             .putString("quick_note", config.quickNote)
             .putString("ota_manifest_url", config.otaManifestUrl)
+            .putBoolean("auto_update_enabled", config.autoUpdateEnabled)
             .apply()
     }
 

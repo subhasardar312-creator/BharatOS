@@ -1,12 +1,13 @@
-# BharatOS 2.0 • Tiranga Edition (v3.0.0) 🇮🇳
+# BharatOS 2.0 • Tiranga Edition (v2.5.5) 🇮🇳
 
-**BharatOS (Tiranga Edition)** is a complete hybrid Android Home OS experience built with **Kotlin & Jetpack Compose**, fusing **iOS 26 Liquid Glass**, **Samsung One UI**, **Nothing OS**, and **Android 17** design with its own full suite of built-in native apps.
+**BharatOS 2.0 • Tiranga Edition** is a complete hybrid Android Home OS experience built with **Kotlin & Jetpack Compose**, fusing **iOS 26 Liquid Glass**, **Samsung One UI**, **Nothing OS**, and **Android 17** design with its own full suite of built-in native apps.
 
 ## 📲 Direct APK Download (Android 8.0 – Android 16/17)
 
-👉 **[Download BharatOS-v3.0.0-TirangaEdition.apk](https://github.com/subhasardar312-creator/BharatOS/raw/main/releases/BharatOS-v3.0.0-TirangaEdition.apk)**
+👉 **[Download BharatOS-v2.5.5-TirangaEdition.apk](https://github.com/subhasardar312-creator/BharatOS/raw/main/releases/BharatOS-v2.5.5-TirangaEdition.apk)**
 
-## ✨ What's Inside v3.0.0
+## ✨ What's Inside v2.5.5
+- **Settings Icon Red Dot Update Badge & Auto-Update (ON/OFF):** Automatically checks for BharatOS OTA updates in the background, displays a crisp Red Dot badge (`1`) on the Settings icon & inside Settings whenever an update arrives, and supports silent background **Auto-Update** with an easy ON/OFF toggle in **Settings → System Update**.
 - **Frosted Glass & iOS 26 Liquid Glass Studio:** 5 customizable glass styles (*Liquid Glass, Frosted Glass, Tiranga Prism, Nothing Dark, Crystal Clear*), adjustable Frost Opacity slider, and Specular Refraction border highlight across Dock, Control Center & Native Apps.
 - **Customizable App Icon Size (40–68 dp):** Live slider & presets (*Small, Medium, Large, XL*) + 4 icon shapes (*iOS Squircle, One UI, Circle, Sharp*) + Nothing Monochrome.
 - **9 Built-In Native BharatOS System Apps (Zero Stock OEM App Jumps):**

@@ -584,7 +584,7 @@ private fun loadBharatNotes(context: Context): List<BharatNoteItem> {
         val raw = context.getSharedPreferences("bharatos_notes_db", Context.MODE_PRIVATE).getString("notes_json", null)
         if (raw.isNullOrBlank()) {
             listOf(
-                BharatNoteItem(1L, "BharatOS 3.0 • Liquid Glass", "স্বাগতম! এখানে আপনার জরুরি নোট ও চেকলিস্ট সেভ করে রাখতে পারবেন।", System.currentTimeMillis())
+                BharatNoteItem(1L, "BharatOS 2.0 • Tiranga Edition", "স্বাগতম! এখানে আপনার জরুরি নোট ও চেকলিস্ট সেভ করে রাখতে পারবেন।", System.currentTimeMillis())
             )
         } else {
             val arr = JSONArray(raw)

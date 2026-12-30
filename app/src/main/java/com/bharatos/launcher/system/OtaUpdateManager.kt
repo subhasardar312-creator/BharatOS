@@ -129,15 +129,15 @@ object OtaUpdateManager {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode.toInt()
             else @Suppress("DEPRECATION") pi.versionCode
         } catch (_: Throwable) {
-            11
+            13
         }
     }
 
     fun currentVersionName(context: Context): String {
         return try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "2.6.0-TirangaEdition"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "2.5.5-TirangaEdition"
         } catch (_: Throwable) {
-            "2.6.0-TirangaEdition"
+            "2.5.5-TirangaEdition"
         }
     }
 

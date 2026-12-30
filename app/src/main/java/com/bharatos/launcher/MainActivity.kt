@@ -289,6 +289,10 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
     var showHiddenSpace by remember { mutableStateOf(false) }
     var showExitOsDialog by remember { mutableStateOf(false) }
 
+    // Live OTA Update Red Dot Badge & Background Auto-Update State
+    var availableOtaUpdate by remember { mutableStateOf<OtaReleaseInfo?>(null) }
+    var autoAttemptedOtaCode by remember { mutableIntStateOf(-1) }
+
     // Home Screen Free Drag-and-Drop & Direct Uninstall Edit Mode
     var editHomeMode by remember { mutableStateOf(false) }
     var draggingKey by remember { mutableStateOf<String?>(null) }
@@ -373,6 +377,30 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
     LaunchedEffect(config.city) {
         weather = WeatherRepository.fallbackFor(config.city)
         weather = WeatherRepository.fetchLiveWeather(config.city)
+    }
+
+    // Background BharatOS OTA Update Checker: drives Settings Red Dot badge & Auto-Update when enabled
+    LaunchedEffect(config.autoUpdateEnabled) {
+        delay(3000L)
+        while (true) {
+            val res = OtaUpdateManager.checkForUpdate(context, DEFAULT_OTA_MANIFEST_URL)
+            res.onSuccess { info ->
+                availableOtaUpdate = if (info.isUpdateAvailable) info else null
+                if (
+                    info.isUpdateAvailable &&
+                    config.autoUpdateEnabled &&
+                    autoAttemptedOtaCode != info.versionCode &&
+                    OtaUpdateManager.canSilentInstallPackages(context)
+                ) {
+                    val dl = OtaUpdateManager.downloadUpdateApk(context, info.apkUrl) {}
+                    dl.onSuccess { apkFile ->
+                        autoAttemptedOtaCode = info.versionCode
+                        OtaUpdateManager.installSilentOta(context, apkFile)
+                    }
+                }
+            }
+            delay(30L * 60L * 1000L)
+        }
     }
 
     fun openNativeApp(nativeApp: BharatNativeApp) {
@@ -1033,6 +1061,26 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                                                                 ) {
                                                                     Icon(Icons.Rounded.MoreHoriz, contentDescription = "Options", tint = Color.White, modifier = Modifier.size(13.dp))
                                                                 }
+                                                            } else if (item.app.packageName == "com.android.settings" && availableOtaUpdate?.isUpdateAvailable == true) {
+                                                                // Settings Icon Red Dot Update Notification Badge
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .align(Alignment.TopEnd)
+                                                                        .offset(x = (-4).dp, y = (-2).dp)
+                                                                        .size(19.dp)
+                                                                        .clip(CircleShape)
+                                                                        .background(Color(0xFFEF4444))
+                                                                        .border(1.5.dp, Color.White, CircleShape),
+                                                                    contentAlignment = Alignment.Center
+                                                                ) {
+                                                                    Text(
+                                                                        text = "1",
+                                                                        color = Color.White,
+                                                                        fontSize = 10.sp,
+                                                                        fontWeight = FontWeight.Black,
+                                                                        lineHeight = 10.sp
+                                                                    )
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -1139,20 +1187,42 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                         }
                     }
 
-                    // Native BharatOS Settings Icon
-                    Box(
-                        modifier = Modifier
-                            .size(dockIconDp)
-                            .clip(dockShape)
-                            .background(
-                                if (config.nothingMonochrome) Brush.linearGradient(listOf(Color(0xFF191B20), Color(0xFF111317)))
-                                else Brush.linearGradient(listOf(Color(0xFF475569), Color(0xFF1E293B)))
-                            )
-                            .border(1.dp, Color.White.copy(alpha = 0.25f), dockShape)
-                            .clickable { showSettings = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(dockIconDp * 0.52f))
+                    // Native BharatOS Settings Icon + Live Red Dot Update Notification Badge
+                    Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .size(dockIconDp)
+                                .clip(dockShape)
+                                .background(
+                                    if (config.nothingMonochrome) Brush.linearGradient(listOf(Color(0xFF191B20), Color(0xFF111317)))
+                                    else Brush.linearGradient(listOf(Color(0xFF475569), Color(0xFF1E293B)))
+                                )
+                                .border(1.dp, Color.White.copy(alpha = 0.25f), dockShape)
+                                .clickable { showSettings = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(dockIconDp * 0.52f))
+                        }
+                        if (availableOtaUpdate?.isUpdateAvailable == true) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 3.dp, y = (-3).dp)
+                                    .size(19.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFEF4444))
+                                    .border(1.5.dp, Color.White, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "1",
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Black,
+                                    lineHeight = 10.sp
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1315,6 +1385,8 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 onOpenWallpaperGallery = { showWallpaperGallery = true },
                 onOpenBharatStore = { activeNativeApp = BharatNativeApp.STORE },
                 onEnterHomeEditMode = { editHomeMode = true },
+                availableOtaUpdate = availableOtaUpdate,
+                onOtaChecked = { availableOtaUpdate = if (it?.isUpdateAvailable == true) it else null },
                 onPreviewLockScreen = { showLockScreen = true },
                 onPreviewAodSleep = { triggerDoubleTapSleep() },
                 onPreviewCharging = { showChargingAnim = true },
