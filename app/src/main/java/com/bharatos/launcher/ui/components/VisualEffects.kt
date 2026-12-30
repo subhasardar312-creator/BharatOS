@@ -313,7 +313,8 @@ fun BharatLockScreenOverlay(
     torchOn: Boolean,
     onToggleTorch: () -> Unit,
     onUnlock: () -> Unit,
-    onDoubleTapSleep: () -> Unit = {}
+    onDoubleTapSleep: () -> Unit = {},
+    onOpenCamera: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val bn = config.language == "bn"
@@ -614,7 +615,7 @@ fun BharatLockScreenOverlay(
                                 .clip(CircleShape)
                                 .background(Color.White.copy(alpha = 0.16f))
                                 .clickable {
-                                    DeviceSystemHelper.openCamera(context)
+                                    onOpenCamera()
                                 },
                             contentAlignment = Alignment.Center
                         ) {

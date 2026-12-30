@@ -1,7 +1,7 @@
 {
-  "versionCode": 11,
-  "versionName": "2.6.0-TirangaEdition",
+  "versionCode": 12,
+  "versionName": "3.0.0-TirangaEdition",
   "releaseDate": "2026-12-30",
-  "apkUrl": "https://github.com/subhasardar312-creator/BharatOS/raw/main/releases/BharatOS-v2.6.0-TirangaEdition.apk",
-  "changelog": "BharatOS 2.6.0 • Tiranga Edition: Double-Tap anywhere on Home/Lock Screen to Lock/Sleep & Double-Tap sleeping screen to Wake straight onto Lock Screen (with OLED Always-On Display & optional Hardware Accessibility Lock), Silent In-OS OTA Updates via UPDATE_PACKAGES_WITHOUT_USER_ACTION (no external installer screen), 288+ Built-in HD Wallpapers + Phone Gallery Photo Picker + Auto-Shuffle Store, and a Complete 14-Section Full-OS Settings Suite (Network/Hotspot/VPN, Wallpapers & Themes, Gestures, Lock & AOD, Display/120Hz/Eye Comfort Shield, 4-Stream Sound/DND, Notifications & Control Center, Security/App Lock, Battery/RAM Boost, In-OS App Manager, Modes, Language/12h-24h Clock & Reset)!"
+  "apkUrl": "https://github.com/subhasardar312-creator/BharatOS/raw/main/releases/BharatOS-v3.0.0-TirangaEdition.apk",
+  "changelog": "BharatOS 3.0.0 • Tiranga Edition: iOS 26 Liquid Glass & Frosted Glass Studio (5 glass styles, opacity slider, specular highlight), Live App Icon Sizing (40–68dp), 9 Built-in Native BharatOS Apps (Real Camera2 Camera, Phone & T9 Dialer, Contacts & Recents, Photos Gallery, BharatStore Official App Store with Direct APK & My Apps Uninstall, Calculator, Clock & Notes — replacing stock OEM apps!), and Free Home Screen 2D Drag-and-Drop Reordering with iOS Jiggle Edit Mode & 1-Tap / Drag-Up Direct Uninstall!"
 }

@@ -557,6 +557,8 @@ fun AppDrawerOverlay(
                 AppIconCell(
                     app = app,
                     nothingMono = config.nothingMonochrome,
+                    iconSize = config.appIconSizeDp.dp,
+                    iconShapeMode = config.iconShapeMode,
                     onClick = {
                         onDismiss()
                         onLaunchApp(app)

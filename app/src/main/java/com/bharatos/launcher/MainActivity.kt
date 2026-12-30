@@ -14,9 +14,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -29,6 +34,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
@@ -50,12 +57,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -63,6 +73,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.bharatos.launcher.data.*
 import com.bharatos.launcher.system.*
 import com.bharatos.launcher.ui.Strings
+import com.bharatos.launcher.ui.apps.*
 import com.bharatos.launcher.ui.components.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -192,11 +203,11 @@ private sealed class PendingAuthAction {
     data object OpenHiddenSpace : PendingAuthAction()
 }
 
-private sealed class HomeItem {
-    data class Folder(val folder: AppFolder) : HomeItem()
-    data class App(val app: InstalledApp) : HomeItem()
-    data object WallpaperStore : HomeItem()
-    data object ExitOriginalOs : HomeItem()
+private sealed class HomeItem(val stableKey: String) {
+    data class Folder(val folder: AppFolder) : HomeItem("folder:${folder.id}")
+    data class App(val app: InstalledApp) : HomeItem("app:${app.packageName}")
+    data class NativeApp(val nativeApp: BharatNativeApp) : HomeItem("native:${nativeApp.id}")
+    data object ExitOriginalOs : HomeItem("sys:exit_os")
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -204,6 +215,7 @@ private sealed class HomeItem {
 fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
     val context = LocalContext.current
     val activity = context as? Activity
+    val density = LocalDensity.current.density
     val prefs = remember { LauncherPrefs(context) }
     val scope = rememberCoroutineScope()
 
@@ -262,7 +274,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
         }
     }
 
-    // Full OS Overlays
+    // Full OS Overlays & Native Built-In BharatOS Apps
     var showControlCenter by remember { mutableStateOf(false) }
     var showNotificationCenter by remember { mutableStateOf(false) }
     var showEdgePanel by remember { mutableStateOf(false) }
@@ -270,11 +282,19 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
     var showAppDrawer by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showWallpaperGallery by remember { mutableStateOf(false) }
+    var activeNativeApp by remember { mutableStateOf<BharatNativeApp?>(null) }
     var showLockScreen by remember { mutableStateOf(false) }
     var showAodSleep by remember { mutableStateOf(false) }
     var showChargingAnim by remember { mutableStateOf(false) }
     var showHiddenSpace by remember { mutableStateOf(false) }
     var showExitOsDialog by remember { mutableStateOf(false) }
+
+    // Home Screen Free Drag-and-Drop & Direct Uninstall Edit Mode
+    var editHomeMode by remember { mutableStateOf(false) }
+    var draggingKey by remember { mutableStateOf<String?>(null) }
+    var dragDeltaX by remember { mutableFloatStateOf(0f) }
+    var dragDeltaY by remember { mutableFloatStateOf(0f) }
+    var dragTotalY by remember { mutableFloatStateOf(0f) }
 
     // Folders & App Lock Modals
     var expandedFolderId by remember { mutableStateOf<String?>(null) }
@@ -355,6 +375,14 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
         weather = WeatherRepository.fetchLiveWeather(config.city)
     }
 
+    fun openNativeApp(nativeApp: BharatNativeApp) {
+        if (nativeApp == BharatNativeApp.WALLPAPERS) {
+            showWallpaperGallery = true
+        } else {
+            activeNativeApp = nativeApp
+        }
+    }
+
     fun handleLaunchApp(app: InstalledApp) {
         if (app.packageName == "com.android.settings") {
             showSettings = true
@@ -363,6 +391,13 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
         if (app.packageName in config.lockedPackages) {
             pendingAuth = PendingAuthAction.LaunchLockedApp(app)
             return
+        }
+        if (config.useNativeBharatApps) {
+            val nativeMatch = BharatNativeAppMatcher.matchPackage(app.packageName, app.label)
+            if (nativeMatch != null) {
+                openNativeApp(nativeMatch)
+                return
+            }
         }
         AppRepository.launchApp(context, app)
     }
@@ -389,7 +424,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
         }
     }
 
-    // Build visible apps, Dock apps, and Multi-Page Home Screen items
+    // Build visible apps, Dock apps, and Custom-Ordered Multi-Page Home Screen items
     val visibleApps = remember(allApps, config.hiddenPackages) {
         allApps.filter { it.packageName !in config.hiddenPackages }
     }
@@ -405,28 +440,78 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
         config.folders.flatMap { it.packages }.toSet()
     }
 
-    // Split ALL Home items across HorizontalPager pages (Swipe right/left for more apps!)
-    val homePages: List<List<HomeItem>> = remember(visibleApps, config.pinnedPackages, config.folders, dockApps, folderedPackages, config.gridColumns) {
+    // Flat custom-ordered Home items (persists exact drag-and-drop positions in config.homeItemOrder!)
+    val orderedHomeItems: List<HomeItem> = remember(
+        visibleApps, config.pinnedPackages, config.folders, dockApps, folderedPackages,
+        config.useNativeBharatApps, config.homeItemOrder
+    ) {
         val pinned = config.pinnedPackages.mapNotNull { pkg -> visibleApps.firstOrNull { it.packageName == pkg } }
-        val others = visibleApps.filter { it !in dockApps && it !in pinned && it.packageName !in folderedPackages }
-        val ordered = mutableListOf<HomeItem>().apply {
+        val others = visibleApps.filter { app ->
+            val inStockDock = !config.useNativeBharatApps && app in dockApps
+            val replacedByNative = config.useNativeBharatApps &&
+                (app.packageName == "com.android.settings" || BharatNativeAppMatcher.matchPackage(app.packageName, app.label) != null)
+            !inStockDock && app !in pinned && app.packageName !in folderedPackages && !replacedByNative
+        }
+        val baseItems = mutableListOf<HomeItem>().apply {
             config.folders.forEach { add(HomeItem.Folder(it)) }
-            add(HomeItem.WallpaperStore)
+            if (config.useNativeBharatApps) {
+                // BharatOS's own flagship built-in apps on Home (Phone, Camera & BharatStore sit right in the Liquid Glass Dock!)
+                add(HomeItem.NativeApp(BharatNativeApp.CONTACTS))
+                add(HomeItem.NativeApp(BharatNativeApp.GALLERY))
+                add(HomeItem.NativeApp(BharatNativeApp.CALCULATOR))
+                add(HomeItem.NativeApp(BharatNativeApp.CLOCK))
+                add(HomeItem.NativeApp(BharatNativeApp.NOTES))
+                add(HomeItem.NativeApp(BharatNativeApp.WALLPAPERS))
+            } else {
+                add(HomeItem.NativeApp(BharatNativeApp.STORE))
+                add(HomeItem.NativeApp(BharatNativeApp.WALLPAPERS))
+            }
             pinned.forEach { add(HomeItem.App(it)) }
             others.forEach { add(HomeItem.App(it)) }
-            // Built-in Exit Original OS icon placed cleanly on the Home pages
             add(HomeItem.ExitOriginalOs)
         }
+        if (config.homeItemOrder.isEmpty()) {
+            baseItems
+        } else {
+            val byKey = baseItems.associateBy { it.stableKey }
+            val result = mutableListOf<HomeItem>()
+            val seen = HashSet<String>()
+            config.homeItemOrder.forEach { k ->
+                byKey[k]?.let {
+                    result.add(it)
+                    seen.add(k)
+                }
+            }
+            baseItems.forEach { item ->
+                if (item.stableKey !in seen) result.add(item)
+            }
+            result
+        }
+    }
+
+    fun moveHomeItem(itemKey: String, deltaSlots: Int) {
+        val keys = orderedHomeItems.map { it.stableKey }.toMutableList()
+        val from = keys.indexOf(itemKey)
+        if (from < 0) return
+        val to = (from + deltaSlots).coerceIn(0, keys.lastIndex)
+        if (to == from) return
+        val moved = keys.removeAt(from)
+        keys.add(to, moved)
+        if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 14L)
+        updateConfig(config.copy(homeItemOrder = keys))
+    }
+
+    // Split ALL Home items across HorizontalPager pages (Swipe right/left for more apps!)
+    val homePages: List<List<HomeItem>> = remember(orderedHomeItems, config.gridColumns) {
         val page0Cap = config.gridColumns * 2 // Page 0 has widgets + 2 rows of apps
         val extraCap = config.gridColumns * 4 // Additional pages have 4 full rows of apps
         val pages = mutableListOf<List<HomeItem>>()
-        pages.add(ordered.take(page0Cap))
+        pages.add(orderedHomeItems.take(page0Cap))
         var idx = page0Cap
-        while (idx < ordered.size) {
-            pages.add(ordered.subList(idx, (idx + extraCap).coerceAtMost(ordered.size)))
+        while (idx < orderedHomeItems.size) {
+            pages.add(orderedHomeItems.subList(idx, (idx + extraCap).coerceAtMost(orderedHomeItems.size)))
             idx += extraCap
         }
-        // Always ensure at least 2 pages exist so swiping right shows extra apps / Exit OS cleanly
         if (pages.size == 1) {
             pages.add(listOf(HomeItem.ExitOriginalOs))
         }
@@ -446,6 +531,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
             contextMenuApp != null -> contextMenuApp = null
             showChargingAnim -> showChargingAnim = false
             showLockScreen -> { /* Stay on Lock Screen until fingerprint/PIN unlock */ }
+            activeNativeApp != null -> activeNativeApp = null
             showWallpaperGallery -> showWallpaperGallery = false
             showHiddenSpace -> showHiddenSpace = false
             showSettings -> showSettings = false
@@ -455,6 +541,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
             showSpotlight -> showSpotlight = false
             showAppDrawer -> showAppDrawer = false
             islandExpanded -> islandExpanded = false
+            editHomeMode -> { editHomeMode = false; draggingKey = null }
             pagerState.currentPage != 0 -> scope.launch { pagerState.animateScrollToPage(0) }
         }
     }
@@ -481,7 +568,8 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                     onVerticalDrag = { _, dragAmount ->
                         if (triggered) return@detectVerticalDragGestures
                         val anyOpen = showAppDrawer || showControlCenter || showNotificationCenter ||
-                            showSettings || showWallpaperGallery || showLockScreen || showAodSleep || showHiddenSpace
+                            showSettings || showWallpaperGallery || activeNativeApp != null ||
+                            editHomeMode || draggingKey != null || showLockScreen || showAodSleep || showHiddenSpace
                         if (anyOpen) return@detectVerticalDragGestures
 
                         accumY += dragAmount
@@ -621,12 +709,81 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 }
             }
 
-            // Middle: Smooth Multi-Page HorizontalPager (Swipe Right/Left for More Apps!)
+            // Floating Liquid Glass Home Edit & Direct Uninstall Bar
+            val overUninstallZone = draggingKey?.startsWith("app:") == true && dragTotalY < -130f
+            AnimatedVisibility(visible = editHomeMode || draggingKey != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, bottom = 4.dp)
+                        .then(
+                            if (overUninstallZone) {
+                                Modifier
+                                    .clip(RoundedCornerShape(50.dp))
+                                    .background(Color(0xFFDC2626))
+                                    .border(1.5.dp, Color.White, RoundedCornerShape(50.dp))
+                            } else {
+                                Modifier.liquidGlass(config, RoundedCornerShape(50.dp))
+                            }
+                        )
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (draggingKey?.startsWith("app:") == true) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Rounded.DeleteForever, null, tint = if (overUninstallZone) Color.White else Color(0xFFEF4444), modifier = Modifier.size(20.dp))
+                            Text(
+                                text = if (overUninstallZone) {
+                                    if (config.language == "bn") "ছেড়ে দিন — সরাসরি আনইনস্টল হবে!" else "Release to Uninstall Now!"
+                                } else {
+                                    if (config.language == "bn") "উপরে টেনে ছাড়লে সরাসরি আনইনস্টল হবে" else "Drag up here to Uninstall • Drag anywhere to move"
+                                },
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = if (config.language == "bn") "টেনে আইকন সরান • ✕ চাপে আনইনস্টল" else "Drag icons anywhere • Tap ✕ to uninstall",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(Color(0xFF138808))
+                                .clickable { editHomeMode = false; draggingKey = null }
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = if (config.language == "bn") "✓ সম্পন্ন" else "✓ Done",
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            val jiggleTransition = rememberInfiniteTransition(label = "jiggle")
+            val jiggleAngle by jiggleTransition.animateFloat(
+                initialValue = -1.7f,
+                targetValue = 1.7f,
+                animationSpec = infiniteRepeatable(tween(130), RepeatMode.Reverse),
+                label = "jiggle_deg"
+            )
+
+            // Middle: Smooth Multi-Page HorizontalPager (Swipe Right/Left for More Apps + Free 2D Drag & Drop!)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(top = 10.dp),
+                    .padding(top = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 if (loadingApps) {
@@ -638,6 +795,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 } else {
                     HorizontalPager(
                         state = pagerState,
+                        userScrollEnabled = draggingKey == null,
                         modifier = Modifier.fillMaxSize()
                     ) { pageIndex ->
                         val pageOffset = ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction).absoluteValue
@@ -652,10 +810,16 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                                     scaleY = pageScale
                                     alpha = pageAlpha
                                 }
-                                .pointerInput(config.doubleTapToLock) {
+                                .pointerInput(config.doubleTapToLock, editHomeMode) {
                                     detectTapGestures(
+                                        onTap = {
+                                            if (editHomeMode) {
+                                                editHomeMode = false
+                                                draggingKey = null
+                                            }
+                                        },
                                         onDoubleTap = {
-                                            if (config.doubleTapToLock) triggerDoubleTapSleep()
+                                            if (!editHomeMode && config.doubleTapToLock) triggerDoubleTapSleep()
                                         },
                                         onLongPress = {
                                             if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 18L)
@@ -664,7 +828,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                                     )
                                 }
                                 .padding(horizontal = 2.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             // Page 0 displays the Dual Flagship Widgets cleanly at the top
                             if (pageIndex == 0) {
@@ -694,12 +858,16 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                                 Spacer(modifier = Modifier.height(2.dp))
                             }
 
-                            // Non-scrolling static rows so Swipe UP (App Drawer) & Swipe DOWN (Control Center) are 100% conflict-free!
+                            // Non-scrolling Home Grid supporting Free 2D Drag-and-Drop Reordering + Direct Uninstall!
                             val itemsOnPage = homePages.getOrElse(pageIndex) { emptyList() }
                             val rows = itemsOnPage.chunked(config.gridColumns)
+                            val iconDp = config.appIconSizeDp.dp
+                            val cellW = ((screenWidthPx - 40f) / config.gridColumns.coerceAtLeast(1)).coerceAtLeast(120f)
+                            val cellH = ((config.appIconSizeDp + 40) * density).coerceAtLeast(160f)
+
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 rows.forEach { rowItems ->
                                     Row(
@@ -708,43 +876,188 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                                     ) {
                                         for (colIdx in 0 until config.gridColumns) {
                                             val item = rowItems.getOrNull(colIdx)
-                                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                                            val isDragging = item != null && draggingKey == item.stableKey
+
+                                            val dragModifier = if (item == null) {
+                                                Modifier
+                                            } else if (editHomeMode) {
+                                                Modifier.pointerInput(item.stableKey, config.gridColumns, cellW, cellH) {
+                                                    detectDragGestures(
+                                                        onDragStart = {
+                                                            draggingKey = item.stableKey
+                                                            dragDeltaX = 0f; dragDeltaY = 0f; dragTotalY = 0f
+                                                            if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 16L)
+                                                        },
+                                                        onDragEnd = {
+                                                            val uninstallNow = draggingKey?.startsWith("app:") == true && dragTotalY < -130f
+                                                            if (uninstallNow && item is HomeItem.App) {
+                                                                AppRepository.requestUninstall(context, item.app.packageName)
+                                                            }
+                                                            draggingKey = null
+                                                            dragDeltaX = 0f; dragDeltaY = 0f; dragTotalY = 0f
+                                                        },
+                                                        onDragCancel = {
+                                                            draggingKey = null
+                                                            dragDeltaX = 0f; dragDeltaY = 0f; dragTotalY = 0f
+                                                        },
+                                                        onDrag = { change, amount ->
+                                                            change.consume()
+                                                            dragDeltaX += amount.x
+                                                            dragDeltaY += amount.y
+                                                            dragTotalY += amount.y
+                                                            if (dragDeltaX > cellW * 0.60f) {
+                                                                moveHomeItem(item.stableKey, +1)
+                                                                dragDeltaX -= cellW
+                                                            } else if (dragDeltaX < -cellW * 0.60f) {
+                                                                moveHomeItem(item.stableKey, -1)
+                                                                dragDeltaX += cellW
+                                                            }
+                                                            if (dragDeltaY > cellH * 0.60f) {
+                                                                moveHomeItem(item.stableKey, +config.gridColumns)
+                                                                dragDeltaY -= cellH
+                                                            } else if (dragDeltaY < -cellH * 0.60f && dragTotalY > -125f) {
+                                                                moveHomeItem(item.stableKey, -config.gridColumns)
+                                                                dragDeltaY += cellH
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                            } else {
+                                                Modifier.pointerInput(item.stableKey, config.gridColumns, cellW, cellH) {
+                                                    detectDragGesturesAfterLongPress(
+                                                        onDragStart = {
+                                                            editHomeMode = true
+                                                            draggingKey = item.stableKey
+                                                            dragDeltaX = 0f; dragDeltaY = 0f; dragTotalY = 0f
+                                                            if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 22L)
+                                                        },
+                                                        onDragEnd = {
+                                                            val uninstallNow = draggingKey?.startsWith("app:") == true && dragTotalY < -130f
+                                                            if (uninstallNow && item is HomeItem.App) {
+                                                                AppRepository.requestUninstall(context, item.app.packageName)
+                                                            }
+                                                            draggingKey = null
+                                                            dragDeltaX = 0f; dragDeltaY = 0f; dragTotalY = 0f
+                                                        },
+                                                        onDragCancel = {
+                                                            draggingKey = null
+                                                            dragDeltaX = 0f; dragDeltaY = 0f; dragTotalY = 0f
+                                                        },
+                                                        onDrag = { change, amount ->
+                                                            change.consume()
+                                                            dragDeltaX += amount.x
+                                                            dragDeltaY += amount.y
+                                                            dragTotalY += amount.y
+                                                            if (dragDeltaX > cellW * 0.60f) {
+                                                                moveHomeItem(item.stableKey, +1)
+                                                                dragDeltaX -= cellW
+                                                            } else if (dragDeltaX < -cellW * 0.60f) {
+                                                                moveHomeItem(item.stableKey, -1)
+                                                                dragDeltaX += cellW
+                                                            }
+                                                            if (dragDeltaY > cellH * 0.60f) {
+                                                                moveHomeItem(item.stableKey, +config.gridColumns)
+                                                                dragDeltaY -= cellH
+                                                            } else if (dragDeltaY < -cellH * 0.60f && dragTotalY > -125f) {
+                                                                moveHomeItem(item.stableKey, -config.gridColumns)
+                                                                dragDeltaY += cellH
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                            }
+
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .zIndex(if (isDragging) 40f else 0f)
+                                                    .graphicsLayer {
+                                                        translationX = if (isDragging) dragDeltaX else 0f
+                                                        translationY = if (isDragging) dragDeltaY else 0f
+                                                        scaleX = if (isDragging) 1.15f else 1f
+                                                        scaleY = if (isDragging) 1.15f else 1f
+                                                        rotationZ = if (editHomeMode && !isDragging) jiggleAngle else 0f
+                                                    }
+                                                    .then(dragModifier),
+                                                contentAlignment = Alignment.TopCenter
+                                            ) {
                                                 when (item) {
                                                     is HomeItem.Folder -> {
                                                         HomeFolderCell(
                                                             folder = item.folder,
                                                             allApps = visibleApps,
                                                             nothingMono = config.nothingMonochrome,
-                                                            onClick = { expandedFolderId = item.folder.id }
+                                                            onClick = { if (!editHomeMode) expandedFolderId = item.folder.id }
                                                         )
                                                     }
                                                     is HomeItem.App -> {
-                                                        AppIconCell(
-                                                            app = item.app,
-                                                            nothingMono = config.nothingMonochrome,
-                                                            showLabel = config.showAppLabels,
-                                                            iconShapeMode = config.iconShapeMode,
-                                                            onClick = { handleLaunchApp(item.app) },
-                                                            onLongClick = { contextMenuApp = item.app }
-                                                        )
+                                                        Box(contentAlignment = Alignment.TopCenter) {
+                                                            AppIconCell(
+                                                                app = item.app,
+                                                                nothingMono = config.nothingMonochrome,
+                                                                showLabel = config.showAppLabels,
+                                                                iconSize = iconDp,
+                                                                iconShapeMode = config.iconShapeMode,
+                                                                onClick = {
+                                                                    if (editHomeMode) contextMenuApp = item.app
+                                                                    else handleLaunchApp(item.app)
+                                                                },
+                                                                onLongClick = { editHomeMode = true }
+                                                            )
+                                                            if (editHomeMode) {
+                                                                // 1-Tap Direct Uninstall Badge (Top-Left)
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .align(Alignment.TopStart)
+                                                                        .offset(x = 2.dp, y = (-2).dp)
+                                                                        .size(22.dp)
+                                                                        .clip(CircleShape)
+                                                                        .background(Color(0xFFEF4444))
+                                                                        .border(1.5.dp, Color.White, CircleShape)
+                                                                        .clickable { AppRepository.requestUninstall(context, item.app.packageName) },
+                                                                    contentAlignment = Alignment.Center
+                                                                ) {
+                                                                    Icon(Icons.Rounded.Close, contentDescription = "Uninstall", tint = Color.White, modifier = Modifier.size(13.dp))
+                                                                }
+                                                                // Options Badge (Lock / Hide / Folder)
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .align(Alignment.TopEnd)
+                                                                        .offset(x = (-2).dp, y = (-2).dp)
+                                                                        .size(22.dp)
+                                                                        .clip(CircleShape)
+                                                                        .background(Color(0xCC111827))
+                                                                        .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                                                                        .clickable { contextMenuApp = item.app },
+                                                                    contentAlignment = Alignment.Center
+                                                                ) {
+                                                                    Icon(Icons.Rounded.MoreHoriz, contentDescription = "Options", tint = Color.White, modifier = Modifier.size(13.dp))
+                                                                }
+                                                            }
+                                                        }
                                                     }
-                                                    HomeItem.WallpaperStore -> {
-                                                        WallpaperStoreAppTile(
+                                                    is HomeItem.NativeApp -> {
+                                                        BharatNativeAppTile(
+                                                            nativeApp = item.nativeApp,
                                                             nothingMono = config.nothingMonochrome,
                                                             showLabel = config.showAppLabels,
+                                                            iconSize = iconDp,
+                                                            iconShapeMode = config.iconShapeMode,
                                                             lang = config.language,
-                                                            onClick = { showWallpaperGallery = true }
+                                                            onClick = { if (!editHomeMode) openNativeApp(item.nativeApp) }
                                                         )
                                                     }
                                                     HomeItem.ExitOriginalOs -> {
                                                         ExitOsAppTile(
                                                             nothingMono = config.nothingMonochrome,
                                                             showLabel = config.showAppLabels,
+                                                            iconSize = iconDp,
+                                                            iconShapeMode = config.iconShapeMode,
                                                             lang = config.language,
-                                                            onClick = { showExitOsDialog = true }
+                                                            onClick = { if (!editHomeMode) showExitOsDialog = true }
                                                         )
                                                     }
-                                                    null -> Spacer(modifier = Modifier.size(54.dp))
+                                                    null -> Spacer(modifier = Modifier.size(iconDp))
                                                 }
                                             }
                                         }
@@ -756,7 +1069,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 }
             }
 
-            // Bottom: Clean iOS Page Dots + Frosted Glass Dock (NO "অ্যাপ লাইব্রেরি" button! Swipe UP opens All Apps!)
+            // Bottom: Clean iOS Page Dots + Liquid / Frosted Glass Dock
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -784,43 +1097,62 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                     }
                 }
 
-                // iOS Frosted Glass Dock (3 Smart Apps + Native BharatOS Settings)
+                // Liquid / Frosted Glass Dock (BharatOS Native Phone, Camera, BharatStore & Settings!)
+                val dockIconDp = config.appIconSizeDp.coerceIn(44, 60).dp
+                val dockShape = when {
+                    config.nothingMonochrome || config.iconShapeMode == 2 -> CircleShape
+                    config.iconShapeMode == 1 -> RoundedCornerShape(22.dp)
+                    config.iconShapeMode == 3 -> RoundedCornerShape(10.dp)
+                    else -> RoundedCornerShape(16.dp)
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(30.dp))
-                        .background(GlassSurface)
-                        .border(1.dp, GlassBorder, RoundedCornerShape(30.dp))
+                        .liquidGlass(config, RoundedCornerShape(30.dp))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceAround,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    dockApps.forEach { app ->
-                        AppIconCell(
-                            app = app,
-                            nothingMono = config.nothingMonochrome,
-                            showLabel = false,
-                            iconSize = 52.dp,
-                            iconShapeMode = config.iconShapeMode,
-                            onClick = { handleLaunchApp(app) },
-                            onLongClick = { contextMenuApp = app }
-                        )
+                    if (config.useNativeBharatApps) {
+                        listOf(BharatNativeApp.PHONE, BharatNativeApp.CAMERA, BharatNativeApp.STORE).forEach { nativeApp ->
+                            BharatNativeAppTile(
+                                nativeApp = nativeApp,
+                                nothingMono = config.nothingMonochrome,
+                                showLabel = false,
+                                iconSize = dockIconDp,
+                                iconShapeMode = config.iconShapeMode,
+                                lang = config.language,
+                                onClick = { openNativeApp(nativeApp) }
+                            )
+                        }
+                    } else {
+                        dockApps.forEach { app ->
+                            AppIconCell(
+                                app = app,
+                                nothingMono = config.nothingMonochrome,
+                                showLabel = false,
+                                iconSize = dockIconDp,
+                                iconShapeMode = config.iconShapeMode,
+                                onClick = { handleLaunchApp(app) },
+                                onLongClick = { editHomeMode = true }
+                            )
+                        }
                     }
 
                     // Native BharatOS Settings Icon
                     Box(
                         modifier = Modifier
-                            .size(52.dp)
-                            .clip(if (config.nothingMonochrome) CircleShape else RoundedCornerShape(16.dp))
+                            .size(dockIconDp)
+                            .clip(dockShape)
                             .background(
                                 if (config.nothingMonochrome) Brush.linearGradient(listOf(Color(0xFF191B20), Color(0xFF111317)))
                                 else Brush.linearGradient(listOf(Color(0xFF475569), Color(0xFF1E293B)))
                             )
-                            .border(1.dp, Color.White.copy(alpha = 0.25f), if (config.nothingMonochrome) CircleShape else RoundedCornerShape(16.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.25f), dockShape)
                             .clickable { showSettings = true },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(27.dp))
+                        Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(dockIconDp * 0.52f))
                     }
                 }
             }
@@ -933,6 +1265,8 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 onOpenHiddenVault = { pendingAuth = PendingAuthAction.OpenHiddenSpace },
                 onOpenSpotlight = { showSpotlight = true },
                 onOpenSettings = { showSettings = true },
+                onOpenNativeCamera = { activeNativeApp = BharatNativeApp.CAMERA },
+                onOpenNativeCalculator = { activeNativeApp = BharatNativeApp.CALCULATOR },
                 onUpdateConfig = { updateConfig(it) },
                 onRefreshMetrics = { metrics = DeviceSystemHelper.readMetrics(context) },
                 onDismiss = { showControlCenter = false }
@@ -979,6 +1313,8 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 },
                 onUpdateConfig = { updateConfig(it) },
                 onOpenWallpaperGallery = { showWallpaperGallery = true },
+                onOpenBharatStore = { activeNativeApp = BharatNativeApp.STORE },
+                onEnterHomeEditMode = { editHomeMode = true },
                 onPreviewLockScreen = { showLockScreen = true },
                 onPreviewAodSleep = { triggerDoubleTapSleep() },
                 onPreviewCharging = { showChargingAnim = true },
@@ -1003,6 +1339,78 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 onUpdateConfig = { updateConfig(it) },
                 onDismiss = { showWallpaperGallery = false }
             )
+        }
+
+        // Native Built-In BharatOS Flagship Apps Suite (Camera, Phone, Contacts, Gallery, BharatStore, Calculator, Clock, Notes)
+        AnimatedVisibility(
+            visible = activeNativeApp != null,
+            enter = fadeIn() + scaleIn(initialScale = 0.94f, animationSpec = silkySpring),
+            exit = fadeOut() + scaleOut(targetScale = 0.94f)
+        ) {
+            when (activeNativeApp) {
+                BharatNativeApp.CAMERA -> {
+                    BharatCameraApp(
+                        config = config,
+                        onOpenGallery = { activeNativeApp = BharatNativeApp.GALLERY },
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.PHONE -> {
+                    BharatPhoneContactsApp(
+                        config = config,
+                        initialTab = 0,
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.CONTACTS -> {
+                    BharatPhoneContactsApp(
+                        config = config,
+                        initialTab = 2,
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.GALLERY -> {
+                    BharatGalleryApp(
+                        config = config,
+                        onSetAsWallpaper = {
+                            updateConfig(
+                                config.copy(
+                                    wallpaperId = WallpaperEngine.CUSTOM_PHOTO,
+                                    customWallpaperRev = System.currentTimeMillis()
+                                )
+                            )
+                        },
+                        onOpenCamera = { activeNativeApp = BharatNativeApp.CAMERA },
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.STORE -> {
+                    BharatStoreApp(
+                        config = config,
+                        installedApps = allApps,
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.CALCULATOR -> {
+                    BharatCalculatorApp(
+                        config = config,
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.CLOCK -> {
+                    BharatClockApp(
+                        config = config,
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.NOTES -> {
+                    BharatNotesApp(
+                        config = config,
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                else -> {}
+            }
         }
 
         AnimatedVisibility(
@@ -1076,6 +1484,14 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 },
                 onDoubleTapSleep = {
                     if (config.doubleTapToLock) triggerDoubleTapSleep()
+                },
+                onOpenCamera = {
+                    showLockScreen = false
+                    if (config.useNativeBharatApps) {
+                        activeNativeApp = BharatNativeApp.CAMERA
+                    } else {
+                        DeviceSystemHelper.openCamera(context)
+                    }
                 }
             )
         }
@@ -1206,9 +1622,23 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
     }
 }
 
-/** Built-In System App Icon on Home Screen for opening BharatOS 288+ Wallpaper Store & Gallery. */
+/** Built-In Flagship BharatOS System App Tile (Phone, Camera, Contacts, Gallery, BharatStore, Calculator, Clock, Notes, Wallpapers). */
 @Composable
-private fun WallpaperStoreAppTile(nothingMono: Boolean, showLabel: Boolean, lang: String, onClick: () -> Unit) {
+private fun BharatNativeAppTile(
+    nativeApp: BharatNativeApp,
+    nothingMono: Boolean,
+    showLabel: Boolean,
+    iconSize: Dp,
+    iconShapeMode: Int,
+    lang: String,
+    onClick: () -> Unit
+) {
+    val shape = when {
+        nothingMono || iconShapeMode == 2 -> CircleShape
+        iconShapeMode == 1 -> RoundedCornerShape(22.dp)
+        iconShapeMode == 3 -> RoundedCornerShape(10.dp)
+        else -> RoundedCornerShape(16.dp)
+    }
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
@@ -1218,21 +1648,26 @@ private fun WallpaperStoreAppTile(nothingMono: Boolean, showLabel: Boolean, lang
     ) {
         Box(
             modifier = Modifier
-                .size(54.dp)
-                .clip(if (nothingMono) CircleShape else RoundedCornerShape(16.dp))
+                .size(iconSize)
+                .clip(shape)
                 .background(
                     if (nothingMono) Brush.linearGradient(listOf(Color(0xFF191B20), Color(0xFF111317)))
-                    else Brush.linearGradient(listOf(Color(0xFFFF9933), Color(0xFF8B5CF6), Color(0xFF138808)))
+                    else Brush.linearGradient(listOf(nativeApp.gradStart, nativeApp.gradEnd))
                 )
-                .border(1.dp, Color.White.copy(alpha = 0.28f), if (nothingMono) CircleShape else RoundedCornerShape(16.dp)),
+                .border(1.dp, Color.White.copy(alpha = 0.28f), shape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Rounded.Wallpaper, contentDescription = "Wallpapers", tint = Color.White, modifier = Modifier.size(26.dp))
+            Icon(
+                imageVector = nativeApp.icon,
+                contentDescription = nativeApp.labelEn,
+                tint = Color.White,
+                modifier = Modifier.size(iconSize * 0.50f)
+            )
         }
         if (showLabel) {
             Spacer(modifier = Modifier.height(5.dp))
             Text(
-                text = if (lang == "bn") "ওয়ালপেপার" else "Wallpapers",
+                text = if (lang == "bn") nativeApp.labelBn else nativeApp.labelEn,
                 color = Color.White,
                 fontSize = 11.sp,
                 maxLines = 1,
@@ -1246,7 +1681,20 @@ private fun WallpaperStoreAppTile(nothingMono: Boolean, showLabel: Boolean, lang
 
 /** Built-In App Icon on Home Screen for cleanly exiting BharatOS back to the phone's Original OS. */
 @Composable
-private fun ExitOsAppTile(nothingMono: Boolean, showLabel: Boolean, lang: String, onClick: () -> Unit) {
+private fun ExitOsAppTile(
+    nothingMono: Boolean,
+    showLabel: Boolean,
+    iconSize: Dp,
+    iconShapeMode: Int,
+    lang: String,
+    onClick: () -> Unit
+) {
+    val shape = when {
+        nothingMono || iconShapeMode == 2 -> CircleShape
+        iconShapeMode == 1 -> RoundedCornerShape(22.dp)
+        iconShapeMode == 3 -> RoundedCornerShape(10.dp)
+        else -> RoundedCornerShape(16.dp)
+    }
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
@@ -1256,16 +1704,16 @@ private fun ExitOsAppTile(nothingMono: Boolean, showLabel: Boolean, lang: String
     ) {
         Box(
             modifier = Modifier
-                .size(54.dp)
-                .clip(if (nothingMono) CircleShape else RoundedCornerShape(16.dp))
+                .size(iconSize)
+                .clip(shape)
                 .background(
                     if (nothingMono) Brush.linearGradient(listOf(Color(0xFF191B20), Color(0xFF111317)))
                     else Brush.linearGradient(listOf(Color(0xFFFF9933), Color(0xFFD71921)))
                 )
-                .border(1.dp, Color.White.copy(alpha = 0.25f), if (nothingMono) CircleShape else RoundedCornerShape(16.dp)),
+                .border(1.dp, Color.White.copy(alpha = 0.25f), shape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.AutoMirrored.Rounded.ExitToApp, contentDescription = "Original OS", tint = Color.White, modifier = Modifier.size(26.dp))
+            Icon(Icons.AutoMirrored.Rounded.ExitToApp, contentDescription = "Original OS", tint = Color.White, modifier = Modifier.size(iconSize * 0.48f))
         }
         if (showLabel) {
             Spacer(modifier = Modifier.height(5.dp))
@@ -1281,4 +1729,5 @@ private fun ExitOsAppTile(nothingMono: Boolean, showLabel: Boolean, lang: String
         }
     }
 }
+
 

@@ -80,6 +80,8 @@ fun IosControlCenterOverlay(
     onOpenHiddenVault: () -> Unit,
     onOpenSpotlight: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenNativeCamera: () -> Unit = {},
+    onOpenNativeCalculator: () -> Unit = {},
     onUpdateConfig: (LauncherConfig) -> Unit,
     onRefreshMetrics: () -> Unit,
     onDismiss: () -> Unit
@@ -309,9 +311,7 @@ fun IosControlCenterOverlay(
                         modifier = Modifier
                             .weight(1f)
                             .height(166.dp)
-                            .clip(RoundedCornerShape(30.dp))
-                            .background(IosModuleBg)
-                            .border(1.dp, IosModuleBorder, RoundedCornerShape(30.dp))
+                            .liquidGlass(config, RoundedCornerShape(30.dp))
                             .padding(14.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -360,9 +360,7 @@ fun IosControlCenterOverlay(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(166.dp)
-                                .clip(RoundedCornerShape(30.dp))
-                                .background(IosModuleBg)
-                                .border(1.dp, IosModuleBorder, RoundedCornerShape(30.dp))
+                                .liquidGlass(config, RoundedCornerShape(30.dp))
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -570,7 +568,10 @@ fun IosControlCenterOverlay(
                                             ControlShortcut.TORCH -> onToggleTorch()
                                             ControlShortcut.TIMER -> { onDismiss(); onStartQuickTimer() }
                                             ControlShortcut.UPI -> { DeviceSystemHelper.launchUpiApp(context) }
-                                            ControlShortcut.CAMERA -> { onDismiss(); DeviceSystemHelper.openCamera(context) }
+                                            ControlShortcut.CAMERA -> {
+                                                onDismiss()
+                                                if (config.useNativeBharatApps) onOpenNativeCamera() else DeviceSystemHelper.openCamera(context)
+                                            }
                                             ControlShortcut.SILENT -> {
                                                 DeviceSystemHelper.toggleRingerModeDirect(context)
                                                 onRefreshMetrics()
@@ -578,10 +579,9 @@ fun IosControlCenterOverlay(
                                             ControlShortcut.HOTSPOT -> DeviceSystemHelper.openHotspotSettings(context)
                                             ControlShortcut.BATTERY_SAVER -> DeviceSystemHelper.openBatterySaverSettings(context)
                                             ControlShortcut.CALCULATOR -> {
-                                                if (!DeviceSystemHelper.openCalculatorApp(context)) {
-                                                    onDismiss()
-                                                    onOpenSpotlight()
-                                                }
+                                                onDismiss()
+                                                if (config.useNativeBharatApps) onOpenNativeCalculator()
+                                                else if (!DeviceSystemHelper.openCalculatorApp(context)) onOpenSpotlight()
                                             }
                                             ControlShortcut.LOCATION -> DeviceSystemHelper.openLocationSettings(context)
                                             ControlShortcut.CAST -> DeviceSystemHelper.openCastSettings(context)

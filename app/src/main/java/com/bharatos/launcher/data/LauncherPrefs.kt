@@ -115,6 +115,12 @@ data class LauncherConfig(
     val gridColumns: Int = 4,
     val showAppLabels: Boolean = true,
     val iconShapeMode: Int = 0, // 0=iOS Squircle, 1=One UI Cushion, 2=Circle, 3=Modern Sharp
+    val appIconSizeDp: Int = 54, // 40..68 dp customizable icon size
+    val glassStyle: Int = 0, // 0=Liquid Glass (iOS 26), 1=Frosted Glass, 2=Tiranga Prism, 3=Nothing Dark, 4=Crystal Clear
+    val glassOpacity: Float = 0.44f, // 0.14..0.85
+    val liquidSpecularHighlight: Boolean = true,
+    val useNativeBharatApps: Boolean = true, // Use BharatOS's own built-in Camera, Phone, Contacts, Calculator, Clock, Gallery, Notes
+    val homeItemOrder: List<String> = emptyList(), // Persisted drag-and-drop Home Screen item keys
     val accentColorIndex: Int = 0, // 0=Saffron, 1=Nothing Red, 2=iOS Blue, 3=Emerald, 4=Royal Purple, 5=Cyan
     val pinnedPackages: List<String> = emptyList(),
     val hiddenPackages: Set<String> = emptySet(),
@@ -164,6 +170,8 @@ class LauncherPrefs(context: Context) {
             .split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val locked = prefs.getString("locked_packages", "").orEmpty()
             .split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val homeOrder = prefs.getString("home_item_order", "").orEmpty()
+            .split("|").map { it.trim() }.filter { it.isNotEmpty() }
         val savedOta = prefs.getString("ota_manifest_url", "")?.trim().orEmpty()
         val ccRaw = prefs.getString("cc_shortcuts", null)
         val ccIds = if (ccRaw.isNullOrBlank()) {
@@ -183,6 +191,12 @@ class LauncherPrefs(context: Context) {
             gridColumns = prefs.getInt("grid_cols", 4).coerceIn(4, 5),
             showAppLabels = prefs.getBoolean("show_app_labels", true),
             iconShapeMode = prefs.getInt("icon_shape_mode", 0).coerceIn(0, 3),
+            appIconSizeDp = prefs.getInt("app_icon_size_dp", 54).coerceIn(40, 68),
+            glassStyle = prefs.getInt("glass_style", 0).coerceIn(0, 4),
+            glassOpacity = prefs.getFloat("glass_opacity", 0.44f).coerceIn(0.14f, 0.85f),
+            liquidSpecularHighlight = prefs.getBoolean("liquid_specular", true),
+            useNativeBharatApps = prefs.getBoolean("use_native_bharat_apps", true),
+            homeItemOrder = homeOrder,
             accentColorIndex = prefs.getInt("accent_color_idx", 0).coerceIn(0, 5),
             pinnedPackages = pinned,
             hiddenPackages = hidden,
@@ -234,6 +248,12 @@ class LauncherPrefs(context: Context) {
             .putInt("grid_cols", config.gridColumns)
             .putBoolean("show_app_labels", config.showAppLabels)
             .putInt("icon_shape_mode", config.iconShapeMode)
+            .putInt("app_icon_size_dp", config.appIconSizeDp)
+            .putInt("glass_style", config.glassStyle)
+            .putFloat("glass_opacity", config.glassOpacity)
+            .putBoolean("liquid_specular", config.liquidSpecularHighlight)
+            .putBoolean("use_native_bharat_apps", config.useNativeBharatApps)
+            .putString("home_item_order", config.homeItemOrder.joinToString("|"))
             .putInt("accent_color_idx", config.accentColorIndex)
             .putString("pinned_packages", config.pinnedPackages.joinToString(","))
             .putString("hidden_packages", config.hiddenPackages.joinToString(","))
