@@ -1,7 +1,7 @@
 {
-  "versionCode": 24,
-  "versionName": "3.3.0-Kranti1857",
+  "versionCode": 25,
+  "versionName": "3.4.0-Kranti1857",
   "releaseDate": "2026-12-30",
-  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.3.0-Kranti1857.apk",
-  "changelog": "Bharat OS 3.3.0 — Kranti 1857 (Build 24 • Modules 1-130 Governance & Smartphone-First Edition): 1) Unified 1-130 Engineering Governance & Honest Status Tracker + Open-Source SBOM + DPDP Privacy Ledger, 2) Target Device OPPO Reno14 Pro 5G (CPH2739) Verified Compatibility Guard & Phase 1 Termux/AndroidIDE Smartphone Guides (documentation/), 3) Multi-Sensor Tilt-Compensated Compass & Low-Pass Fusion Engine (Module 77), 4) Safe HTML/WebView Android PrintManager Document Printing (Module 78), 5) Consolidated Privacy Permission Transparency, Storage Quota Auditor, LauncherConfig Self-Repair Validator & Emergency ICE Medical Card."
+  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.4.0-Kranti1857.apk",
+  "changelog": "Bharat OS 3.4.0 — Kranti 1857 (Build 25 • Universal Multi-Device Platform Edition): 1) 10-Layer Multi-Device Compatibility, Chipset Adaptation (Snapdragon/MediaTek/Tensor/Exynos), Runtime Device Probe & 20-Gate Certification Guard (BharatMultiDeviceEngine), 2) Reusable AOSP Porting Templates (BoardConfigTemplate.mk, device_template.mk, bharat_device_manifest.template.json) + Stage-4 Pixel GKI Reference Criteria, 3) C++17 Multi-Device HAL Chipset/OTA Checks & Cloud SQLite /v1/devices/compatibility + Strict 403 ROM OTA Gating, 4) Complete 13-Document Multi-Device Suite & Section 17 13-Field Master Matrix."
 }

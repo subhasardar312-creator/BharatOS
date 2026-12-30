@@ -163,4 +163,26 @@ int BharatHardwareHal::clampDisplayBrightness(int rawLevel, int maxBrightness) c
     return std::clamp(rawLevel, 1, safeMax);
 }
 
+BharatHardwareHal::SocPlatform BharatHardwareHal::classifySocPlatform(const std::string& hardwareTag) {
+    std::string lower = hardwareTag;
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (lower.find("qcom") != std::string::npos || lower.find("qualcomm") != std::string::npos || lower.find("snapdragon") != std::string::npos || lower.rfind("sm", 0) == 0) {
+        return SocPlatform::QUALCOMM_SNAPDRAGON;
+    }
+    if (lower.find("mt") != std::string::npos || lower.find("mediatek") != std::string::npos || lower.find("dimensity") != std::string::npos) {
+        return SocPlatform::MEDIATEK;
+    }
+    if (lower.find("tensor") != std::string::npos || lower.find("gs") != std::string::npos || lower.find("zuma") != std::string::npos) {
+        return SocPlatform::GOOGLE_TENSOR;
+    }
+    if (lower.find("exynos") != std::string::npos || lower.find("s5e") != std::string::npos) {
+        return SocPlatform::SAMSUNG_EXYNOS;
+    }
+    return SocPlatform::OTHER_ARM64;
+}
+
+bool BharatHardwareHal::isDeviceCertifiedForRomOta(int passedGates, bool bootloaderVerified, bool kernelSourceVerified) {
+    return passedGates == 20 && bootloaderVerified && kernelSourceVerified;
+}
+
 }  // namespace bharat::hal

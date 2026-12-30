@@ -57,10 +57,20 @@ public:
     BatteryControllerStatus readBatteryControllerStatus() const;
     HardwareProbeSummary collectFullSummary() const;
 
+    enum class SocPlatform {
+        QUALCOMM_SNAPDRAGON = 0,
+        MEDIATEK = 1,
+        GOOGLE_TENSOR = 2,
+        SAMSUNG_EXYNOS = 3,
+        OTHER_ARM64 = 4
+    };
+
     bool applyPerfProfile(PerfProfile profile) const;
     bool setBypassCharging(bool enable) const;
     bool validateHapticAmplitude(int amplitude) const;
     int clampDisplayBrightness(int rawLevel, int maxBrightness = 255) const;
+    static SocPlatform classifySocPlatform(const std::string& hardwareTag);
+    static bool isDeviceCertifiedForRomOta(int passedGates, bool bootloaderVerified, bool kernelSourceVerified);
 
 private:
     std::string sysfsRoot_;

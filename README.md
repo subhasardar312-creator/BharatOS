@@ -1,14 +1,15 @@
-# Bharat OS 3.3.0 — "Kranti 1857" (ক্রান্তি ১৮৫৭ এডিশন) 🏛️🔥
+# Bharat OS 3.4.0 — "Kranti 1857" (Universal Multi-Device Platform Edition) 🏛️🔥
 
-**Bharat OS 3.3.0 • Kranti 1857** (`v3.3.0-Kranti1857`, Build 24 — **Modules 1–130 Governance & Smartphone-First Edition**) spans three verified pillars:
-1. **Installable Bharat OS 3.3.0 System Suite APK (`BharatOS-v3.3.0-Kranti1857.apk`)** — Shared Design System, Hardware-Backed Control Center, Dual-SIM/eSIM & 5G Telephony, Network Data Usage & Private DNS, BHARAT Diagnostics V3.0, Multi-Sensor Fusion Compass, Android PrintManager Document Printing, Emergency ICE Medical Card, Unified 1–130 Governance/SBOM/DPDP Engine, CPH2739 Compatibility Guard, & 25 Settings categories.
-2. **Modular AOSP Custom ROM & Native C++ Tree (`aosp-rom/`)** — Compiled & host-tested C++17 Hardware HAL (`libbharat_hw`), Boot/Failure Watchdog (`bharatos_bootd`), A/B Recovery Engine (`libbharat_recovery`), SELinux Enforcing policy, ZRAM/Thermal init scripts, & Kranti 1857 `bootanimation.zip`.
-3. **Runnable Bharat Cloud Infrastructure (`backend/`)** — Python 3.12 + SQLite REST Server (`bharat_cloud_server.py`) with PBKDF2-HMAC auth, tenant-isolated Encrypted Cloud Backups, Theme/App Store catalogs, OTA feed, Push queue, AI endpoint, & `/health` monitoring.
+**Bharat OS 3.4.0 • Kranti 1857** (`v3.4.0-Kranti1857`, Build 25 — **Universal Multi-Device Architecture**) separates **Common OS Platform Components** from **Device-Specific Porting Trees (`template_arm64/`)** across three verified pillars:
+1. **Installable Bharat OS 3.4.0 Adaptive System Suite APK (`BharatOS-v3.4.0-Kranti1857.apk`)** — Shared Design System, Dynamic Hardware-Probed Launcher + 24 Apps (SDK 26–35), Multi-Device Compatibility & 20-Gate Certification Engine, Conflict Audit, Sensor Fusion, PrintManager PDF, Emergency ICE, Unified 1–130 Governance/SBOM/DPDP, & 25 Settings categories.
+2. **Modular Multi-Device AOSP Custom ROM & Native C++ Tree (`aosp-rom/`)** — Reusable porting templates (`device/bharat/template_arm64/`), C++17 Hardware HAL + SoC Classifier + 20-Gate Guard (`libbharat_hw`), Boot Watchdog (`bharatos_bootd`), A/B Recovery (`libbharat_recovery`), SELinux Enforcing, & Kranti 1857 `bootanimation.zip`.
+3. **Runnable Bharat Cloud Infrastructure (`backend/`)** — Python 3.12 + SQLite REST Server (`bharat_cloud_server.py`) with PBKDF2-HMAC auth, tenant-isolated Encrypted Backups, `/v1/devices/compatibility`, and strict HTTP `403` ROM OTA gating for uncertified devices.
 
-## 📲 Direct Downloads & Smartphone-First Engineering Docs
-- 👉 **[Download BharatOS-v3.3.0-Kranti1857.apk](https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.3.0-Kranti1857.apk)** *(Android 8.0 – Android 15 (SDK 26–35) • Zero-redirect direct link)*
+## 📲 Direct Downloads & Multi-Device Engineering Docs
+- 👉 **[Download BharatOS-v3.4.0-Kranti1857.apk](https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.4.0-Kranti1857.apk)** *(Android 8.0 – Android 15 (SDK 26–35) • Zero-redirect direct link)*
 - 👉 **[Download Flashable AOSP Kranti 1857 bootanimation.zip](https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/aosp-rom/device/bharat/common/bootanimation/bootanimation.zip)** *(Glowing Metallic Gold "Bharat OS" + Golden Sparks • `ZIP_STORED`)*
-- 📱 **[Phase 1: Phone-Only Setup (Termux + AndroidIDE in Bengali)](documentation/PHASE1_PHONE_SETUP_AND_FIRST_TASK_BN.md)** • **[CPH2739 Verified vs Blocked Matrix](documentation/CPH2739_HARDWARE_AND_AOSP_COMPATIBILITY.md)** • **[Modules 1–130 Honest Status](documentation/MODULE_1_TO_130_STATUS_TRACKER.md)**
+- 🌍 **[Universal Multi-Device 13-Doc Engineering Suite](documentation/multi_device/01_UNIVERSAL_OS_ARCHITECTURE.md)** • **[13-Field Master Implementation Matrix](documentation/MODULE_1_TO_130_STATUS_TRACKER.md)** • **[Device Support Matrix & Roadmap](documentation/multi_device/11_DEVICE_SUPPORT_MATRIX.md)**
+- 📱 **[Phase 1: Phone-Only Setup (Termux + AndroidIDE in Bengali)](documentation/PHASE1_PHONE_SETUP_AND_FIRST_TASK_BN.md)** • **[CPH2739 Verified vs Blocked Matrix](documentation/CPH2739_HARDWARE_AND_AOSP_COMPATIBILITY.md)**
 - 📘 **[System Architecture](docs/architecture/SYSTEM_ARCHITECTURE.md)** • **[Permissions & AOSP Boundaries](docs/permissions/PERMISSIONS_AND_AOSP_BOUNDARIES.md)** • **[Layer-5 APIs](docs/api/BHARAT_SERVICES_API.md)** • **[Compatibility & CTS/VTS](docs/compatibility/COMPATIBILITY_AND_CERTIFICATION.md)** • **[Cloud Backend](backend/README-CLOUD-BACKEND.md)**
 - 📙 **[Full AOSP Custom ROM Build & Fastboot Flash Guide](aosp-rom/README-AOSP-BUILD.md)**
 

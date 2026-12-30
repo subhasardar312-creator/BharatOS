@@ -14,7 +14,7 @@ HMAC-signed bearer tokens, strict per-user access control, and endpoints for:
 """
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 import base64
 import hashlib
 import hmac
@@ -81,6 +81,15 @@ class BharatCloudDatabase:
                     body TEXT NOT NULL,
                     created_at INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS device_profiles (
+                    model_code TEXT PRIMARY KEY,
+                    manufacturer TEXT NOT NULL,
+                    chipset_platform TEXT NOT NULL,
+                    app_layer_status TEXT NOT NULL,
+                    rom_port_status TEXT NOT NULL,
+                    cert_gates_passed INTEGER NOT NULL,
+                    ota_rom_eligible INTEGER NOT NULL
+                );
                 """
             )
             self.conn.commit()
@@ -106,6 +115,14 @@ class BharatCloudDatabase:
                     "verified-fdroid-sha256-placeholder",
                     "Tools",
                 ),
+            )
+            c.executemany(
+                "INSERT OR IGNORE INTO device_profiles (model_code, manufacturer, chipset_platform, app_layer_status, rom_port_status, cert_gates_passed, ota_rom_eligible) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [
+                    ("CPH2739", "OPPO", "MediaTek", "Partially Supported", "Under Research", 0, 0),
+                    ("PIXEL_GKI_STAGE4_REF", "Google", "Google Tensor", "Planned", "Planned", 0, 0),
+                    ("ONEPLUS_NOTHING_QCOM_TEMPLATE", "OnePlus / Nothing", "Qualcomm Snapdragon", "Planned", "Planned", 0, 0),
+                ],
             )
             self.conn.commit()
 
@@ -189,7 +206,9 @@ def make_handler(db: BharatCloudDatabase, start_time: float):
             return db.verify_token(auth[7:].strip())
 
         def do_GET(self):
-            path = urlparse(self.path).path
+            parsed = urlparse(self.path)
+            path = parsed.path
+            qs = parse_qs(parsed.query)
             if path == "/health":
                 with db.lock:
                     u_cnt = db.conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
@@ -203,15 +222,37 @@ def make_handler(db: BharatCloudDatabase, start_time: float):
                 with db.lock:
                     rows = [dict(r) for r in db.conn.execute("SELECT * FROM store_apps").fetchall()]
                 self._send_json(200, {"apps": rows})
+            elif path == "/v1/devices/compatibility":
+                with db.lock:
+                    rows = [dict(r) for r in db.conn.execute("SELECT * FROM device_profiles ORDER BY model_code").fetchall()]
+                self._send_json(200, {"devices": rows})
             elif path == "/v1/ota/manifest":
+                model = (qs.get("model", [""])[0] or "").strip().upper()
+                pkg_type = (qs.get("packageType", ["app"])[0] or "app").strip().lower()
+                if pkg_type == "rom":
+                    with db.lock:
+                        row = db.conn.execute("SELECT * FROM device_profiles WHERE UPPER(model_code)=?", (model,)).fetchone()
+                    if not row or int(row["ota_rom_eligible"]) != 1 or int(row["cert_gates_passed"]) < 20:
+                        return self._send_json(
+                            403,
+                            {
+                                "updateAllowed": False,
+                                "model": model or "UNKNOWN",
+                                "packageType": "rom",
+                                "reason": "ROM OTA blocked: target device has not passed 20/20 compatibility & certification checks.",
+                            },
+                        )
                 self._send_json(
                     200,
                     {
-                        "versionCode": 23,
-                        "versionName": "3.2.0-Kranti1857",
+                        "updateAllowed": True,
+                        "packageType": pkg_type,
+                        "model": model or "UNIVERSAL_SDK26_PLUS",
+                        "versionCode": 25,
+                        "versionName": "3.4.0-Kranti1857",
                         "releaseDate": "2026-12-30",
-                        "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.2.0-Kranti1857.apk",
-                        "changelog": "Bharat OS 3.2.0 • Kranti 1857 Final System Engineering Release",
+                        "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.4.0-Kranti1857.apk",
+                        "changelog": "Bharat OS 3.4.0 • Kranti 1857 Universal Multi-Device Platform Release",
                     },
                 )
             elif path == "/v1/sync/backups":

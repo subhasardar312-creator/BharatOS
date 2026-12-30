@@ -1,0 +1,22 @@
+{
+  "$schema": "https://bharatos.org/schemas/device-manifest-v1.json",
+  "modelCode": "<MODEL_SKU_OR_CODENAME>",
+  "manufacturer": "<OEM_NAME>",
+  "marketingName": "<COMMERCIAL_MODEL_NAME>",
+  "chipsetPlatform": "<qualcomm_snapdragon|mediatek|google_tensor|samsung_exynos|other_arm64>",
+  "chipsetModel": "<EXACT_SOC_MODEL>",
+  "androidBaseVersion": "<ANDROID_VERSION>",
+  "gkiCompliant": false,
+  "trebleCompliant": false,
+  "bootloaderUnlockPolicy": "UNVERIFIED",
+  "kernelSourceRepo": "UNVERIFIED",
+  "vendorBlobsRepo": "UNVERIFIED",
+  "recoveryImage": "UNVERIFIED",
+  "supportStatus": "Planned",
+  "certification": {
+    "gatesPassed": [],
+    "gatesTotal": 20,
+    "readyForOtaDistribution": false
+  },
+  "knownLimitations": "Populate verified hardware specs and bootloader/kernel status before development."
+}

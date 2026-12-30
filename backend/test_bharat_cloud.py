@@ -54,7 +54,7 @@ class TestBharatCloudBackend(unittest.TestCase):
 
         code_ota, ota = self._req("GET", "/v1/ota/manifest")
         self.assertEqual(code_ota, 200)
-        self.assertEqual(ota["versionCode"], 23)
+        self.assertEqual(ota["versionCode"], 25)
 
     def test_account_auth_and_per_user_backup_isolation(self):
         # Unauthenticated sync must fail with 401
@@ -91,7 +91,7 @@ class TestBharatCloudBackend(unittest.TestCase):
     def test_push_and_ai_endpoint(self):
         _, reg = self._req("POST", "/v1/auth/register", {"email": "push@bharatos.in", "password": "PushPassword1857!"})
         tok = reg["token"]
-        pc, _ = self._req("POST", "/v1/push/notifications", {"title": "OTA Ready", "body": "3.2.0 available"}, token=tok)
+        pc, _ = self._req("POST", "/v1/push/notifications", {"title": "OTA Ready", "body": "3.4.0 available"}, token=tok)
         self.assertEqual(pc, 201)
         _, plist = self._req("GET", "/v1/push/notifications", token=tok)
         self.assertEqual(plist["notifications"][0]["title"], "OTA Ready")
@@ -99,6 +99,24 @@ class TestBharatCloudBackend(unittest.TestCase):
         ai_code, ai_res = self._req("POST", "/v1/ai/command", {"query": "Turn on torch"})
         self.assertEqual(ai_code, 200)
         self.assertTrue(ai_res["requiresDeviceConfirmation"])
+
+    def test_multi_device_compatibility_and_rom_ota_gating(self):
+        code_dev, devs = self._req("GET", "/v1/devices/compatibility")
+        self.assertEqual(code_dev, 200)
+        models = {d["model_code"]: d for d in devs["devices"]}
+        self.assertIn("CPH2739", models)
+        self.assertEqual(models["CPH2739"]["rom_port_status"], "Under Research")
+        self.assertEqual(models["CPH2739"]["ota_rom_eligible"], 0)
+
+        # Uncertified ROM OTA distribution MUST be blocked with 403
+        blocked_code, blocked_body = self._req("GET", "/v1/ota/manifest?model=CPH2739&packageType=rom")
+        self.assertEqual(blocked_code, 403)
+        self.assertFalse(blocked_body["updateAllowed"])
+
+        # App Suite APK remains allowed for compatible SDK 26+ phones
+        app_code, app_body = self._req("GET", "/v1/ota/manifest?model=CPH2739&packageType=app")
+        self.assertEqual(app_code, 200)
+        self.assertTrue(app_body["updateAllowed"])
 
 
 if __name__ == "__main__":

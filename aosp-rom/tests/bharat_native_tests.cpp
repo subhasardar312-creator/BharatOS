@@ -89,6 +89,14 @@ int main() {
     auto corruptOta = bharat::recovery::BharatRecoveryEngine::verifyOtaEnvelope(sha, "deadbeef", 10, 9, 4096);
     assert(!corruptOta.readyToInstall());
 
+    // Multi-device chipset adaptation & 20-gate certification guard
+    assert(bharat::hal::BharatHardwareHal::classifySocPlatform("mt6899_dimensity8450") == bharat::hal::BharatHardwareHal::SocPlatform::MEDIATEK);
+    assert(bharat::hal::BharatHardwareHal::classifySocPlatform("qcom_sm8650") == bharat::hal::BharatHardwareHal::SocPlatform::QUALCOMM_SNAPDRAGON);
+    assert(bharat::hal::BharatHardwareHal::classifySocPlatform("google_tensor_zuma") == bharat::hal::BharatHardwareHal::SocPlatform::GOOGLE_TENSOR);
+    assert(bharat::hal::BharatHardwareHal::classifySocPlatform("exynos_s5e9945") == bharat::hal::BharatHardwareHal::SocPlatform::SAMSUNG_EXYNOS);
+    assert(!bharat::hal::BharatHardwareHal::isDeviceCertifiedForRomOta(0, false, false));
+    assert(bharat::hal::BharatHardwareHal::isDeviceCertifiedForRomOta(20, true, true));
+
     fs::remove_all(tmpRoot);
     std::cout << "ALL_NATIVE_BHARAT_C++_TESTS_PASSED" << std::endl;
     return 0;

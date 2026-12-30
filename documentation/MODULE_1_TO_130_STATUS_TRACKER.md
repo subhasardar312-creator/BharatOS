@@ -1,38 +1,28 @@
-# BHARAT OS — Modules 1–130 Honest Implementation Status Tracker (`v3.3.0-Kranti1857`)
+# BHARAT OS — Master Implementation Matrix (Section 17 Required 13-Field Format + Modules 1–130 + Multi-Device Audit)
 
-এই তালিকায় Master Specification-এর **Modules 1 থেকে 130** পর্যন্ত প্রতিটি অংশের বর্তমান বাস্তব অবস্থা স্পষ্ট **PART 5 Status Tags** দিয়ে দেখানো হলো। কোনো অসম্পূর্ণ বা হার্ডওয়্যার-ব্লকড ফিচারকে মিথ্যা "সম্পন্ন" হিসেবে দেখানো হয়নি।
-
----
-
-## Status Tag-গুলোর অর্থ
-- `TEST PASSED`: কোড লেখা আছে এবং স্বয়ংক্রিয় Unit Test (JUnit4 / CTest / unittest) পাস করেছে।
-- `BUILD SUCCESSFUL`: কোড কম্পাইল ও APK-তে যুক্ত হয়েছে।
-- `READY FOR PHONE BUILD`: Android ফোনের Termux / AndroidIDE দিয়ে সরাসরি চালানো ও টেস্ট করা যাবে।
-- `NEEDS SYSTEM PRIVILEGE`: কোড/AOSP Blueprint প্রস্তুত, কিন্তু পূর্ণ কাজ করতে AOSP Platform Key বা Privileged System App (`priv-app`) লাগবে।
-- `NEEDS LINUX PC FOR AOSP BUILD`: কম্পাইল ও ফ্ল্যাশের জন্য x86_64 Linux PC প্রয়োজন (`aosp-rom/`)।
-- `BLOCKED`: লক্ষ্য ডিভাইস `CPH2739`-এর Bootloader Unlock বা Vendor Blobs না থাকায় বাস্তব ডিভাইসে ফ্ল্যাশ ব্লকড।
+এই মাস্টার ট্র্যাকারে আগের **Modules 1–130** এবং নতুন **Universal Multi-Device Architecture** সমন্বিতভাবে **Section 17-এর ১৩টি বাধ্যতামূলক ফিল্ড** অনুযায়ী নথিভুক্ত করা হলো। কোনো আনটেস্টেড বা হার্ডওয়্যার-নির্ভর মডিউলকে মিথ্যা `Completed` বা `Officially Supported` দেখানো হয়নি।
 
 ---
 
-## সার্বিক মডিউল-ভিত্তিক তালিকা (Modules 1–130)
+## Status Definitions
+- **Implementation Status:** `Planned` / `Under Research` / `In Development` / `Code Written` / `Build Successful` / `Partially Supported` / `Blocked`
+- **Testing Status:** `TEST PASSED` (JVM / CTest / unittest verified on build host) • `PENDING HARDWARE` (Physical device run required) • `BLOCKED` (Missing bootloader unlock / vendor blobs / Linux PC)
 
-| মডিউল পরিসর | বিষয়বস্তু | বাস্তব কোড মডিউল / প্যাকেজ | বর্তমান স্ট্যাটাস |
-|---|---|---|---|
-| **1–25** | Core Architecture, Liquid Glass Design System, Themes (Light/Dark/AMOLED/Kranti 1857), Typography & Spacing | `core.design`, `core.config`, `BharatThemeStudio` | `TEST PASSED` / `READY FOR PHONE BUILD` |
-| **26–40** | Home Launcher, App Drawer, Folders, Widgets, Gestures, Custom Icons, Hidden Apps & Lock, Dynamic Wallpapers | `ui.home`, `ui.drawer`, `ui.lockscreen`, `ui.widgets`, `system.security` | `TEST PASSED` / `READY FOR PHONE BUILD` |
-| **41–45** | Control Center, Quick Toggles, Notification Center, Real Status Bar & Edge Lighting, Volume/Audio Engine | `ui.controlcenter`, `system.ControlCenterHardware`, `system.audio` | `READY FOR PHONE BUILD` / `NEEDS SYSTEM PRIVILEGE` (Mobile Data/Airplane direct toggle) |
-| **46–52** | Display 120Hz Rate Engine (hardware-gated), Color Profiles, Animation Physics, Battery & Smart Charging, Storage Manager | `system.display`, `system.power`, `core.perf` | `TEST PASSED` / `NEEDS SYSTEM PRIVILEGE` (Resolution/Kernel tuning) |
-| **53–54** | Privacy Dashboard & DPDP Compliance Ledger, AppOps Permission Guard, Storage Quota Auditor | `BharatPrivacySafetyEngine`, `BharatSecurityApp` | `TEST PASSED` / `READY FOR PHONE BUILD` |
-| **55–62** | First-Party Apps: Phone, Contacts, SMS/OTP, Camera2, Gallery, Files, Browser, Music, Video, Clock, Calendar, Calculator, Notes, Recorder, Weather, Store | `ui.apps.*`, `system.telephony`, `system.apps.*` | `BUILD SUCCESSFUL` / `READY FOR PHONE BUILD` |
-| **63 & 95** | Open Source Supply Chain SBOM Registry & Apache/MIT/GPL Notice Verification | `BharatOsGovernanceEngine.SBOM_ENTRIES` | `TEST PASSED` |
-| **64–70** | Data Minimization, Local AI Assistant, Internationalization (11 Indian + Global langs), Accessibility, File Dock & OCR | `core.ai`, `BharatLanguageManager`, `system.clipboard` | `TEST PASSED` / `READY FOR PHONE BUILD` |
-| **71–76** | Telephony Dual-SIM / Carrier Inspector, Emergency 112/ICE Dialer, Network Diagnostics & Private DNS Helper | `system.telephony`, `BharatNetworkEngine` | `READY FOR PHONE BUILD` / `NEEDS SYSTEM PRIVILEGE` |
-| **77** | Multi-Sensor Tilt-Compensated Compass, Low-Pass Accelerometer/Magnetometer Fusion | `BharatSensorFusionEngine` | `TEST PASSED` |
-| **78** | Safe Android Document Print (`PrintManager` + HTML XSS-escaped WebView) & Document Viewer Intent | `BharatDocumentPrintEngine` | `TEST PASSED` |
-| **79–90** | C++ Native HAL Layer (`Display`, `Thermal`, `Vibration`), Boot Watchdog, Recovery Check, `.bharatos` Backup/Restore | `aosp-rom/hal/`, `aosp-rom/boot/`, `system.backup` | `TEST PASSED` (CTest) / `NEEDS LINUX PC FOR AOSP BUILD` |
-| **91–102** | Bharat Cloud Backend (Auth, Signed OTA, App Store, Backup Sync), OTA Verification (`OtaUpdateManager`) | `backend/bharat_cloud_server.py`, `system.OtaUpdateManager` | `TEST PASSED` (`unittest`) |
-| **103–115** | Diagnostics Hub, Developer Flags, Display/Touch/Audio/Sensor Testers, Dual Apps UI, Freeform Mini-Window | `BharatDeviceManagerApp`, `DeveloperSettingsPage`, `ui.multitasking` | `BUILD SUCCESSFUL` / `READY FOR PHONE BUILD` |
-| **116–126** | Config Schema Self-Repair, Thermal Guard, Safety ICE Card Serializer, 130-Module Governance Catalog & Cross-Stack CI | `BharatOsGovernanceEngine`, `BharatPrivacySafetyEngine` | `TEST PASSED` |
-| **127–130** | AOSP Full Tree Compilation (`mka`), Device Tree & Vendor Blobs (`CPH2739`), Fastboot Bootloader Flashing | `aosp-rom/lineage_bharatos.mk`, `CPH2739_HARDWARE_AND_AOSP_COMPATIBILITY.md` | `BLOCKED` (`CPH2739` vendor blobs & unlock `UNVERIFIED`; `NEEDS LINUX PC FOR AOSP BUILD`) |
+---
 
-> App-এর ভেতরে **Settings > Developer Options > BHARAT OS Governance (1–130) & SBOM** এবং **Bharat Device Care > ICE Safety / Print Diagnostics** থেকেও এই পুরো তালিকা সরাসরি দেখা যাবে।
+## Section 17 Master Implementation Tracker (All 13 Required Fields)
+
+| Module ID | Module Name | Feature Description | Architecture Layer | Common or Device-Specific | Target Device | Required Dependencies | Required Source Files | Hardware Requirements | Implementation Status | Testing Status | Known Issues | Acceptance Criteria |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **M01–M25** | Core Design System, Home Screen, Folders, Widgets & Adaptive UI | Liquid Glass theme engine, grid, folders, interactive widgets, responsive multi-DPI UI | Layer 1 (Core) & Layer 8 (UI) | Common | Universal Android 8–15 (`CPH2739` verified APK build) | Jetpack Compose BOM `2024.06`, Material 3, Android Launcher APIs | `BharatDesignSystem.kt`, `BharatComponents.kt`, `HomeWidgets.kt`, `FoldersAndSecurity.kt`, `MainActivity.kt` | Standard ARM64/ARM touchscreen display | `Partially Supported` | `TEST PASSED` (JVM Core & ArchV2) / `PENDING HARDWARE` (Live UI) | Custom 120Hz depends on hardware panel | Smooth adaptive grid, folder persistence, zero crashes across screen DPIs |
+| **M26–M45** | Control Center, Status Bar, Notifications, Volume & Audio | Quick tiles, Media/Torch/Brightness controls, Notification Listener history, Glass volume panel | Layer 2 (Framework) & Layer 8 (UI) | Common | Universal (`CPH2739` Stage-1) | `NotificationListenerService`, `CameraManager` torch, `AudioManager`, `WRITE_SETTINGS` | `IosControlCenter.kt`, `ControlCenterArchitecture.kt`, `BharatNotificationListenerService.kt`, `GlassVolumePanel.kt` | Flashlight LED, Audio DSP, Biometrics | `Partially Supported` | `TEST PASSED` (JVM logic) / `PENDING HARDWARE` | Mobile Data / Airplane direct toggle requires system privilege (`NEEDS SYSTEM PRIVILEGE`) | Validated permission prompts & honest redirect when unprivileged |
+| **M46–M62** | 24 First-Party Apps, Display 120Hz & Power | Phone/Dialer, SMS/OTP, Camera2, Gallery, Files, Browser, Media, Calculator, Clock, Notes, Store, Security, Vault, Diagnostics | Layer 3 (Services) & Layer 8 (Apps) | Common (Hardware-probed) | Universal SDK 26+ | Camera2 API, `SubscriptionManager`, `BiometricPrompt`, `UsageStatsManager` | `ui/apps/*.kt`, `DisplayModeRepository.kt`, `BharatTelephonyEngine.kt`, `BharatPowerEngine.kt`, `BharatDiagnosticsEngine.kt` | SIM modem, Camera2 HAL, Mic, Sensors (features disable if absent) | `Partially Supported` | `TEST PASSED` (V3 Suite) / `PENDING HARDWARE` | Physical RIL/CarrierConfig call audio routing belongs to telephony stack | Apps detect device features and run without crashing on devices missing NFC/SIM |
+| **M63–M80** | Governance, SBOM, DPDP, Sensor Fusion, Print & Config Repair | Unified module ledger, SPDX SBOM, tilt-compensated compass, XSS-safe `PrintManager`, self-repairing `LauncherConfig` | Layer 1 (Core) & Layer 3 (Services) | Common | Universal | Android `SensorManager`, `PrintManager`, `WebView`, `org.json` | `BharatOsGovernanceEngine.kt`, `BharatSensorFusionEngine.kt`, `BharatDocumentPrintEngine.kt` | Accelerometer + Magnetometer (`TYPE_ROTATION_VECTOR` optional) | `Build Successful` | `TEST PASSED` (`BharatV33GovernanceAndFusionTests`: 6/6) | Printing requires Android Print Spooler | Self-repair clamps out-of-range settings; Print HTML escapes `<script>` safely |
+| **M81–M90 & M103–M126** | Privacy/ICE Safety, Access, Connectivity, Backup AES-GCM & Cloud Sync | AppOps permission audit, storage quota, ICE medical dialer, Daltonizer, peripherals, AES-GCM `.bharatos.enc` backup, Cloud SQLite backend | Layer 3 (Services), Layer 9 (Security) & Cloud | Common | Universal + Cloud Server | `AndroidKeyStore`, `InputManager`, Python 3.12 + SQLite | `BharatPrivacySafetyEngine.kt`, `BharatBackupEngine.kt`, `BharatAccessibilityEngine.kt`, `BharatDeviceConnectivityEngine.kt`, `backend/bharat_cloud_server.py` | Keystore TEE (`AndroidKeyStore`), Internal storage | `Build Successful` | `TEST PASSED` (JVM + Python `unittest`) | Cloud sync requires reachable self-hosted URL | Tampered backups fail SHA-256; wrong auth returns HTTP `401` |
+| **M91–M102 & MD-01** | Universal Multi-Device Compatibility & Hardware Adaptation Engine | 10-layer split, 9 DeviceSupportStatus, SoC classifier (Qualcomm/MediaTek/Tensor/Exynos), runtime device probe, 20-gate guard | Layer 1 (Core), Layer 4 (HAL) & Layer 6 (Adaptation) | Common Framework + Per-Device Profiles | `CPH2739`, `PIXEL_GKI_STAGE4_REF`, Future OEM Targets | `android.os.Build`, `PackageManager`, C++17 `libbharat_hw`, SQLite `device_profiles` | `BharatMultiDeviceEngine.kt`, `bharat_hw_hal.h`, `bharat_hw_hal.cpp`, `bharat_cloud_server.py` | Target ARM64 smartphone | `Build Successful` | `TEST PASSED` (JVM + C++ CTest + Python) | Physical CTS/VTS runs require Linux PC + unlocked test device | Cannot promote device to `Fully Tested`/`Officially Supported` below 20/20 gates |
+| **M127–M130 & MD-02** | Multi-Device AOSP Porting Framework & OTA/Recovery Gating | Reusable `template_arm64/` templates, A/B recovery slot/AVB check, watchdog `bootd`, server-side 403 ROM OTA block | Layer 4 (HAL), Layer 5 (Vendor), Layer 7 (Device Config), Layer 10 (OTA/Recovery) | **Device-Specific** per OEM SKU | Stage 1: `CPH2739` (`Blocked` for flash); Stage 4: `PIXEL_GKI_STAGE4_REF` (`Planned`) | x86_64 Linux Ubuntu workstation (32GB+ RAM, 300GB+ SSD), GPL Kernel Source, Vendor Blobs, Unlocked Bootloader | `aosp-rom/device/bharat/template_arm64/*`, `BoardConfig.mk`, `bharat_boot_watchdog.cpp`, `bharat_recovery_engine.cpp`, `documentation/multi_device/01..13` | Verified unlocked bootloader, A/B dynamic partitions, GKI kernel | `Under Research` / `Blocked` (for `CPH2739` flash) | `TEST PASSED` (Host C++ CTest + Cloud 403 Gating) / `BLOCKED` (Physical Flash) | `CPH2739` kernel source, vendor blobs & unlock are `UNVERIFIED` | Uncertified devices receive HTTP `403` on `packageType=rom`; zero unverified flash allowed |
+
+---
+
+## Duplicate & Conflict Resolution Summary (Section 18.3)
+- বিস্তারিত সমাধান: [`01_UNIVERSAL_OS_ARCHITECTURE.md`](multi_device/01_UNIVERSAL_OS_ARCHITECTURE.md) ও Kotlin-এ [`BharatMultiDeviceEngine.CONFLICT_RESOLUTION_LEDGER`](../app/src/main/java/com/bharatos/launcher/core/multidevice/BharatMultiDeviceEngine.kt) — যেখানে `CPH2739` হার্ডকোডিং বিচ্ছিন্নকরণ, Launcher APK বনাম Privileged AOSP বিভাজন, 120Hz সত্যতা, এবং **Stage-4 Second Reference Device (`PIXEL_GKI_STAGE4_REF`)** নির্বাচন সুনির্দিষ্টভাবে নির্ধারণ করা হয়েছে।

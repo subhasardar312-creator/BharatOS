@@ -527,6 +527,35 @@ internal fun DeveloperSettingsPage(
                 )
             }
         }
+        ExtCard {
+            val probe = remember { com.bharatos.launcher.core.multidevice.BharatMultiDeviceEngine.inspectRunningAndroidDevice(context) }
+            val conflicts = remember { com.bharatos.launcher.core.multidevice.BharatMultiDeviceEngine.CONFLICT_RESOLUTION_LEDGER }
+            val devices = remember { com.bharatos.launcher.core.multidevice.BharatMultiDeviceEngine.DEVICE_DATABASE }
+            Text("Universal Multi-Device Platform & Conflict Audit", color = ExtGold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Live Host Probe: ${probe.manufacturer} ${probe.model} (${probe.deviceCodename}) • ${probe.detectedPlatform.displayName} • ABI ${probe.primaryAbi} • Android ${probe.androidRelease} (API ${probe.sdkInt})",
+                color = Color(0xFF38BDF8),
+                fontSize = 10.sp
+            )
+            Text(
+                "Hardware Caps: Camera=${probe.hasCamera} Tel=${probe.hasTelephony} BT=${probe.hasBluetooth} GPS=${probe.hasGps} Bio=${probe.hasFingerprint} NFC=${probe.hasNfc}",
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace
+            )
+            conflicts.forEach { c ->
+                Text("• Resolved [${c.topic}]: ${c.resolvedUniversalRule}", color = Color.White.copy(alpha = 0.82f), fontSize = 10.sp)
+            }
+            devices.take(3).forEach { d ->
+                val gatesTotal = com.bharatos.launcher.core.multidevice.CertificationGateId.entries.size
+                Text(
+                    "Model ${d.modelCode} (${d.manufacturer}): App=${d.appLayerStatus.label} | ROM=${d.romPortStatus.label} (${d.certifiedGates.size}/$gatesTotal gates)",
+                    color = if (d.certifiedGates.isEmpty()) Color(0xFFFCA5A5) else ExtGreen,
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
     }
 }
 

@@ -64,7 +64,7 @@ object Strings {
             "charging" to "চার্জিং",
             "grid_cols" to "হোম গ্রিড কলাম",
             "lang_label" to "ভাষা (১২টি ভাষা সাপোর্ট)",
-            "about_os" to "Bharat OS 3.3.0 • Kranti 1857",
+            "about_os" to "Bharat OS 3.4.0 • Kranti 1857",
             "loading_apps" to "আপনার ফোনের অ্যাপ লোড হচ্ছে..."
         ),
         "hi" to mapOf(
@@ -95,7 +95,7 @@ object Strings {
             "charging" to "चार्जिंग",
             "grid_cols" to "होम ग्रिड कॉलम",
             "lang_label" to "भाषा (12 समर्थित भाषाएँ)",
-            "about_os" to "Bharat OS 3.3.0 • क्रांति 1857",
+            "about_os" to "Bharat OS 3.4.0 • क्रांति 1857",
             "loading_apps" to "इंस्टॉल किए गए ऐप्स लोड हो रहे हैं..."
         ),
         "ta" to mapOf(
@@ -126,7 +126,7 @@ object Strings {
             "charging" to "சார்ஜிங்",
             "grid_cols" to "கட்டம் நெடுவரிசைகள்",
             "lang_label" to "மொழி (12 மொழிகள்)",
-            "about_os" to "Bharat OS 3.3.0 • Kranti 1857",
+            "about_os" to "Bharat OS 3.4.0 • Kranti 1857",
             "loading_apps" to "ஆப்ஸ் ஏற்றப்படுகிறது..."
         ),
         "te" to mapOf(
@@ -157,7 +157,7 @@ object Strings {
             "charging" to "ఛార్జింగ్",
             "grid_cols" to "హోమ్ గ్రిడ్ కాలమ్స్",
             "lang_label" to "భాష (12 భాషలు)",
-            "about_os" to "Bharat OS 3.3.0 • Kranti 1857",
+            "about_os" to "Bharat OS 3.4.0 • Kranti 1857",
             "loading_apps" to "యాప్స్ లోడ్ అవుతున్నాయి..."
         ),
         "ml" to mapOf(
@@ -188,7 +188,7 @@ object Strings {
             "charging" to "ചാർജിംഗ്",
             "grid_cols" to "ഹോം ഗ്രിഡ് കോളങ്ങൾ",
             "lang_label" to "ഭാഷ (12 ഭാഷകൾ)",
-            "about_os" to "Bharat OS 3.3.0 • Kranti 1857",
+            "about_os" to "Bharat OS 3.4.0 • Kranti 1857",
             "loading_apps" to "ആപ്പുകൾ ലോഡ് ചെയ്യുന്നു..."
         ),
         "kn" to mapOf(
@@ -219,7 +219,7 @@ object Strings {
             "charging" to "ಚಾರ್ಜಿಂಗ್",
             "grid_cols" to "ಹೋಮ್ ಗ್ರಿಡ್ ಕಾಲಮ್‌ಗಳು",
             "lang_label" to "ಭಾಷೆ (12 ಭಾಷೆಗಳು)",
-            "about_os" to "Bharat OS 3.3.0 • Kranti 1857",
+            "about_os" to "Bharat OS 3.4.0 • Kranti 1857",
             "loading_apps" to "ಆ್ಯಪ್ಸ್ ಲೋಡ್ ಆಗುತ್ತಿವೆ..."
         ),
         "mr" to mapOf(
@@ -250,7 +250,7 @@ object Strings {
             "charging" to "चार्जिंग",
             "grid_cols" to "होम ग्रिड कॉलम",
             "lang_label" to "भाषा (12 भाषा)",
-            "about_os" to "Bharat OS 3.3.0 • क्रांती 1857",
+            "about_os" to "Bharat OS 3.4.0 • क्रांती 1857",
             "loading_apps" to "ॲप्स लोड होत आहेत..."
         ),
         "gu" to mapOf(
@@ -281,7 +281,7 @@ object Strings {
             "charging" to "ચાર્જિંગ",
             "grid_cols" to "હોમ ગ્રીડ કોલમ",
             "lang_label" to "ભાષા (12 ભાષાઓ)",
-            "about_os" to "Bharat OS 3.3.0 • Kranti 1857",
+            "about_os" to "Bharat OS 3.4.0 • Kranti 1857",
             "loading_apps" to "એપ્સ લોડ થઈ રહી છે..."
         ),
         "pa" to mapOf(
@@ -312,7 +312,7 @@ object Strings {
             "charging" to "ਚਾਰਜਿੰਗ",
             "grid_cols" to "ਹੋਮ ਗ੍ਰਿਡ ਕਾਲਮ",
             "lang_label" to "ਭਾਸ਼ਾ (12 ਭਾਸ਼ਾਵਾਂ)",
-            "about_os" to "Bharat OS 3.3.0 • Kranti 1857",
+            "about_os" to "Bharat OS 3.4.0 • Kranti 1857",
             "loading_apps" to "ਐਪਸ ਲੋਡ ਹੋ ਰਹੀਆਂ ਹਨ..."
         ),
         "ur" to mapOf(
@@ -343,7 +343,7 @@ object Strings {
             "charging" to "چارجنگ",
             "grid_cols" to "ہوم گرڈ کالمز",
             "lang_label" to "زبان (12 زبانیں)",
-            "about_os" to "Bharat OS 3.3.0 • Kranti 1857",
+            "about_os" to "Bharat OS 3.4.0 • Kranti 1857",
             "loading_apps" to "ایپس لوڈ ہو رہی ہیں..."
         ),
         "es" to mapOf(
@@ -374,7 +374,7 @@ object Strings {
             "charging" to "Cargando",
             "grid_cols" to "Columnas de Cuadrícula",
             "lang_label" to "Idioma (12 Idiomas)",
-            "about_os" to "Bharat OS 3.3.0 • Kranti 1857",
+            "about_os" to "Bharat OS 3.4.0 • Kranti 1857",
             "loading_apps" to "Cargando aplicaciones..."
         )
     )
@@ -411,7 +411,7 @@ object Strings {
         "charging" -> "Charging"
         "grid_cols" -> "Home Grid Columns"
         "lang_label" -> "Language (12 Supported Languages)"
-        "about_os" -> "Bharat OS 3.3.0 • Kranti 1857"
+        "about_os" -> "Bharat OS 3.4.0 • Kranti 1857"
         "loading_apps" -> "Loading installed apps..."
         else -> key
     }
