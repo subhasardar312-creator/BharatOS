@@ -11,8 +11,8 @@ android {
         applicationId = "com.bharatos.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "2.5.6-TirangaEdition"
+        versionCode = 15
+        versionName = "2.5.7-TirangaEdition"
 
         vectorDrawables {
             useSupportLibrary = true

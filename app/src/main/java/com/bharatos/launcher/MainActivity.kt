@@ -2,12 +2,17 @@ package com.bharatos.launcher
 
 import android.app.Activity
 import android.content.BroadcastReceiver
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.BackHandler
@@ -52,6 +57,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -89,6 +95,7 @@ class MainActivity : ComponentActivity() {
     private var refreshTick = mutableIntStateOf(0)
     private var powerConnectedTick = mutableIntStateOf(0)
     private var wakeLockTick = mutableIntStateOf(0)
+    private var volumeKeyTick = mutableIntStateOf(0)
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -159,15 +166,27 @@ class MainActivity : ComponentActivity() {
                 BharatOSLauncherRoot(
                     reloadKey = refreshTick.intValue,
                     powerPlugTick = powerConnectedTick.intValue,
-                    wakeTick = wakeLockTick.intValue
+                    wakeTick = wakeLockTick.intValue,
+                    volumeKeyTick = volumeKeyTick.intValue
                 )
             }
         }
     }
 
-    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
-        if (keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
             onBackPressedDispatcher.onBackPressed()
+            return true
+        }
+        if ((keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) &&
+            LauncherPrefs(this).load().customVolumePanelEnabled
+        ) {
+            try {
+                val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                val dir = if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, 0)
+            } catch (_: Throwable) {}
+            volumeKeyTick.intValue++
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -215,7 +234,7 @@ private sealed class HomeItem(val stableKey: String) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
+fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volumeKeyTick: Int = 0) {
     val context = LocalContext.current
     val activity = context as? Activity
     val density = LocalDensity.current.density
@@ -246,11 +265,12 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
     var brightnessFraction by remember { mutableFloatStateOf(0.88f) }
     var smartWidgetPage by remember { mutableIntStateOf(0) }
 
-    // Dynamic Island completely hidden unless enabled in Settings AND a live activity (Music / Zomato / Swiggy / Timer) runs!
+    // Dynamic Island stays completely hidden when idle; appears when enabled AND live Media/Delivery/Timer/Charging runs!
     val hasDynamicIslandActivity = config.dynamicIslandEnabled && (
         (liveMedia.hasActiveSession && liveMedia.isPlaying) ||
             liveActivity != null ||
-            timerRunning
+            timerRunning ||
+            metrics.isCharging
         )
 
     LaunchedEffect(hasDynamicIslandActivity) {
@@ -296,6 +316,31 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
     var showHiddenSpace by remember { mutableStateOf(false) }
     var showExitOsDialog by remember { mutableStateOf(false) }
 
+    // === v2.5.7 FLAGSHIP OVERLAYS & SYSTEM STATES ===
+    var showVolumePanel by remember { mutableStateOf(false) }
+    var showRecents by remember { mutableStateOf(false) }
+    var miniWindowMode by remember { mutableStateOf<MiniWindowMode?>(null) }
+    var showFilePocket by remember { mutableStateOf(false) }
+    var showClipboardHistory by remember { mutableStateOf(false) }
+    var showLiveOcr by remember { mutableStateOf(false) }
+    var screenshotBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var screenshotStartCrop by remember { mutableStateOf(false) }
+    var gameModeActive by remember { mutableStateOf(false) }
+    var gameModeTitle by remember { mutableStateOf("") }
+    var edgeLightActive by remember { mutableStateOf(false) }
+    var timerBlockedApp by remember { mutableStateOf<InstalledApp?>(null) }
+    var recentPackages by remember { mutableStateOf<List<String>>(emptyList()) }
+    var copiedClipText by remember { mutableStateOf<String?>(null) }
+    var clipboardHistory by remember { mutableStateOf<List<FilePocketItem>>(emptyList()) }
+    var filePocketItems by remember { mutableStateOf<List<FilePocketItem>>(emptyList()) }
+    var prevNotifKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var smartAlerted80 by remember { mutableStateOf(false) }
+    var smartAlerted100 by remember { mutableStateOf(false) }
+
+    val unreadCountsByPkg = remember(liveNotifications) {
+        liveNotifications.groupingBy { it.packageName }.eachCount()
+    }
+
     // Live OTA Update Red Dot Badge & Background Auto-Update State
     var availableOtaUpdate by remember { mutableStateOf<OtaReleaseInfo?>(null) }
     var autoAttemptedOtaCode by remember { mutableIntStateOf(-1) }
@@ -317,13 +362,92 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
         prefs.save(newCfg)
     }
 
+    fun triggerCaptureScreenshot(cropMode: Boolean) {
+        val bmp = DeviceSystemHelper.captureScreenBitmap(activity)
+        if (bmp != null) {
+            BharatSoundEngine.playShutter(config.uiSoundEffectsEnabled)
+            if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 18L)
+            screenshotStartCrop = cropMode
+            screenshotBitmap = bmp
+        } else {
+            Toast.makeText(context, if (config.language == "bn") "স্ক্রিনশট নিতে ব্যর্থ হয়েছে" else "Screenshot capture unavailable", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun addTextToPocket(text: String) {
+        if (text.isBlank()) return
+        val item = FilePocketItem(
+            id = "pkt_${System.currentTimeMillis()}",
+            label = if (config.language == "bn") "টেক্সট ড্রপ" else "Text Drop",
+            textContent = text
+        )
+        filePocketItems = (listOf(item) + filePocketItems).take(25)
+        BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+        Toast.makeText(context, if (config.language == "bn") "✓ ফাইল পকেটে সেভ হয়েছে" else "✓ Saved to File Pocket", Toast.LENGTH_SHORT).show()
+    }
+
+    // Hardware Volume button triggers Custom Glassmorphic Volume Panel!
+    LaunchedEffect(volumeKeyTick) {
+        if (volumeKeyTick > 0 && config.customVolumePanelEnabled) {
+            showVolumePanel = true
+        }
+    }
+
+    // Smart Edge Lighting Glow triggers automatically whenever a new notification arrives!
+    LaunchedEffect(liveNotifications) {
+        val curKeys = liveNotifications.map { it.key }.toSet()
+        val hasNew = prevNotifKeys.isNotEmpty() && curKeys.any { it !in prevNotifKeys }
+        prevNotifKeys = curKeys
+        if (hasNew && config.edgeLightingEnabled) {
+            edgeLightActive = true
+        }
+    }
+    LaunchedEffect(edgeLightActive) {
+        if (edgeLightActive) {
+            delay(3800L)
+            edgeLightActive = false
+        }
+    }
+
+    // Smart Clipboard Listener -> Floating Preview Banner + Clipboard History
+    DisposableEffect(Unit) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val listener = ClipboardManager.OnPrimaryClipChangedListener {
+            try {
+                val clip = cm?.primaryClip
+                val txt = clip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                if (txt.isNotEmpty()) {
+                    copiedClipText = txt
+                    val entry = FilePocketItem(
+                        id = "clip_${System.currentTimeMillis()}",
+                        label = if (config.language == "bn") "কপি করা লেখা" else "Copied Text",
+                        textContent = txt
+                    )
+                    clipboardHistory = (listOf(entry) + clipboardHistory.filterNot { it.textContent == txt }).take(20)
+                }
+            } catch (_: Throwable) {}
+        }
+        try { cm?.addPrimaryClipChangedListener(listener) } catch (_: Throwable) {}
+        onDispose {
+            try { cm?.removePrimaryClipChangedListener(listener) } catch (_: Throwable) {}
+        }
+    }
+    LaunchedEffect(copiedClipText) {
+        if (!copiedClipText.isNullOrBlank()) {
+            delay(6500L)
+            copiedClipText = null
+        }
+    }
+
     fun triggerDoubleTapSleep() {
         if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 18L)
+        BharatSoundEngine.playLockChime(config.uiSoundEffectsEnabled)
         showControlCenter = false
         showNotificationCenter = false
         showAppDrawer = false
         showEdgePanel = false
         showSpotlight = false
+        showRecents = false
         showLockScreen = true
         if (config.doubleTapLockMode == 0 && BharatLockAccessibilityService.isRunning(context)) {
             if (!BharatLockAccessibilityService.lockHardwareScreen()) {
@@ -336,6 +460,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
 
     fun wakeFromSleepToLockScreen() {
         if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 16L)
+        BharatSoundEngine.playUnlockChime(config.uiSoundEffectsEnabled)
         showAodSleep = false
         showLockScreen = true
     }
@@ -371,10 +496,11 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
         }
     }
 
-    // Auto-show Super-Fast Charging Animation on charger plug-in
+    // Auto-show Super-Fast Charging Animation + Organic Charging Chord on charger plug-in
     LaunchedEffect(powerPlugTick) {
         if (powerPlugTick > 0 && config.showChargingAnimOnPlug) {
             metrics = DeviceSystemHelper.readMetrics(context)
+            BharatSoundEngine.playChargeChord(config.uiSoundEffectsEnabled)
             showChargingAnim = true
         }
     }
@@ -410,6 +536,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
     }
 
     fun openNativeApp(nativeApp: BharatNativeApp) {
+        BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
         if (nativeApp == BharatNativeApp.WALLPAPERS) {
             showWallpaperGallery = true
         } else {
@@ -422,9 +549,33 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
             showSettings = true
             return
         }
+        // Digital Wellbeing Daily App Timer Check
+        if (DailyUsageTracker.isLimitReached(context, app.packageName, config)) {
+            BharatSoundEngine.playAlertChime(config.uiSoundEffectsEnabled)
+            timerBlockedApp = app
+            return
+        }
         if (app.packageName in config.lockedPackages) {
             pendingAuth = PendingAuthAction.LaunchLockedApp(app)
             return
+        }
+        // Apply Per-App Volume Profile if configured
+        config.perAppVolumes[app.packageName]?.let { savedVol ->
+            DeviceSystemHelper.setStreamVolumeFraction(context, AudioManager.STREAM_MUSIC, savedVol)
+        }
+        // Track in Recents & Digital Wellbeing
+        recentPackages = (listOf(app.packageName) + recentPackages.filterNot { it == app.packageName }).take(14)
+        DailyUsageTracker.recordAppSessionStart(context, app.packageName)
+        // Bharat Game Mode Auto-Trigger on Games
+        if (config.gameModeAutoEnabled && isKnownGamePackage(app.packageName, config)) {
+            gameModeActive = true
+            gameModeTitle = app.label
+            System.gc()
+            Toast.makeText(
+                context,
+                if (config.language == "bn") "🎮 ভারত গেম মোড চালু: ${app.label} (RAM বুস্ট ও FPS HUD)" else "🎮 Bharat Game Mode ON: ${app.label} (RAM Boost & FPS HUD)",
+                Toast.LENGTH_SHORT
+            ).show()
         }
         if (config.useNativeBharatApps) {
             val nativeMatch = BharatNativeAppMatcher.matchPackage(app.packageName, app.label)
@@ -445,7 +596,12 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
     LaunchedEffect(config.language, config.use24HourClock) {
         while (true) {
             val now = Date()
-            val locale = if (config.language == "bn") Locale("bn", "IN") else Locale("en", "IN")
+            val locale = when (config.language) {
+                "bn" -> Locale("bn", "IN")
+                "hi" -> Locale("hi", "IN")
+                "ta" -> Locale("ta", "IN")
+                else -> Locale("en", "IN")
+            }
             val timeFmt = if (config.use24HourClock) "HH:mm" else "hh:mm"
             timeText = SimpleDateFormat(timeFmt, Locale.US).format(now)
             secondsText = SimpleDateFormat("ss", Locale.US).format(now)
@@ -454,7 +610,24 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 timerSeconds--
                 if (timerSeconds == 0) timerRunning = false
             }
-            metrics = DeviceSystemHelper.readMetrics(context)
+            val fresh = DeviceSystemHelper.readMetrics(context)
+            metrics = fresh
+            // Smart Charging Health Alerts (80% & 100%)
+            if (fresh.isCharging) {
+                if (config.smartChargeAlert80 && fresh.batteryPct == 80 && !smartAlerted80) {
+                    smartAlerted80 = true
+                    BharatSoundEngine.playAlertChime(config.uiSoundEffectsEnabled)
+                    Toast.makeText(context, if (config.language == "bn") "🔋 ৮০% চার্জ পূর্ণ! ব্যাটারি হেলথ ভালো রাখতে চার্জার খুলতে পারেন।" else "🔋 80% Optimal Charge Reached! Unplug to protect battery health.", Toast.LENGTH_LONG).show()
+                }
+                if (config.smartChargeAlert100 && fresh.batteryPct >= 100 && !smartAlerted100) {
+                    smartAlerted100 = true
+                    BharatSoundEngine.playAlertChime(config.uiSoundEffectsEnabled)
+                    Toast.makeText(context, if (config.language == "bn") "⚡ ১০০% ফুল চার্জ সম্পন্ন! চার্জার খুলে ফেলুন।" else "⚡ 100% Fully Charged! Please unplug charger.", Toast.LENGTH_LONG).show()
+                }
+            } else {
+                smartAlerted80 = false
+                smartAlerted100 = false
+            }
             delay(1000L)
         }
     }
@@ -469,7 +642,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
     val dockApps = remember(visibleApps) {
         AppRepository.pickDefaultDockApps(visibleApps)
             .filter { it.packageName != "com.android.settings" }
-            .take(3)
+            .take(4)
     }
     val folderedPackages = remember(config.folders) {
         config.folders.flatMap { it.packages }.toSet()
@@ -536,9 +709,9 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
         updateConfig(config.copy(homeItemOrder = keys))
     }
 
-    // Split ALL Home items across HorizontalPager pages (Swipe right/left for more apps!)
+    // Split ALL Home items across HorizontalPager pages (+ Minus-One Bharat Hub at Page 0 when enabled!)
     val homePages: List<List<HomeItem>> = remember(orderedHomeItems, config.gridColumns) {
-        val page0Cap = config.gridColumns * 2 // Page 0 has swipeable widgets + 2 rows of apps
+        val page0Cap = config.gridColumns * 2 // Primary Home has swipeable widgets + 2 rows of apps
         val extraCap = config.gridColumns * 4 // Additional pages have 4 full rows of apps
         val pages = mutableListOf<List<HomeItem>>()
         pages.add(orderedHomeItems.take(page0Cap))
@@ -553,12 +726,29 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
         pages
     }
 
-    val pagerState = rememberPagerState(pageCount = { homePages.size })
+    val hubOffset = if (config.bharatHubEnabled) 1 else 0
+    val totalPagerPages = homePages.size + hubOffset
+    val pagerState = rememberPagerState(initialPage = hubOffset, pageCount = { totalPagerPages })
 
-    // Strict BackHandler: closes overlays or returns to Home Page 0 — NEVER exits BharatOS!
+    LaunchedEffect(config.bharatHubEnabled) {
+        val target = if (config.bharatHubEnabled) 1 else 0
+        if (pagerState.currentPage != target) {
+            pagerState.scrollToPage(target.coerceIn(0, (totalPagerPages - 1).coerceAtLeast(0)))
+        }
+    }
+
+    // Strict BackHandler: closes overlays or returns to Primary Home — NEVER exits BharatOS!
     BackHandler(enabled = true) {
         when {
             showAodSleep -> wakeFromSleepToLockScreen()
+            timerBlockedApp != null -> timerBlockedApp = null
+            screenshotBitmap != null -> screenshotBitmap = null
+            showLiveOcr -> showLiveOcr = false
+            showFilePocket -> showFilePocket = false
+            showClipboardHistory -> showClipboardHistory = false
+            showVolumePanel -> showVolumePanel = false
+            showRecents -> showRecents = false
+            miniWindowMode != null -> miniWindowMode = null
             pendingAuth != null -> pendingAuth = null
             showExitOsDialog -> showExitOsDialog = false
             showHomeQuickMenu -> showHomeQuickMenu = false
@@ -579,19 +769,69 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
             showAppDrawer -> showAppDrawer = false
             islandExpanded -> islandExpanded = false
             editHomeMode -> { editHomeMode = false; draggingKey = null }
-            pagerState.currentPage != 0 -> scope.launch { pagerState.animateScrollToPage(0) }
+            pagerState.currentPage != hubOffset -> scope.launch { pagerState.animateScrollToPage(hubOffset) }
         }
     }
 
+    val animStiffness = (340f / config.animationSpeedScale.coerceIn(0.5f, 1.5f)).coerceIn(180f, 720f)
     val silkySpring = spring<Float>(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow
+        stiffness = animStiffness
     )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .bharatGrayscaleFilter(config.grayscaleFocusEnabled)
             .onSizeChanged { screenWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+            // Multi-Touch Gestures: 3-Finger Swipe-Down/Hold Screenshot + 2-Finger Pinch-In Home Edit!
+            .pointerInput(config.threeFingerScreenshot, editHomeMode) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var pinchStartDist = -1f
+                    var threeStartY = -1f
+                    var threeStartMs = 0L
+                    var handledMulti = false
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val pressed = ev.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) break
+                        if (handledMulti) continue
+
+                        if (pressed.size >= 3 && config.threeFingerScreenshot) {
+                            val avgY = pressed.map { it.position.y }.average().toFloat()
+                            val now = System.currentTimeMillis()
+                            if (threeStartY < 0f) {
+                                threeStartY = avgY
+                                threeStartMs = now
+                            } else {
+                                val dy = avgY - threeStartY
+                                if (dy > 92f) {
+                                    handledMulti = true
+                                    pressed.forEach { it.consume() }
+                                    triggerCaptureScreenshot(cropMode = false)
+                                } else if (now - threeStartMs > 460L && dy.absoluteValue < 55f) {
+                                    handledMulti = true
+                                    pressed.forEach { it.consume() }
+                                    triggerCaptureScreenshot(cropMode = true)
+                                }
+                            }
+                        } else if (pressed.size == 2) {
+                            val d = (pressed[0].position - pressed[1].position).getDistance()
+                            if (pinchStartDist < 0f) {
+                                pinchStartDist = d
+                            } else if (pinchStartDist - d > 78f) {
+                                handledMulti = true
+                                pressed.forEach { it.consume() }
+                                if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 18L)
+                                BharatSoundEngine.playFolderPop(config.uiSoundEffectsEnabled)
+                                editHomeMode = true
+                                showHomeQuickMenu = true
+                            }
+                        }
+                    }
+                }
+            }
             .pointerInput(Unit) {
                 var accumY = 0f
                 var startX = 0f
@@ -607,7 +847,8 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                         val anyOpen = showAppDrawer || showControlCenter || showNotificationCenter ||
                             showSettings || showWallpaperGallery || showWidgetGallery || showHomeQuickMenu ||
                             activeNativeApp != null || editHomeMode || draggingKey != null ||
-                            showLockScreen || showAodSleep || showHiddenSpace
+                            showLockScreen || showAodSleep || showHiddenSpace || showRecents ||
+                            screenshotBitmap != null || showFilePocket || showClipboardHistory || showLiveOcr
                         if (anyOpen) return@detectVerticalDragGestures
 
                         accumY += dragAmount
@@ -615,11 +856,13 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                             // Swipe UP anywhere -> Smooth All Apps Drawer!
                             triggered = true
                             if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 12L)
+                            BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
                             showAppDrawer = true
                         } else if (accumY > 64f) {
                             // Swipe DOWN: Right Half -> iOS Control Center | Left Half -> Notification Center
                             triggered = true
                             if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 12L)
+                            BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
                             if (startX >= screenWidthPx * 0.45f) {
                                 showControlCenter = true
                             } else {
@@ -630,26 +873,36 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 )
             }
     ) {
+        // Smooth iOS / HyperOS Home Depth Zoom-Out + Real-Time Android 12+ Backdrop Blur when any overlay opens!
+        val overlayOpen = showControlCenter || showNotificationCenter || showAppDrawer ||
+            showSettings || showWallpaperGallery || showWidgetGallery || showHomeQuickMenu ||
+            showEdgePanel || showHiddenSpace || expandedFolderId != null || showRecents ||
+            showFilePocket || showClipboardHistory || showLiveOcr || screenshotBitmap != null
+        val backdropBlurDp by animateDpAsState(
+            targetValue = if (overlayOpen) 16.dp else 0.dp,
+            animationSpec = tween(durationMillis = (220 * config.animationSpeedScale).toInt().coerceIn(110, 360)),
+            label = "realtime_blur"
+        )
+        val blurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && backdropBlurDp > 0.5.dp) {
+            Modifier.blur(backdropBlurDp)
+        } else Modifier
+
         // Real HD Photo Wallpaper / Gallery Photo / Animated Live Weather Backdrop
         BharatWallpaperBackdrop(
             wallpaperId = config.wallpaperId,
             weather = weather,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(blurMod),
             rev = config.customWallpaperRev
         )
 
-        // Smooth iOS / HyperOS Home Depth Zoom-Out when any overlay opens
-        val overlayOpen = showControlCenter || showNotificationCenter || showAppDrawer ||
-            showSettings || showWallpaperGallery || showWidgetGallery || showHomeQuickMenu ||
-            showEdgePanel || showHiddenSpace || expandedFolderId != null
         val homeScale by androidx.compose.animation.core.animateFloatAsState(
             targetValue = if (overlayOpen) 0.93f else 1f,
-            animationSpec = spring(dampingRatio = 0.88f, stiffness = 320f),
+            animationSpec = spring(dampingRatio = 0.88f, stiffness = animStiffness),
             label = "home_depth_scale"
         )
         val homeAlpha by androidx.compose.animation.core.animateFloatAsState(
             targetValue = if (overlayOpen) 0.65f else 1f,
-            animationSpec = spring(dampingRatio = 0.90f, stiffness = 340f),
+            animationSpec = spring(dampingRatio = 0.90f, stiffness = animStiffness),
             label = "home_depth_alpha"
         )
 
@@ -657,6 +910,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .then(blurMod)
                 .graphicsLayer {
                     scaleX = homeScale
                     scaleY = homeScale
@@ -667,59 +921,35 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 .padding(horizontal = 14.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Custom BharatOS Status Bar + Clean Dynamic Island (No 3-line Tune icon, No BharatOS heading!)
+            // Top Fully Customizable BharatOS Status Bar (Net Speed, 4 Battery Styles, Privacy Dot) + Dynamic Island
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp)
+                    .padding(horizontal = 2.dp)
             ) {
                 if (!islandExpanded) {
-                    // Left Status: Live Time (Tap -> BharatOS Notification Center)
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .clip(CircleShape)
-                            .clickable { showNotificationCenter = true }
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = timeText,
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-
-                    // Right Status: 5G + Wi-Fi + Battery % (Tap -> iOS Control Center)
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .clip(CircleShape)
-                            .clickable { showControlCenter = true }
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text("5G", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Icon(Icons.Rounded.Wifi, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                        Text(
-                            text = "${metrics.batteryPct}%",
-                            color = if (metrics.isCharging) Color(0xFF34D399) else Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
+                    BharatCustomStatusBar(
+                        config = config,
+                        timeText = timeText,
+                        secondsText = secondsText,
+                        metrics = metrics,
+                        isCameraActive = activeNativeApp == BharatNativeApp.CAMERA,
+                        onTapLeft = {
+                            BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                            showNotificationCenter = true
+                        },
+                        onTapRight = {
+                            BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                            showControlCenter = true
+                        }
+                    )
                 }
 
-                // Center Dynamic Island — Hidden completely when idle! Appears smoothly ONLY for Music, Zomato/Swiggy/Ride Live Activity, or Timer
+                // Center Dynamic Island — Hidden completely when idle! Appears smoothly ONLY for Music, Zomato/Swiggy/Ride Live Activity, Timer, or Charging Watts
                 androidx.compose.animation.AnimatedVisibility(
                     visible = hasDynamicIslandActivity,
                     modifier = Modifier.align(Alignment.TopCenter),
-                    enter = scaleIn(initialScale = 0.72f, animationSpec = spring(dampingRatio = 0.8f, stiffness = 360f)) + fadeIn(),
+                    enter = scaleIn(initialScale = 0.72f, animationSpec = spring(dampingRatio = 0.8f, stiffness = animStiffness)) + fadeIn(),
                     exit = scaleOut(targetScale = 0.72f) + fadeOut()
                 ) {
                     DynamicIslandBar(
@@ -740,7 +970,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                         },
                         onToggleTorch = {
                             val next = !torchOn
-                            if (DeviceSystemHelper.setTorch(context, next)) torchOn = next
+                            if (DeviceSystemHelper.setTorchWithLevel(context, next, config.torchBrightnessLevel)) torchOn = next
                         },
                         onToggleMono = { updateConfig(config.copy(nothingMonochrome = !config.nothingMonochrome)) },
                         onOpenSettings = { islandExpanded = false; showSettings = true }
@@ -817,7 +1047,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 label = "jiggle_deg"
             )
 
-            // Middle: Smooth Multi-Page HorizontalPager (Swipe Right/Left for More Apps + Free 2D Drag & Drop!)
+            // Middle: Smooth Multi-Page HorizontalPager (Minus-One Bharat Hub + Home Pages + Free 2D Drag & Drop!)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -838,407 +1068,441 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                         userScrollEnabled = draggingKey == null,
                         modifier = Modifier.fillMaxSize()
                     ) { pageIndex ->
-                        val pageOffset = ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction).absoluteValue
-                        val pageScale = 1f - (pageOffset.coerceIn(0f, 1f) * 0.05f)
-                        val pageAlpha = 1f - (pageOffset.coerceIn(0f, 1f) * 0.25f)
+                        if (config.bharatHubEnabled && pageIndex == 0) {
+                            BharatHubMinusOneScreen(
+                                config = config,
+                                metrics = metrics,
+                                weather = weather,
+                                pocketCount = filePocketItems.size,
+                                onUpdateNote = { updateConfig(config.copy(quickNote = it)) },
+                                onToggleGrayscaleFocus = {
+                                    BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                                    updateConfig(config.copy(grayscaleFocusEnabled = !config.grayscaleFocusEnabled))
+                                },
+                                onOpenGameMode = {
+                                    gameModeActive = !gameModeActive
+                                    gameModeTitle = if (config.language == "bn") "গেম স্পেস" else "Game Space"
+                                    BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                                },
+                                onOpenFilePocket = { showFilePocket = true },
+                                onOpenOcr = { showLiveOcr = true },
+                                onOpenMiniWindow = { miniWindowMode = MiniWindowMode.CALCULATOR },
+                                onOpenSettings = { target ->
+                                    settingsStartPage = target
+                                    showSettings = true
+                                },
+                                onRefreshMetrics = { metrics = DeviceSystemHelper.readMetrics(context) }
+                            )
+                        } else {
+                            val homeIdx = (pageIndex - hubOffset).coerceAtLeast(0)
+                            val pageOffset = ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction).absoluteValue
+                            val pageScale = 1f - (pageOffset.coerceIn(0f, 1f) * 0.05f)
+                            val pageAlpha = 1f - (pageOffset.coerceIn(0f, 1f) * 0.25f)
 
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = pageScale
-                                    scaleY = pageScale
-                                    alpha = pageAlpha
-                                }
-                                .pointerInput(config.doubleTapToLock, editHomeMode) {
-                                    detectTapGestures(
-                                        onTap = {
-                                            if (editHomeMode) {
-                                                editHomeMode = false
-                                                draggingKey = null
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        scaleX = pageScale
+                                        scaleY = pageScale
+                                        alpha = pageAlpha
+                                    }
+                                    .pointerInput(config.doubleTapToLock, editHomeMode) {
+                                        detectTapGestures(
+                                            onTap = {
+                                                if (editHomeMode) {
+                                                    editHomeMode = false
+                                                    draggingKey = null
+                                                }
+                                            },
+                                            onDoubleTap = {
+                                                if (!editHomeMode && config.doubleTapToLock) triggerDoubleTapSleep()
+                                            },
+                                            onLongPress = {
+                                                if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 18L)
+                                                BharatSoundEngine.playFolderPop(config.uiSoundEffectsEnabled)
+                                                showHomeQuickMenu = true
                                             }
+                                        )
+                                    }
+                                    .padding(horizontal = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                // Primary Home Page (homeIdx == 0) displays the Swipeable 15+ Interactive Liquid Glass Widget Deck!
+                                if (homeIdx == 0) {
+                                    HomeWidgetDeck(
+                                        config = config,
+                                        timeText = timeText,
+                                        secondsText = secondsText,
+                                        dateText = dateText,
+                                        weather = weather,
+                                        metrics = metrics,
+                                        liveMedia = liveMedia,
+                                        torchOn = torchOn,
+                                        timerSeconds = timerSeconds,
+                                        timerRunning = timerRunning,
+                                        smartWidgetPage = smartWidgetPage,
+                                        editMode = editHomeMode,
+                                        onCycleSmartStack = { smartWidgetPage = (smartWidgetPage + 1) % 3 },
+                                        onToggleTorch = {
+                                            val next = !torchOn
+                                            if (DeviceSystemHelper.setTorchWithLevel(context, next, config.torchBrightnessLevel)) torchOn = next
                                         },
-                                        onDoubleTap = {
-                                            if (!editHomeMode && config.doubleTapToLock) triggerDoubleTapSleep()
+                                        onStartTimerPreset = { sec -> timerSeconds = sec; timerRunning = true },
+                                        onToggleTimer = {
+                                            if (timerSeconds <= 0) timerSeconds = 60
+                                            timerRunning = !timerRunning
                                         },
-                                        onLongPress = {
-                                            if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 18L)
-                                            showHomeQuickMenu = true
-                                        }
+                                        onOpenLockScreen = { showLockScreen = true },
+                                        onOpenNativeApp = { openNativeApp(it) },
+                                        onOpenWidgetPicker = { showWidgetGallery = true },
+                                        onOpenClockSettings = {
+                                            settingsStartPage = "clock"
+                                            showSettings = true
+                                        },
+                                        onUpdateConfig = { updateConfig(it) },
+                                        onRefreshMetrics = { metrics = DeviceSystemHelper.readMetrics(context) }
                                     )
                                 }
-                                .padding(horizontal = 2.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            // Page 0 displays the Swipeable 14+ Interactive Liquid Glass Widget Deck!
-                            if (pageIndex == 0) {
-                                HomeWidgetDeck(
-                                    config = config,
-                                    timeText = timeText,
-                                    secondsText = secondsText,
-                                    dateText = dateText,
-                                    weather = weather,
-                                    metrics = metrics,
-                                    liveMedia = liveMedia,
-                                    torchOn = torchOn,
-                                    timerSeconds = timerSeconds,
-                                    timerRunning = timerRunning,
-                                    smartWidgetPage = smartWidgetPage,
-                                    editMode = editHomeMode,
-                                    onCycleSmartStack = { smartWidgetPage = (smartWidgetPage + 1) % 3 },
-                                    onToggleTorch = {
-                                        val next = !torchOn
-                                        if (DeviceSystemHelper.setTorch(context, next)) torchOn = next
-                                    },
-                                    onStartTimerPreset = { sec -> timerSeconds = sec; timerRunning = true },
-                                    onToggleTimer = {
-                                        if (timerSeconds <= 0) timerSeconds = 60
-                                        timerRunning = !timerRunning
-                                    },
-                                    onOpenLockScreen = { showLockScreen = true },
-                                    onOpenNativeApp = { openNativeApp(it) },
-                                    onOpenWidgetPicker = { showWidgetGallery = true },
-                                    onOpenClockSettings = {
-                                        settingsStartPage = "clock"
-                                        showSettings = true
-                                    },
-                                    onUpdateConfig = { updateConfig(it) },
-                                    onRefreshMetrics = { metrics = DeviceSystemHelper.readMetrics(context) }
-                                )
-                            }
 
-                            // === BULLETPROOF GRID-LEVEL 2D DRAG-AND-DROP HOME GRID ===
-                            val itemsOnPage = homePages.getOrElse(pageIndex) { emptyList() }
-                            val rows = itemsOnPage.chunked(config.gridColumns)
-                            val iconDp = config.appIconSizeDp.coerceIn(38, if (config.gridColumns >= 6) 46 else if (config.gridColumns == 5) 56 else 72).dp
-                            val pageStartGlobalIdx = if (pageIndex == 0) 0 else (config.gridColumns * 2) + (pageIndex - 1) * (config.gridColumns * 4)
+                                // === BULLETPROOF GRID-LEVEL 2D DRAG-AND-DROP HOME GRID ===
+                                val itemsOnPage = homePages.getOrElse(homeIdx) { emptyList() }
+                                val rows = itemsOnPage.chunked(config.gridColumns)
+                                val iconDp = config.appIconSizeDp.coerceIn(38, if (config.gridColumns >= 6) 46 else if (config.gridColumns == 5) 56 else 72).dp
+                                val pageStartGlobalIdx = if (homeIdx == 0) 0 else (config.gridColumns * 2) + (homeIdx - 1) * (config.gridColumns * 4)
 
-                            var gridW by remember(pageIndex) { mutableFloatStateOf(1f) }
-                            var gridH by remember(pageIndex) { mutableFloatStateOf(1f) }
-                            val latestPageItems by rememberUpdatedState(itemsOnPage)
-                            val latestCols by rememberUpdatedState(config.gridColumns)
-                            val latestEditMode by rememberUpdatedState(editHomeMode)
-                            val latestHaptics by rememberUpdatedState(config.hapticFeedbackEnabled)
-                            val latestPageStart by rememberUpdatedState(pageStartGlobalIdx)
-                            val latestTotalItems by rememberUpdatedState(orderedHomeItems.size)
-                            val latestPageCount by rememberUpdatedState(homePages.size)
-                            val latestCurrentPage by rememberUpdatedState(pagerState.currentPage)
+                                var gridW by remember(homeIdx) { mutableFloatStateOf(1f) }
+                                var gridH by remember(homeIdx) { mutableFloatStateOf(1f) }
+                                val latestPageItems by rememberUpdatedState(itemsOnPage)
+                                val latestCols by rememberUpdatedState(config.gridColumns)
+                                val latestEditMode by rememberUpdatedState(editHomeMode)
+                                val latestHaptics by rememberUpdatedState(config.hapticFeedbackEnabled)
+                                val latestPageStart by rememberUpdatedState(pageStartGlobalIdx)
+                                val latestTotalItems by rememberUpdatedState(orderedHomeItems.size)
+                                val latestTotalPagerPages by rememberUpdatedState(totalPagerPages)
+                                val latestHubOffset by rememberUpdatedState(hubOffset)
+                                val latestCurrentPage by rememberUpdatedState(pagerState.currentPage)
 
-                            fun handleHomeItemTap(tapped: HomeItem) {
-                                when (tapped) {
-                                    is HomeItem.Folder -> expandedFolderId = tapped.folder.id
-                                    is HomeItem.App -> handleLaunchApp(tapped.app)
-                                    is HomeItem.NativeApp -> openNativeApp(tapped.nativeApp)
-                                    HomeItem.ExitOriginalOs -> showExitOsDialog = true
-                                }
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .onSizeChanged {
-                                        gridW = it.width.toFloat().coerceAtLeast(1f)
-                                        gridH = it.height.toFloat().coerceAtLeast(1f)
+                                fun handleHomeItemTap(tapped: HomeItem) {
+                                    when (tapped) {
+                                        is HomeItem.Folder -> {
+                                            BharatSoundEngine.playFolderPop(config.uiSoundEffectsEnabled)
+                                            expandedFolderId = tapped.folder.id
+                                        }
+                                        is HomeItem.App -> handleLaunchApp(tapped.app)
+                                        is HomeItem.NativeApp -> openNativeApp(tapped.nativeApp)
+                                        HomeItem.ExitOriginalOs -> showExitOsDialog = true
                                     }
-                                    .pointerInput(pageIndex) {
-                                        awaitEachGesture {
-                                            val down = awaitFirstDown(requireUnconsumed = true)
-                                            val cols = latestCols.coerceAtLeast(1)
-                                            val count = latestPageItems.size
-                                            if (count == 0) return@awaitEachGesture
-                                            val rowCount = ((count + cols - 1) / cols).coerceAtLeast(1)
-                                            val cW = (gridW / cols).coerceAtLeast(1f)
-                                            val cH = (gridH / rowCount).coerceAtLeast(1f)
+                                }
 
-                                            val startCol = (down.position.x / cW).toInt().coerceIn(0, cols - 1)
-                                            val startRow = (down.position.y / cH).toInt().coerceIn(0, rowCount - 1)
-                                            val startItem = latestPageItems.getOrNull(startRow * cols + startCol)
-                                                ?: return@awaitEachGesture
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .onSizeChanged {
+                                            gridW = it.width.toFloat().coerceAtLeast(1f)
+                                            gridH = it.height.toFloat().coerceAtLeast(1f)
+                                        }
+                                        .pointerInput(homeIdx) {
+                                            awaitEachGesture {
+                                                val down = awaitFirstDown(requireUnconsumed = true)
+                                                val cols = latestCols.coerceAtLeast(1)
+                                                val count = latestPageItems.size
+                                                if (count == 0) return@awaitEachGesture
+                                                val rowCount = ((count + cols - 1) / cols).coerceAtLeast(1)
+                                                val cW = (gridW / cols).coerceAtLeast(1f)
+                                                val cH = (gridH / rowCount).coerceAtLeast(1f)
 
-                                            val slop = viewConfiguration.touchSlop
-                                            var curPos = down.position
-                                            var startedDrag = false
+                                                val startCol = (down.position.x / cW).toInt().coerceIn(0, cols - 1)
+                                                val startRow = (down.position.y / cH).toInt().coerceIn(0, rowCount - 1)
+                                                val startItem = latestPageItems.getOrNull(startRow * cols + startCol)
+                                                    ?: return@awaitEachGesture
 
-                                            if (latestEditMode) {
-                                                // In Jiggle Edit Mode: moving slightly starts instant drag; short tap opens options
-                                                val outcome = withTimeoutOrNull(180L) {
-                                                    var res: Boolean? = null
-                                                    while (res == null) {
-                                                        val ev = awaitPointerEvent()
-                                                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                                        if (!ch.pressed) {
-                                                            res = false
-                                                        } else if ((ch.position - down.position).getDistance() > slop * 0.45f) {
-                                                            curPos = ch.position
-                                                            ch.consume()
-                                                            res = true
+                                                val slop = viewConfiguration.touchSlop
+                                                var curPos = down.position
+                                                var startedDrag = false
+
+                                                if (latestEditMode) {
+                                                    val outcome = withTimeoutOrNull(180L) {
+                                                        var res: Boolean? = null
+                                                        while (res == null) {
+                                                            val ev = awaitPointerEvent()
+                                                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                            if (!ch.pressed) {
+                                                                res = false
+                                                            } else if ((ch.position - down.position).getDistance() > slop * 0.45f) {
+                                                                curPos = ch.position
+                                                                ch.consume()
+                                                                res = true
+                                                            }
                                                         }
+                                                        res
                                                     }
-                                                    res
-                                                }
-                                                startedDrag = outcome != false
-                                            } else {
-                                                // Normal Mode: hold 260ms to lift & drag freely; quick tap opens app; quick swipe flips pages!
-                                                val outcome = withTimeoutOrNull(260L) {
-                                                    var res: String? = null
-                                                    while (res == null) {
-                                                        val ev = awaitPointerEvent()
-                                                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                                        if (!ch.pressed) {
-                                                            res = "tap"
-                                                        } else if ((ch.position - down.position).getDistance() > slop) {
-                                                            res = "scroll"
+                                                    startedDrag = outcome != false
+                                                } else {
+                                                    val outcome = withTimeoutOrNull(260L) {
+                                                        var res: String? = null
+                                                        while (res == null) {
+                                                            val ev = awaitPointerEvent()
+                                                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                            if (!ch.pressed) {
+                                                                res = "tap"
+                                                            } else if ((ch.position - down.position).getDistance() > slop) {
+                                                                res = "scroll"
+                                                            }
                                                         }
+                                                        res
                                                     }
-                                                    res
-                                                }
-                                                when (outcome) {
-                                                    "tap" -> {
-                                                        handleHomeItemTap(startItem)
-                                                        return@awaitEachGesture
+                                                    when (outcome) {
+                                                        "tap" -> {
+                                                            handleHomeItemTap(startItem)
+                                                            return@awaitEachGesture
+                                                        }
+                                                        "scroll" -> return@awaitEachGesture
+                                                        else -> startedDrag = true
                                                     }
-                                                    "scroll" -> return@awaitEachGesture
-                                                    else -> startedDrag = true
                                                 }
-                                            }
 
-                                            if (!startedDrag) {
-                                                if (startItem is HomeItem.App) contextMenuApp = startItem.app
-                                                return@awaitEachGesture
-                                            }
-
-                                            // === ACTIVE 2D DRAG (STAYS ALIVE ACROSS ALL SWAPS!) ===
-                                            editHomeMode = true
-                                            draggingKey = startItem.stableKey
-                                            dragFingerOffset = curPos
-                                            dragTotalY = 0f
-                                            if (latestHaptics) DeviceSystemHelper.vibrateHaptic(context, 24L)
-
-                                            var lastPos = curPos
-                                            var lastPageHopAt = 0L
-                                            while (true) {
-                                                val ev = awaitPointerEvent()
-                                                val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                                if (!ch.pressed) {
-                                                    val uninstallNow = draggingKey?.startsWith("app:") == true && dragTotalY < -115f
-                                                    if (uninstallNow && startItem is HomeItem.App) {
-                                                        AppRepository.requestUninstall(context, startItem.app.packageName)
-                                                    }
-                                                    draggingKey = null
-                                                    dragTotalY = 0f
-                                                    break
+                                                if (!startedDrag) {
+                                                    if (startItem is HomeItem.App) contextMenuApp = startItem.app
+                                                    return@awaitEachGesture
                                                 }
-                                                val delta = ch.position - lastPos
-                                                lastPos = ch.position
-                                                curPos = ch.position
+
+                                                // === ACTIVE 2D DRAG (STAYS ALIVE ACROSS ALL SWAPS!) ===
+                                                editHomeMode = true
+                                                draggingKey = startItem.stableKey
                                                 dragFingerOffset = curPos
-                                                dragTotalY += delta.y
-                                                ch.consume()
+                                                dragTotalY = 0f
+                                                if (latestHaptics) DeviceSystemHelper.vibrateHaptic(context, 24L)
 
-                                                val nowMs = System.currentTimeMillis()
-                                                // Cross-page edge drag hop (hold near far left/right edge)
-                                                if (curPos.x > gridW - 36f && latestCurrentPage < latestPageCount - 1 && nowMs - lastPageHopAt > 650L) {
-                                                    lastPageHopAt = nowMs
-                                                    val targetIdx = (latestPageStart + latestPageItems.size).coerceAtMost(latestTotalItems - 1)
-                                                    moveHomeItemToSlot(startItem.stableKey, targetIdx)
-                                                    scope.launch { pagerState.animateScrollToPage((latestCurrentPage + 1).coerceAtMost(latestPageCount - 1)) }
-                                                } else if (curPos.x < 36f && latestCurrentPage > 0 && nowMs - lastPageHopAt > 650L) {
-                                                    lastPageHopAt = nowMs
-                                                    val targetIdx = (latestPageStart - 1).coerceAtLeast(0)
-                                                    moveHomeItemToSlot(startItem.stableKey, targetIdx)
-                                                    scope.launch { pagerState.animateScrollToPage((latestCurrentPage - 1).coerceAtLeast(0)) }
-                                                } else if (dragTotalY > -110f) {
-                                                    // Live 2D grid slot calculation across ALL columns & rows!
-                                                    val liveCols = latestCols.coerceAtLeast(1)
-                                                    val liveCount = latestPageItems.size.coerceAtLeast(1)
-                                                    val liveRows = ((liveCount + liveCols - 1) / liveCols).coerceAtLeast(1)
-                                                    val liveCW = (gridW / liveCols).coerceAtLeast(1f)
-                                                    val liveCH = (gridH / liveRows).coerceAtLeast(1f)
-                                                    val tCol = (curPos.x / liveCW).toInt().coerceIn(0, liveCols - 1)
-                                                    val tRow = (curPos.y / liveCH).toInt().coerceIn(0, liveRows - 1)
-                                                    val tLocal = (tRow * liveCols + tCol).coerceIn(0, liveCount - 1)
-                                                    val curLocal = latestPageItems.indexOfFirst { it.stableKey == startItem.stableKey }
-                                                    if (curLocal >= 0 && tLocal != curLocal) {
-                                                        moveHomeItemToSlot(startItem.stableKey, latestPageStart + tLocal)
+                                                var lastPos = curPos
+                                                var lastPageHopAt = 0L
+                                                while (true) {
+                                                    val ev = awaitPointerEvent()
+                                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!ch.pressed) {
+                                                        val uninstallNow = draggingKey?.startsWith("app:") == true && dragTotalY < -115f
+                                                        if (uninstallNow && startItem is HomeItem.App) {
+                                                            AppRepository.requestUninstall(context, startItem.app.packageName)
+                                                        }
+                                                        draggingKey = null
+                                                        dragTotalY = 0f
+                                                        break
+                                                    }
+                                                    val delta = ch.position - lastPos
+                                                    lastPos = ch.position
+                                                    curPos = ch.position
+                                                    dragFingerOffset = curPos
+                                                    dragTotalY += delta.y
+                                                    ch.consume()
+
+                                                    val nowMs = System.currentTimeMillis()
+                                                    // Cross-page edge drag hop (never hops into Minus-One Bharat Hub!)
+                                                    if (curPos.x > gridW - 36f && latestCurrentPage < latestTotalPagerPages - 1 && nowMs - lastPageHopAt > 650L) {
+                                                        lastPageHopAt = nowMs
+                                                        val targetIdx = (latestPageStart + latestPageItems.size).coerceAtMost(latestTotalItems - 1)
+                                                        moveHomeItemToSlot(startItem.stableKey, targetIdx)
+                                                        scope.launch { pagerState.animateScrollToPage((latestCurrentPage + 1).coerceAtMost(latestTotalPagerPages - 1)) }
+                                                    } else if (curPos.x < 36f && latestCurrentPage > latestHubOffset && nowMs - lastPageHopAt > 650L) {
+                                                        lastPageHopAt = nowMs
+                                                        val targetIdx = (latestPageStart - 1).coerceAtLeast(0)
+                                                        moveHomeItemToSlot(startItem.stableKey, targetIdx)
+                                                        scope.launch { pagerState.animateScrollToPage((latestCurrentPage - 1).coerceAtLeast(latestHubOffset)) }
+                                                    } else if (dragTotalY > -110f) {
+                                                        val liveCols = latestCols.coerceAtLeast(1)
+                                                        val liveCount = latestPageItems.size.coerceAtLeast(1)
+                                                        val liveRows = ((liveCount + liveCols - 1) / liveCols).coerceAtLeast(1)
+                                                        val liveCW = (gridW / liveCols).coerceAtLeast(1f)
+                                                        val liveCH = (gridH / liveRows).coerceAtLeast(1f)
+                                                        val tCol = (curPos.x / liveCW).toInt().coerceIn(0, liveCols - 1)
+                                                        val tRow = (curPos.y / liveCH).toInt().coerceIn(0, liveRows - 1)
+                                                        val tLocal = (tRow * liveCols + tCol).coerceIn(0, liveCount - 1)
+                                                        val curLocal = latestPageItems.indexOfFirst { it.stableKey == startItem.stableKey }
+                                                        if (curLocal >= 0 && tLocal != curLocal) {
+                                                            moveHomeItemToSlot(startItem.stableKey, latestPageStart + tLocal)
+                                                        }
                                                     }
                                                 }
                                             }
                                         }
-                                    }
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    rows.forEach { rowItems ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            for (colIdx in 0 until config.gridColumns) {
-                                                val item = rowItems.getOrNull(colIdx)
-                                                val isBeingDragged = item != null && draggingKey == item.stableKey
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        rows.forEach { rowItems ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                for (colIdx in 0 until config.gridColumns) {
+                                                    val item = rowItems.getOrNull(colIdx)
+                                                    val isBeingDragged = item != null && draggingKey == item.stableKey
 
-                                                Box(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .graphicsLayer {
-                                                            alpha = if (isBeingDragged) 0.22f else 1f
-                                                            rotationZ = if (editHomeMode && !isBeingDragged) jiggleAngle else 0f
-                                                        }
-                                                        .then(
-                                                            if (isBeingDragged) Modifier
-                                                                .clip(RoundedCornerShape(18.dp))
-                                                                .border(1.5.dp, Color(0xFFFF9933).copy(alpha = 0.85f), RoundedCornerShape(18.dp))
-                                                            else Modifier
-                                                        ),
-                                                    contentAlignment = Alignment.TopCenter
-                                                ) {
-                                                    when (item) {
-                                                        is HomeItem.Folder -> {
-                                                            HomeFolderCell(
-                                                                folder = item.folder,
-                                                                allApps = visibleApps,
-                                                                nothingMono = config.nothingMonochrome,
-                                                                config = config,
-                                                                iconSize = iconDp,
-                                                                enableInternalClick = false,
-                                                                onClick = {}
-                                                            )
-                                                        }
-                                                        is HomeItem.App -> {
-                                                            Box(contentAlignment = Alignment.TopCenter) {
-                                                                AppIconCell(
-                                                                    app = item.app,
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .graphicsLayer {
+                                                                alpha = if (isBeingDragged) 0.22f else 1f
+                                                                rotationZ = if (editHomeMode && !isBeingDragged) jiggleAngle else 0f
+                                                            }
+                                                            .then(
+                                                                if (isBeingDragged) Modifier
+                                                                    .clip(RoundedCornerShape(18.dp))
+                                                                    .border(1.5.dp, Color(0xFFFF9933).copy(alpha = 0.85f), RoundedCornerShape(18.dp))
+                                                                else Modifier
+                                                            ),
+                                                        contentAlignment = Alignment.TopCenter
+                                                    ) {
+                                                        when (item) {
+                                                            is HomeItem.Folder -> {
+                                                                HomeFolderCell(
+                                                                    folder = item.folder,
+                                                                    allApps = visibleApps,
+                                                                    nothingMono = config.nothingMonochrome,
+                                                                    config = config,
+                                                                    iconSize = iconDp,
+                                                                    enableInternalClick = false,
+                                                                    onLaunchDirectApp = if (item.folder.enlarged && !editHomeMode) { { handleLaunchApp(it) } } else null,
+                                                                    onClick = { expandedFolderId = item.folder.id }
+                                                                )
+                                                            }
+                                                            is HomeItem.App -> {
+                                                                val timerExpired = DailyUsageTracker.isLimitReached(context, item.app.packageName, config)
+                                                                Box(contentAlignment = Alignment.TopCenter) {
+                                                                    AppIconCell(
+                                                                        app = item.app,
+                                                                        nothingMono = config.nothingMonochrome,
+                                                                        showLabel = config.showAppLabels,
+                                                                        iconSize = iconDp,
+                                                                        iconShapeMode = config.iconShapeMode,
+                                                                        iconThemeMode = config.iconThemeMode,
+                                                                        iconInnerScale = config.iconInnerScale,
+                                                                        labelSizeSp = config.iconLabelSizeSp,
+                                                                        accentColor = accentCol,
+                                                                        glassConfig = config,
+                                                                        enableInternalClick = false,
+                                                                        unreadCount = if (item.app.packageName == "com.android.settings") 0 else (unreadCountsByPkg[item.app.packageName] ?: 0),
+                                                                        badgeStyle = config.notifBadgeStyle,
+                                                                        forceGrayscale = timerExpired,
+                                                                        customLabel = config.customAppLabels[item.app.packageName],
+                                                                        onClick = {},
+                                                                        onLongClick = {}
+                                                                    )
+                                                                    if (editHomeMode && !isBeingDragged) {
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .align(Alignment.TopStart)
+                                                                                .offset(x = 2.dp, y = (-2).dp)
+                                                                                .size(22.dp)
+                                                                                .clip(CircleShape)
+                                                                                .background(Color(0xFFEF4444))
+                                                                                .border(1.5.dp, Color.White, CircleShape)
+                                                                                .clickable { AppRepository.requestUninstall(context, item.app.packageName) },
+                                                                            contentAlignment = Alignment.Center
+                                                                        ) {
+                                                                            Icon(Icons.Rounded.Close, contentDescription = "Uninstall", tint = Color.White, modifier = Modifier.size(13.dp))
+                                                                        }
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .align(Alignment.TopEnd)
+                                                                                .offset(x = (-2).dp, y = (-2).dp)
+                                                                                .size(22.dp)
+                                                                                .clip(CircleShape)
+                                                                                .background(Color(0xCC111827))
+                                                                                .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                                                                                .clickable { contextMenuApp = item.app },
+                                                                            contentAlignment = Alignment.Center
+                                                                        ) {
+                                                                            Icon(Icons.Rounded.MoreHoriz, contentDescription = "Options", tint = Color.White, modifier = Modifier.size(13.dp))
+                                                                        }
+                                                                    } else if (item.app.packageName == "com.android.settings" && availableOtaUpdate?.isUpdateAvailable == true) {
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .align(Alignment.TopEnd)
+                                                                                .offset(x = (-4).dp, y = (-2).dp)
+                                                                                .size(19.dp)
+                                                                                .clip(CircleShape)
+                                                                                .background(Color(0xFFEF4444))
+                                                                                .border(1.5.dp, Color.White, CircleShape),
+                                                                            contentAlignment = Alignment.Center
+                                                                        ) {
+                                                                            Text("1", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black, lineHeight = 10.sp)
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                            is HomeItem.NativeApp -> {
+                                                                BharatNativeAppTile(
+                                                                    nativeApp = item.nativeApp,
                                                                     nothingMono = config.nothingMonochrome,
                                                                     showLabel = config.showAppLabels,
                                                                     iconSize = iconDp,
                                                                     iconShapeMode = config.iconShapeMode,
-                                                                    iconThemeMode = config.iconThemeMode,
-                                                                    iconInnerScale = config.iconInnerScale,
-                                                                    labelSizeSp = config.iconLabelSizeSp,
-                                                                    accentColor = accentCol,
-                                                                    glassConfig = config,
+                                                                    lang = config.language,
+                                                                    config = config,
                                                                     enableInternalClick = false,
-                                                                    onClick = {},
-                                                                    onLongClick = {}
+                                                                    onClick = {}
                                                                 )
-                                                                if (editHomeMode && !isBeingDragged) {
-                                                                    // 1-Tap Direct Uninstall Badge (Top-Left)
-                                                                    Box(
-                                                                        modifier = Modifier
-                                                                            .align(Alignment.TopStart)
-                                                                            .offset(x = 2.dp, y = (-2).dp)
-                                                                            .size(22.dp)
-                                                                            .clip(CircleShape)
-                                                                            .background(Color(0xFFEF4444))
-                                                                            .border(1.5.dp, Color.White, CircleShape)
-                                                                            .clickable { AppRepository.requestUninstall(context, item.app.packageName) },
-                                                                        contentAlignment = Alignment.Center
-                                                                    ) {
-                                                                        Icon(Icons.Rounded.Close, contentDescription = "Uninstall", tint = Color.White, modifier = Modifier.size(13.dp))
-                                                                    }
-                                                                    // Options Badge (Lock / Hide / Folder)
-                                                                    Box(
-                                                                        modifier = Modifier
-                                                                            .align(Alignment.TopEnd)
-                                                                            .offset(x = (-2).dp, y = (-2).dp)
-                                                                            .size(22.dp)
-                                                                            .clip(CircleShape)
-                                                                            .background(Color(0xCC111827))
-                                                                            .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
-                                                                            .clickable { contextMenuApp = item.app },
-                                                                        contentAlignment = Alignment.Center
-                                                                    ) {
-                                                                        Icon(Icons.Rounded.MoreHoriz, contentDescription = "Options", tint = Color.White, modifier = Modifier.size(13.dp))
-                                                                    }
-                                                                } else if (item.app.packageName == "com.android.settings" && availableOtaUpdate?.isUpdateAvailable == true) {
-                                                                    // Settings Icon Red Dot Update Notification Badge
-                                                                    Box(
-                                                                        modifier = Modifier
-                                                                            .align(Alignment.TopEnd)
-                                                                            .offset(x = (-4).dp, y = (-2).dp)
-                                                                            .size(19.dp)
-                                                                            .clip(CircleShape)
-                                                                            .background(Color(0xFFEF4444))
-                                                                            .border(1.5.dp, Color.White, CircleShape),
-                                                                        contentAlignment = Alignment.Center
-                                                                    ) {
-                                                                        Text("1", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black, lineHeight = 10.sp)
-                                                                    }
-                                                                }
                                                             }
+                                                            HomeItem.ExitOriginalOs -> {
+                                                                ExitOsAppTile(
+                                                                    nothingMono = config.nothingMonochrome,
+                                                                    showLabel = config.showAppLabels,
+                                                                    iconSize = iconDp,
+                                                                    iconShapeMode = config.iconShapeMode,
+                                                                    lang = config.language,
+                                                                    config = config,
+                                                                    enableInternalClick = false,
+                                                                    onClick = {}
+                                                                )
+                                                            }
+                                                            null -> Spacer(modifier = Modifier.size(iconDp))
                                                         }
-                                                        is HomeItem.NativeApp -> {
-                                                            BharatNativeAppTile(
-                                                                nativeApp = item.nativeApp,
-                                                                nothingMono = config.nothingMonochrome,
-                                                                showLabel = config.showAppLabels,
-                                                                iconSize = iconDp,
-                                                                iconShapeMode = config.iconShapeMode,
-                                                                lang = config.language,
-                                                                config = config,
-                                                                enableInternalClick = false,
-                                                                onClick = {}
-                                                            )
-                                                        }
-                                                        HomeItem.ExitOriginalOs -> {
-                                                            ExitOsAppTile(
-                                                                nothingMono = config.nothingMonochrome,
-                                                                showLabel = config.showAppLabels,
-                                                                iconSize = iconDp,
-                                                                iconShapeMode = config.iconShapeMode,
-                                                                lang = config.language,
-                                                                config = config,
-                                                                enableInternalClick = false,
-                                                                onClick = {}
-                                                            )
-                                                        }
-                                                        null -> Spacer(modifier = Modifier.size(iconDp))
                                                     }
                                                 }
                                             }
                                         }
                                     }
-                                }
 
-                                // Floating Elevated Drag Icon tracking finger pixel-for-pixel in 360°!
-                                val floatingItem = draggingKey?.let { key -> orderedHomeItems.firstOrNull { it.stableKey == key } }
-                                if (floatingItem != null && pagerState.currentPage == pageIndex) {
-                                    val halfPx = ((config.appIconSizeDp + 16) * density) / 2f
-                                    Box(
-                                        modifier = Modifier
-                                            .zIndex(99f)
-                                            .width((config.appIconSizeDp + 24).dp)
-                                            .graphicsLayer {
-                                                translationX = dragFingerOffset.x - halfPx
-                                                translationY = dragFingerOffset.y - halfPx
-                                                scaleX = 1.18f
-                                                scaleY = 1.18f
+                                    // Floating Elevated Drag Icon tracking finger pixel-for-pixel in 360°!
+                                    val floatingItem = draggingKey?.let { key -> orderedHomeItems.firstOrNull { it.stableKey == key } }
+                                    if (floatingItem != null && pagerState.currentPage == pageIndex) {
+                                        val halfPx = ((config.appIconSizeDp + 16) * density) / 2f
+                                        Box(
+                                            modifier = Modifier
+                                                .zIndex(99f)
+                                                .width((config.appIconSizeDp + 24).dp)
+                                                .graphicsLayer {
+                                                    translationX = dragFingerOffset.x - halfPx
+                                                    translationY = dragFingerOffset.y - halfPx
+                                                    scaleX = 1.18f
+                                                    scaleY = 1.18f
+                                                }
+                                                .liquidGlass(config, RoundedCornerShape(22.dp), borderWidth = 1.5.dp)
+                                                .padding(4.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            when (floatingItem) {
+                                                is HomeItem.Folder -> HomeFolderCell(floatingItem.folder, visibleApps, config.nothingMonochrome, config, iconDp, enableInternalClick = false, onClick = {})
+                                                is HomeItem.App -> AppIconCell(
+                                                    app = floatingItem.app,
+                                                    nothingMono = config.nothingMonochrome,
+                                                    showLabel = config.showAppLabels,
+                                                    iconSize = iconDp,
+                                                    iconShapeMode = config.iconShapeMode,
+                                                    iconThemeMode = config.iconThemeMode,
+                                                    iconInnerScale = config.iconInnerScale,
+                                                    labelSizeSp = config.iconLabelSizeSp,
+                                                    accentColor = accentCol,
+                                                    glassConfig = config,
+                                                    enableInternalClick = false,
+                                                    customLabel = config.customAppLabels[floatingItem.app.packageName],
+                                                    onClick = {},
+                                                    onLongClick = {}
+                                                )
+                                                is HomeItem.NativeApp -> BharatNativeAppTile(floatingItem.nativeApp, config.nothingMonochrome, config.showAppLabels, iconDp, config.iconShapeMode, config.language, config, enableInternalClick = false, onClick = {})
+                                                HomeItem.ExitOriginalOs -> ExitOsAppTile(config.nothingMonochrome, config.showAppLabels, iconDp, config.iconShapeMode, config.language, config, enableInternalClick = false, onClick = {})
                                             }
-                                            .liquidGlass(config, RoundedCornerShape(22.dp), borderWidth = 1.5.dp)
-                                            .padding(4.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        when (floatingItem) {
-                                            is HomeItem.Folder -> HomeFolderCell(floatingItem.folder, visibleApps, config.nothingMonochrome, config, iconDp, enableInternalClick = false, onClick = {})
-                                            is HomeItem.App -> AppIconCell(
-                                                app = floatingItem.app,
-                                                nothingMono = config.nothingMonochrome,
-                                                showLabel = config.showAppLabels,
-                                                iconSize = iconDp,
-                                                iconShapeMode = config.iconShapeMode,
-                                                iconThemeMode = config.iconThemeMode,
-                                                iconInnerScale = config.iconInnerScale,
-                                                labelSizeSp = config.iconLabelSizeSp,
-                                                accentColor = accentCol,
-                                                glassConfig = config,
-                                                enableInternalClick = false,
-                                                onClick = {},
-                                                onLongClick = {}
-                                            )
-                                            is HomeItem.NativeApp -> BharatNativeAppTile(floatingItem.nativeApp, config.nothingMonochrome, config.showAppLabels, iconDp, config.iconShapeMode, config.language, config, enableInternalClick = false, onClick = {})
-                                            HomeItem.ExitOriginalOs -> ExitOsAppTile(config.nothingMonochrome, config.showAppLabels, iconDp, config.iconShapeMode, config.language, config, enableInternalClick = false, onClick = {})
                                         }
                                     }
                                 }
@@ -1248,21 +1512,22 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 }
             }
 
-            // Bottom: Clean iOS Page Dots + Liquid / Frosted Glass Dock
+            // Bottom: Clean iOS Page Dots + 4-5 Slot Liquid Glass Dock + iOS Recents Gesture Bar
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Smooth iOS Page Indicator Dots
+                // Smooth iOS Page Indicator Dots (Saffron dot marks Minus-One Bharat Hub!)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    repeat(homePages.size) { i ->
+                    repeat(totalPagerPages) { i ->
                         val active = pagerState.currentPage == i
+                        val isHubDot = config.bharatHubEnabled && i == 0
                         val dotWidth by animateDpAsState(
                             targetValue = if (active) 18.dp else 6.dp,
-                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            animationSpec = spring(stiffness = animStiffness),
                             label = "page_dot"
                         )
                         Box(
@@ -1270,26 +1535,38 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                                 .height(6.dp)
                                 .width(dotWidth)
                                 .clip(CircleShape)
-                                .background(if (active) Color.White else Color.White.copy(alpha = 0.36f))
+                                .background(
+                                    when {
+                                        active && isHubDot -> Color(0xFFFF9933)
+                                        active -> Color.White
+                                        isHubDot -> Color(0xFFFF9933).copy(alpha = 0.55f)
+                                        else -> Color.White.copy(alpha = 0.36f)
+                                    }
+                                )
                                 .clickable { scope.launch { pagerState.animateScrollToPage(i) } }
                         )
                     }
                 }
 
-                // Liquid / Frosted Glass Dock (BharatOS Native Phone, Camera, BharatStore & Settings!)
-                val dockIconDp = config.appIconSizeDp.coerceIn(44, 60).dp
+                // Liquid / Frosted Glass Dock (4 or 5 Apps!)
+                val dockIconDp = config.appIconSizeDp.coerceIn(42, if (config.dockSlotCount >= 5) 50 else 58).dp
                 val dockShape = resolveAppIconShape(config.iconShapeMode, config.nothingMonochrome || config.iconThemeMode == 3)
                 val dockAccent = OS_ACCENT_COLORS.getOrElse(config.accentColorIndex) { Color(0xFFFF9933) }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .liquidGlass(config, RoundedCornerShape(config.glassCornerRadiusDp.coerceIn(22, 34).dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceAround,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (config.useNativeBharatApps) {
-                        listOf(BharatNativeApp.PHONE, BharatNativeApp.CAMERA, BharatNativeApp.STORE).forEach { nativeApp ->
+                        val nativeDock = if (config.dockSlotCount >= 5) {
+                            listOf(BharatNativeApp.PHONE, BharatNativeApp.CAMERA, BharatNativeApp.GALLERY, BharatNativeApp.STORE)
+                        } else {
+                            listOf(BharatNativeApp.PHONE, BharatNativeApp.CAMERA, BharatNativeApp.STORE)
+                        }
+                        nativeDock.forEach { nativeApp ->
                             BharatNativeAppTile(
                                 nativeApp = nativeApp,
                                 nothingMono = config.nothingMonochrome,
@@ -1302,7 +1579,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                             )
                         }
                     } else {
-                        dockApps.forEach { app ->
+                        dockApps.take((config.dockSlotCount - 1).coerceIn(3, 4)).forEach { app ->
                             AppIconCell(
                                 app = app,
                                 nothingMono = config.nothingMonochrome,
@@ -1313,6 +1590,8 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                                 iconInnerScale = config.iconInnerScale,
                                 accentColor = dockAccent,
                                 glassConfig = config,
+                                unreadCount = unreadCountsByPkg[app.packageName] ?: 0,
+                                badgeStyle = config.notifBadgeStyle,
                                 onClick = { handleLaunchApp(app) },
                                 onLongClick = { editHomeMode = true }
                             )
@@ -1334,6 +1613,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                                         .border(1.dp, Color.White.copy(alpha = 0.25f), dockShape)
                                 )
                                 .clickable {
+                                    BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
                                     settingsStartPage = null
                                     showSettings = true
                                 },
@@ -1363,19 +1643,56 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                         }
                     }
                 }
+
+                // Sleek iOS Gesture Pill Bar (Tap or Drag Up -> iOS Card-Style Recent Apps & RAM Cleaner!)
+                Box(
+                    modifier = Modifier
+                        .width(124.dp)
+                        .height(14.dp)
+                        .pointerInput(Unit) {
+                            var dy = 0f
+                            detectVerticalDragGestures(
+                                onDragStart = { dy = 0f },
+                                onVerticalDrag = { _, amt ->
+                                    dy += amt
+                                    if (dy < -24f) {
+                                        dy = 0f
+                                        BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                                        showRecents = true
+                                    }
+                                }
+                            )
+                        }
+                        .clickable {
+                            BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                            showRecents = true
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(104.dp)
+                            .height(4.5.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.55f))
+                    )
+                }
             }
         }
 
-        // Samsung One UI Right-Edge Handle
+        // Smart Sidebar Right-Edge Handle (Tap or Drag Left -> Translucent Smart Sidebar!)
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(bottom = 60.dp)
-                .width(7.dp)
-                .height(86.dp)
+                .width(10.dp)
+                .height(92.dp)
                 .clip(RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp))
-                .background(Color.White.copy(alpha = 0.42f))
-                .clickable { showEdgePanel = true }
+                .background(Color.White.copy(alpha = 0.45f))
+                .clickable {
+                    BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                    showEdgePanel = true
+                }
         )
 
         // ================= SILKY SPRING OVERLAYS =================
@@ -1383,13 +1700,15 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
             visible = showAppDrawer,
             enter = slideInVertically(
                 initialOffsetY = { it / 2 },
-                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = animStiffness)
             ) + fadeIn(),
             exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
         ) {
             AppDrawerOverlay(
                 apps = visibleApps,
                 config = config,
+                unreadCounts = unreadCountsByPkg,
+                onToggleCategoryMode = { cat -> updateConfig(config.copy(drawerCategoryMode = cat)) },
                 onLaunchApp = { handleLaunchApp(it) },
                 onLongClickApp = { contextMenuApp = it },
                 onDismiss = { showAppDrawer = false }
@@ -1404,6 +1723,11 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
             SpotlightSearchOverlay(
                 apps = visibleApps,
                 config = config,
+                unreadCounts = unreadCountsByPkg,
+                onOpenSettingsPage = { pageKey ->
+                    settingsStartPage = pageKey
+                    showSettings = true
+                },
                 onLaunchApp = { handleLaunchApp(it) },
                 onLongClickApp = { contextMenuApp = it },
                 onDismiss = { showSpotlight = false }
@@ -1412,20 +1736,35 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
 
         AnimatedVisibility(
             visible = showEdgePanel,
-            enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+            enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = spring(stiffness = animStiffness)) + fadeIn(),
             exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut()
         ) {
-            EdgePanelOverlay(
+            SmartSidebarOverlay(
                 apps = visibleApps,
                 config = config,
                 torchOn = torchOn,
+                gameModeActive = gameModeActive,
                 onToggleTorch = {
                     val next = !torchOn
-                    if (DeviceSystemHelper.setTorch(context, next)) torchOn = next
+                    if (DeviceSystemHelper.setTorchWithLevel(context, next, config.torchBrightnessLevel)) torchOn = next
                 },
-                onUpdateNote = { updateConfig(config.copy(quickNote = it)) },
+                onCycleTorchLevel = {
+                    val nextLvl = (config.torchBrightnessLevel % 3) + 1
+                    updateConfig(config.copy(torchBrightnessLevel = nextLvl))
+                    if (torchOn) DeviceSystemHelper.setTorchWithLevel(context, true, nextLvl)
+                },
+                onTakeScreenshot = { triggerCaptureScreenshot(cropMode = false) },
+                onTakePartialScreenshot = { triggerCaptureScreenshot(cropMode = true) },
+                onOpenMiniWindow = { mode -> miniWindowMode = mode },
+                onOpenFilePocket = { showFilePocket = true },
+                onOpenClipboard = { showClipboardHistory = true },
+                onOpenLiveOcr = { showLiveOcr = true },
+                onOpenRecents = { showRecents = true },
+                onToggleGameMode = {
+                    gameModeActive = !gameModeActive
+                    gameModeTitle = if (config.language == "bn") "ভারত গেম স্পেস" else "Bharat Game Space"
+                },
                 onLaunchApp = { handleLaunchApp(it) },
-                onOpenSettings = { showSettings = true },
                 onDismiss = { showEdgePanel = false }
             )
         }
@@ -1434,7 +1773,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
             visible = showControlCenter,
             enter = slideInVertically(
                 initialOffsetY = { -it / 4 },
-                animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f)
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = animStiffness)
             ) + scaleIn(initialScale = 0.94f, animationSpec = silkySpring) + fadeIn(),
             exit = slideOutVertically(targetOffsetY = { -it / 4 }) + scaleOut(targetScale = 0.94f) + fadeOut()
         ) {
@@ -1455,7 +1794,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 },
                 onToggleTorch = {
                     val next = !torchOn
-                    if (DeviceSystemHelper.setTorch(context, next)) torchOn = next
+                    if (DeviceSystemHelper.setTorchWithLevel(context, next, config.torchBrightnessLevel)) torchOn = next
                 },
                 onToggleRotationLock = { rotationLocked = !rotationLocked },
                 onToggleMono = { updateConfig(config.copy(nothingMonochrome = !config.nothingMonochrome)) },
@@ -1485,7 +1824,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
             visible = showNotificationCenter,
             enter = slideInVertically(
                 initialOffsetY = { -it / 4 },
-                animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f)
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = animStiffness)
             ) + fadeIn(),
             exit = slideOutVertically(targetOffsetY = { -it / 4 }) + fadeOut()
         ) {
@@ -1498,6 +1837,31 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 config = config,
                 onOpenControlCenter = { showControlCenter = true },
                 onDismiss = { showNotificationCenter = false }
+            )
+        }
+
+        // iOS Card-Style Recent Apps Multitasking Switcher + RAM Cleaner + Dual Apps!
+        AnimatedVisibility(
+            visible = showRecents,
+            enter = fadeIn() + scaleIn(initialScale = 0.92f, animationSpec = silkySpring),
+            exit = fadeOut() + scaleOut(targetScale = 0.92f)
+        ) {
+            RecentsCardStackOverlay(
+                recentPackages = recentPackages,
+                allApps = visibleApps,
+                config = config,
+                metrics = metrics,
+                onLaunchApp = { handleLaunchApp(it) },
+                onToggleLockRecent = { pkg ->
+                    val next = if (pkg in config.lockedRecentPkgs) config.lockedRecentPkgs - pkg else config.lockedRecentPkgs + pkg
+                    updateConfig(config.copy(lockedRecentPkgs = next))
+                },
+                onClearUnlockedRecents = {
+                    recentPackages = recentPackages.filter { it in config.lockedRecentPkgs }
+                    metrics = DeviceSystemHelper.readMetrics(context)
+                },
+                onOpenMiniWindow = { mode -> miniWindowMode = mode },
+                onDismiss = { showRecents = false }
             )
         }
 
@@ -1525,6 +1889,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 onOpenWidgetGallery = { showWidgetGallery = true },
                 onOpenBharatStore = { activeNativeApp = BharatNativeApp.STORE },
                 onEnterHomeEditMode = { editHomeMode = true },
+                onPreviewEdgeLighting = { edgeLightActive = true },
                 initialPageKey = settingsStartPage,
                 availableOtaUpdate = availableOtaUpdate,
                 onOtaChecked = { availableOtaUpdate = if (it?.isUpdateAvailable == true) it else null },
@@ -1543,7 +1908,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
             visible = showWallpaperGallery,
             enter = slideInVertically(
                 initialOffsetY = { it / 3 },
-                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = animStiffness)
             ) + fadeIn(),
             exit = slideOutVertically(targetOffsetY = { it / 3 }) + fadeOut()
         ) {
@@ -1561,7 +1926,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
             visible = showWidgetGallery,
             enter = slideInVertically(
                 initialOffsetY = { it / 3 },
-                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = animStiffness)
             ) + fadeIn(),
             exit = slideOutVertically(targetOffsetY = { it / 3 }) + fadeOut()
         ) {
@@ -1576,7 +1941,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
             )
         }
 
-        // Sleek Liquid Glass Home Quick Customizer Sheet (Long-press any empty spot on Home Screen!)
+        // Sleek Liquid Glass Home Quick Customizer Sheet (Long-press or 2-Finger Pinch-In on Home Screen!)
         AnimatedVisibility(
             visible = showHomeQuickMenu,
             enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
@@ -1610,7 +1975,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                         HomeQuickActionTile(Icons.Rounded.Wallpaper, if (bn) "HD ওয়ালপেপার" else "Wallpapers", Color(0xFFFF9933), Modifier.weight(1f)) {
                             showHomeQuickMenu = false; showWallpaperGallery = true
                         }
-                        HomeQuickActionTile(Icons.Rounded.Widgets, if (bn) "১৪+ উইজেট" else "14+ Widgets", Color(0xFF10B981), Modifier.weight(1f)) {
+                        HomeQuickActionTile(Icons.Rounded.Widgets, if (bn) "১৫+ উইজেট" else "15+ Widgets", Color(0xFF10B981), Modifier.weight(1f)) {
                             showHomeQuickMenu = false; showWidgetGallery = true
                         }
                         HomeQuickActionTile(Icons.Rounded.Schedule, if (bn) "হোম ক্লক" else "Home Clock", Color(0xFF38BDF8), Modifier.weight(1f)) {
@@ -1745,6 +2110,13 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                     onDeleteFolder = {
                         updateConfig(config.copy(folders = config.folders.filterNot { it.id == folder.id }))
                     },
+                    onToggleEnlarged = {
+                        BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                        val updated = config.folders.map {
+                            if (it.id == folder.id) it.copy(enlarged = !it.enlarged) else it
+                        }
+                        updateConfig(config.copy(folders = updated))
+                    },
                     onDismiss = { expandedFolderId = null }
                 )
             }
@@ -1765,9 +2137,10 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 metrics = metrics,
                 onToggleTorch = {
                     val next = !torchOn
-                    if (DeviceSystemHelper.setTorch(context, next)) torchOn = next
+                    if (DeviceSystemHelper.setTorchWithLevel(context, next, config.torchBrightnessLevel)) torchOn = next
                 },
                 onUnlock = {
+                    BharatSoundEngine.playUnlockChime(config.uiSoundEffectsEnabled)
                     showLockScreen = false
                     if (config.autoShuffleWallpaper) {
                         val nextWp = WallpaperEngine.catalog.random().id
@@ -1844,6 +2217,23 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 isPinned = pinned,
                 isLocked = locked,
                 lang = config.language,
+                customLabel = config.customAppLabels[selectedApp.packageName],
+                config = config,
+                onRenameApp = { newName ->
+                    val nextMap = config.customAppLabels.toMutableMap()
+                    if (newName.isBlank() || newName == selectedApp.label) nextMap.remove(selectedApp.packageName)
+                    else nextMap[selectedApp.packageName] = newName
+                    updateConfig(config.copy(customAppLabels = nextMap))
+                },
+                onQuickShortcut = { key ->
+                    when (key) {
+                        "selfie", "video" -> activeNativeApp = BharatNativeApp.CAMERA
+                        "dial" -> activeNativeApp = BharatNativeApp.PHONE
+                        "contacts" -> activeNativeApp = BharatNativeApp.CONTACTS
+                        "new_note" -> activeNativeApp = BharatNativeApp.NOTES
+                        "mini" -> miniWindowMode = MiniWindowMode.CALCULATOR
+                    }
+                },
                 onTogglePin = {
                     val updated = if (pinned) config.pinnedPackages - selectedApp.packageName
                     else listOf(selectedApp.packageName) + config.pinnedPackages
@@ -1911,6 +2301,127 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 onDismiss = { pendingAuth = null }
             )
         }
+
+        // === v2.5.7 FLOATING TOOLS, CAPTURE, GAME MODE, VOLUME & EDGE LIGHTING OVERLAYS ===
+        FloatingMiniWindowOverlay(
+            mode = miniWindowMode,
+            config = config,
+            onUpdateNote = { updateConfig(config.copy(quickNote = it)) },
+            onDismiss = { miniWindowMode = null }
+        )
+
+        BharatGameModeHud(
+            active = gameModeActive,
+            gameTitle = gameModeTitle,
+            config = config,
+            metrics = metrics,
+            onRamBoost = { metrics = DeviceSystemHelper.readMetrics(context) },
+            onCaptureScreenshot = { triggerCaptureScreenshot(cropMode = false) },
+            onExitGameMode = { gameModeActive = false }
+        )
+
+        SmartClipboardBanner(
+            copiedText = copiedClipText,
+            config = config,
+            onSaveToPocket = { txt -> addTextToPocket(txt) },
+            onOpenHistory = { copiedClipText = null; showClipboardHistory = true },
+            onDismiss = { copiedClipText = null }
+        )
+
+        if (showFilePocket) {
+            FilePocketAndClipboardModal(
+                titleBn = "📂 ইউনিভার্সাল ফাইল পকেট",
+                titleEn = "📂 Universal File Pocket",
+                items = filePocketItems,
+                config = config,
+                onAddTextItem = { txt -> addTextToPocket(txt) },
+                onDeleteItem = { id -> filePocketItems = filePocketItems.filterNot { it.id == id } },
+                onDismiss = { showFilePocket = false }
+            )
+        }
+
+        if (showClipboardHistory) {
+            FilePocketAndClipboardModal(
+                titleBn = "📋 স্মার্ট ক্লিপবোর্ড হিস্ট্রি",
+                titleEn = "📋 Smart Clipboard History",
+                items = clipboardHistory,
+                config = config,
+                onAddTextItem = { txt ->
+                    val entry = FilePocketItem("clip_${System.currentTimeMillis()}", "Note", textContent = txt)
+                    clipboardHistory = (listOf(entry) + clipboardHistory).take(20)
+                },
+                onDeleteItem = { id -> clipboardHistory = clipboardHistory.filterNot { it.id == id } },
+                onDismiss = { showClipboardHistory = false }
+            )
+        }
+
+        ScreenshotStudioOverlay(
+            bitmap = screenshotBitmap,
+            startInCropMode = screenshotStartCrop,
+            config = config,
+            onSavedToPocket = { uri ->
+                val item = FilePocketItem(
+                    id = "ss_${System.currentTimeMillis()}",
+                    label = if (config.language == "bn") "স্ক্রিনশট" else "Screenshot",
+                    imageUri = uri
+                )
+                filePocketItems = (listOf(item) + filePocketItems).take(25)
+            },
+            onOpenOcr = { showLiveOcr = true },
+            onDismiss = { screenshotBitmap = null }
+        )
+
+        if (showLiveOcr) {
+            val ocrSeed = remember(timeText, dateText, weather, config.quickNote, copiedClipText) {
+                buildString {
+                    appendLine("BharatOS 2.0 • Tiranga Edition")
+                    appendLine("$dateText • $timeText")
+                    appendLine("${weather.city.nameEn}: ${weather.tempC}°C (${weather.labelEn})")
+                    if (config.quickNote.isNotBlank()) appendLine(config.quickNote)
+                    if (!copiedClipText.isNullOrBlank()) appendLine(copiedClipText)
+                }.trim()
+            }
+            LiveOcrExtractorModal(
+                config = config,
+                screenSummaryText = ocrSeed,
+                onSaveToPocket = { txt -> addTextToPocket(txt) },
+                onDismiss = { showLiveOcr = false }
+            )
+        }
+
+        timerBlockedApp?.let { blocked ->
+            val limit = config.appTimersMinutes[blocked.packageName] ?: 60
+            val used = DailyUsageTracker.getUsedMinutes(context, blocked.packageName)
+            AppTimerLimitDialog(
+                appName = config.customAppLabels[blocked.packageName] ?: blocked.label,
+                packageName = blocked.packageName,
+                limitMinutes = limit,
+                usedMinutes = used,
+                config = config,
+                onDismiss = { timerBlockedApp = null },
+                onGrantFiveMinutes = {
+                    DailyUsageTracker.grantBonusMinutes(context, blocked.packageName, 5)
+                    timerBlockedApp = null
+                    handleLaunchApp(blocked)
+                }
+            )
+        }
+
+        GlassVolumePanelOverlay(
+            visible = showVolumePanel,
+            config = config,
+            allApps = visibleApps,
+            volumeTriggerTick = volumeKeyTick,
+            onUpdateConfig = { updateConfig(it) },
+            onDismiss = { showVolumePanel = false }
+        )
+
+        // Smart Notification Edge Lighting Glow (perimeter neon ring on incoming notifications!)
+        EdgeLightingOverlay(
+            visible = edgeLightActive && config.edgeLightingEnabled && !showAodSleep,
+            paletteIndex = config.edgeLightingColorIdx,
+            modifier = Modifier.fillMaxSize()
+        )
 
         // System-Wide Eye Comfort / Night Shift Warm Filter Overlay (non-interactive)
         if (config.eyeComfortEnabled && !showAodSleep) {

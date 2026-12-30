@@ -915,6 +915,7 @@ fun ChargingAnimationOverlay(
                 val px = c.x + (((i % 5) - 2) * 26f) + sin(rise * 2 * PI + i).toFloat() * 14f
                 val py = size.height - ((rise + i * 0.08f) % 1f) * (size.height * 0.45f)
                 val pColor = when (style) {
+                    ChargingStyle.LIQUID_WAVE -> if (i % 3 == 0) Color(0xFF34D399) else if (i % 3 == 1) Color(0xFF38BDF8) else Color(0xFFFF9933)
                     ChargingStyle.TIRANGA_TURBO -> if (i % 3 == 0) Color(0xFFFF9933) else if (i % 3 == 1) Color.White else Color(0xFF22C55E)
                     ChargingStyle.NOTHING_GLYPH -> if (i % 4 == 0) NothingRed else Color.White
                     ChargingStyle.LIQUID_SURGE -> Color(0xFF38BDF8)
@@ -922,8 +923,69 @@ fun ChargingAnimationOverlay(
                 drawCircle(pColor.copy(alpha = 0.72f), radius = 4f, center = Offset(px, py))
             }
 
-            // Main Turbo Ring
+            // Main Turbo Ring / Bottom-Up Liquid Wave
             when (style) {
+                ChargingStyle.LIQUID_WAVE -> {
+                    // Bottom-up rising dual liquid sine waves + concentric ripple rings
+                    val waveBaseY = size.height * (0.86f - (metrics.batteryPct / 100f) * 0.28f)
+                    val path1 = Path().apply {
+                        moveTo(0f, size.height)
+                        var x = 0f
+                        while (x <= size.width) {
+                            val y = waveBaseY + sin((x / size.width) * 4 * PI + rise * 2 * PI).toFloat() * 22f
+                            lineTo(x, y)
+                            x += 16f
+                        }
+                        lineTo(size.width, size.height)
+                        close()
+                    }
+                    val path2 = Path().apply {
+                        moveTo(0f, size.height)
+                        var x = 0f
+                        while (x <= size.width) {
+                            val y = waveBaseY + 14f + cos((x / size.width) * 3.5 * PI - rise * 2 * PI).toFloat() * 18f
+                            lineTo(x, y)
+                            x += 16f
+                        }
+                        lineTo(size.width, size.height)
+                        close()
+                    }
+                    drawPath(
+                        path = path1,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color(0x6638BDF8), Color(0x4434D399), Color(0x22FF9933)),
+                            startY = waveBaseY - 30f,
+                            endY = size.height
+                        )
+                    )
+                    drawPath(
+                        path = path2,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color(0x5534D399), Color(0x33138808)),
+                            startY = waveBaseY,
+                            endY = size.height
+                        )
+                    )
+                    // Expanding concentric ripple rings from bottom USB port
+                    for (k in 0..2) {
+                        val prog = (rise + k * 0.33f) % 1f
+                        val ripR = prog * size.width * 0.65f
+                        drawCircle(
+                            color = Color(0xFF34D399).copy(alpha = (1f - prog) * 0.52f),
+                            radius = ripR,
+                            center = Offset(c.x, size.height - 24f),
+                            style = Stroke(4f)
+                        )
+                    }
+                    // Center Liquid Turbo Glow Ring
+                    drawCircle(
+                        brush = Brush.radialGradient(listOf(Color(0x4434D399), Color.Transparent), center = c, radius = r * 1.35f),
+                        radius = r * 1.35f,
+                        center = c
+                    )
+                    drawArc(Color(0xFFFF9933), spin, 110f, false, Offset(c.x - r, c.y - r), Size(r * 2, r * 2), style = Stroke(10f, cap = StrokeCap.Round))
+                    drawArc(Color(0xFF34D399), -spin, 145f, false, Offset(c.x - r + 14f, c.y - r + 14f), Size((r - 14f) * 2, (r - 14f) * 2), style = Stroke(8f, cap = StrokeCap.Round))
+                }
                 ChargingStyle.TIRANGA_TURBO -> {
                     drawArc(Color(0xFFFF9933), spin, 105f, false, Offset(c.x - r, c.y - r), Size(r * 2, r * 2), style = Stroke(12f, cap = StrokeCap.Round))
                     drawArc(Color.White, spin + 120f, 105f, false, Offset(c.x - r, c.y - r), Size(r * 2, r * 2), style = Stroke(12f, cap = StrokeCap.Round))
@@ -963,16 +1025,31 @@ fun ChargingAnimationOverlay(
                 fontWeight = FontWeight.ExtraBold,
                 fontFamily = FontFamily.Monospace
             )
-            Text(
-                text = if (lang == "bn") "BharatOS সুপার চার্জিং" else "BharatOS Turbo Charging",
-                color = Color(0xFF34D399),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
+            // Live Watts Pill Badge
+            val wattsDisplay = if (metrics.chargingWatts >= 0.5f) {
+                String.format("%.1f W SuperVOOC", metrics.chargingWatts)
+            } else {
+                if (lang == "bn") "BharatOS সুপার চার্জিং" else "BharatOS Turbo Charging"
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50.dp))
+                    .background(Color(0x3334D399))
+                    .border(1.dp, Color(0xFF34D399).copy(alpha = 0.65f), RoundedCornerShape(50.dp))
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "⚡ $wattsDisplay",
+                    color = Color(0xFF34D399),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = String.format("%.1f°C • %s", metrics.batteryTempC, style.label),
-                color = Color.White.copy(alpha = 0.55f),
+                color = Color.White.copy(alpha = 0.62f),
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace
             )

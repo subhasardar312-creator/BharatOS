@@ -59,10 +59,14 @@ fun AppIconCell(
     accentColor: Color = Color(0xFFFF9933),
     glassConfig: LauncherConfig? = null,
     enableInternalClick: Boolean = true,
+    unreadCount: Int = 0,
+    badgeStyle: Int = 0,
+    forceGrayscale: Boolean = false,
+    customLabel: String? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val mono = nothingMono || iconThemeMode == 3
+    val mono = nothingMono || iconThemeMode == 3 || forceGrayscale
     val grayFilter = remember {
         ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
     }
@@ -127,6 +131,7 @@ fun AppIconCell(
         else -> null
     }
     val resolvedInnerScale = if (mono) (iconInnerScale * 0.78f).coerceIn(0.50f, 0.88f) else iconInnerScale.coerceIn(0.58f, 0.96f)
+    val displayLabel = customLabel?.takeIf { it.isNotBlank() } ?: app.label
 
     Column(
         modifier = Modifier
@@ -139,25 +144,48 @@ fun AppIconCell(
             .padding(vertical = 4.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            modifier = iconBoxMod,
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                bitmap = app.icon,
-                contentDescription = app.label,
-                colorFilter = appliedFilter,
-                modifier = Modifier
-                    .size(iconSize * resolvedInnerScale)
-                    .clip(innerShape)
-            )
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                modifier = iconBoxMod,
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    bitmap = app.icon,
+                    contentDescription = displayLabel,
+                    colorFilter = appliedFilter,
+                    modifier = Modifier
+                        .size(iconSize * resolvedInnerScale)
+                        .clip(innerShape)
+                )
+            }
+            if (unreadCount > 0) {
+                AppNotificationBadge(
+                    count = unreadCount,
+                    style = badgeStyle,
+                    accentColor = accentColor,
+                    modifier = Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp)
+                )
+            }
+            if (forceGrayscale) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xDD11151E))
+                        .border(1.dp, Color(0xFFFFB266), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.HourglassDisabled, null, tint = Color(0xFFFFB266), modifier = Modifier.size(10.dp))
+                }
+            }
         }
         if (showLabel) {
             Spacer(modifier = Modifier.height(5.dp))
             Text(
-                text = app.label,
-                color = Color.White,
-                fontSize = labelSizeSp.sp,
+                text = displayLabel,
+                color = if (forceGrayscale) Color.White.copy(alpha = 0.55f) else Color.White,
+                fontSize = (labelSizeSp * (glassConfig?.fontSizeScale ?: 1f)).coerceIn(9f, 16f).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -332,20 +360,58 @@ private fun EdgeToolButton(icon: ImageVector, label: String, active: Boolean, on
     }
 }
 
+private data class OfflineSettingMatch(
+    val titleEn: String,
+    val titleBn: String,
+    val keywords: List<String>,
+    val targetPage: String,
+    val icon: ImageVector
+)
+
+private val OFFLINE_SETTINGS_INDEX = listOf(
+    OfflineSettingMatch("Wi-Fi & Hotspot", "ওয়াইফাই ও হটস্পট", listOf("wifi", "hotspot", "network", "internet", "bluetooth", "5g"), "wifi", Icons.Rounded.Wifi),
+    OfflineSettingMatch("Display & Dark Mode", "ডিসপ্লে, ১২0Hz ও ডার্ক মোড", listOf("dark", "display", "120hz", "eye", "brightness", "font", "speed", "animation"), "display", Icons.Rounded.DarkMode),
+    OfflineSettingMatch("Liquid Glass Studio", "লিকুইড গ্লাস ও থিম", listOf("glass", "liquid", "blur", "opacity", "theme", "accent"), "liquid_glass", Icons.Rounded.AutoAwesome),
+    OfflineSettingMatch("App Icon Studio", "অ্যাপ আইকন ও শেপ", listOf("icon", "shape", "size", "grid", "monochrome", "nothing"), "icons", Icons.Rounded.Apps),
+    OfflineSettingMatch("Wallpaper Studio", "ওয়ালপেপার গ্যালারি", listOf("wallpaper", "photo", "flower", "nature", "depth"), "wallpaper", Icons.Rounded.Wallpaper),
+    OfflineSettingMatch("Lock Screen & AOD", "লক স্ক্রিন ও AOD", listOf("lock", "aod", "fingerprint", "clock", "double tap"), "lockscreen", Icons.Rounded.Lock),
+    OfflineSettingMatch("Status Bar & Edge Light", "স্ট্যাটাস বার ও এজ লাইট", listOf("status", "edge", "badge", "speed", "notification", "control"), "notifications", Icons.Rounded.NotificationsActive),
+    OfflineSettingMatch("Sound & Glass Volume", "সাউন্ড ও ভলিউম প্যানেল", listOf("volume", "sound", "audio", "haptic", "vibration", "silent", "ring"), "sound", Icons.Rounded.VolumeUp),
+    OfflineSettingMatch("Battery & Charging", "ব্যাটারি ও সুপার চার্জিং", listOf("battery", "charge", "charging", "watts", "ram", "storage", "clean"), "battery", Icons.Rounded.BatteryChargingFull),
+    OfflineSettingMatch("Wellbeing, Timers & Game Mode", "ওয়েলবিয়িং, টাইমার ও গেম মোড", listOf("game", "fps", "timer", "focus", "grayscale", "wellbeing", "privacy"), "modes", Icons.Rounded.SportsEsports),
+    OfflineSettingMatch("Backup (.bharatos) & Language", "ব্যাকআপ (.bharatos) ও ভাষা", listOf("backup", "restore", "export", "import", "language", "bengali", "hindi", "tamil"), "system", Icons.Rounded.Backup),
+    OfflineSettingMatch("BharatOS Software Update", "সফটওয়্যার আপডেট (OTA)", listOf("update", "ota", "version", "about", "bharatos"), "update", Icons.Rounded.SystemUpdate)
+)
+
 @Composable
 fun SpotlightSearchOverlay(
     apps: List<InstalledApp>,
     config: LauncherConfig,
+    unreadCounts: Map<String, Int> = emptyMap(),
+    onOpenSettingsPage: (String) -> Unit = {},
     onLaunchApp: (InstalledApp) -> Unit,
     onLongClickApp: (InstalledApp) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val bn = config.language == "bn"
     var query by remember { mutableStateOf("") }
     val mathResult = remember(query) { DeviceSystemHelper.evaluateSimpleMath(query) }
-    val filtered = remember(apps, query) {
+    val currencyResult = remember(query) { DeviceSystemHelper.evaluateCurrencyConversion(query) }
+    val settingMatches = remember(query) {
+        val q = query.trim().lowercase(java.util.Locale.ROOT)
+        if (q.length < 2) emptyList()
+        else OFFLINE_SETTINGS_INDEX.filter { m ->
+            m.titleEn.contains(q, ignoreCase = true) ||
+                m.titleBn.contains(q, ignoreCase = true) ||
+                m.keywords.any { it.contains(q) || q.contains(it) }
+        }.take(4)
+    }
+    val filtered = remember(apps, query, config.customAppLabels) {
         if (query.isBlank()) apps.take(16)
         else apps.filter {
+            val custom = config.customAppLabels[it.packageName].orEmpty()
             it.label.contains(query, ignoreCase = true) ||
+                custom.contains(query, ignoreCase = true) ||
                 it.packageName.contains(query, ignoreCase = true)
         }
     }
@@ -369,7 +435,13 @@ fun SpotlightSearchOverlay(
             TextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text(Strings.get(config.language, "search_hint"), color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp) },
+                placeholder = {
+                    Text(
+                        if (bn) "অ্যাপ, সেটিংস (hotspot/dark), 100 USD, 25*8..." else "Apps, Settings (hotspot/dark), 100 USD, 25*8...",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 12.sp
+                    )
+                },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.85f)) },
                 singleLine = true,
                 colors = TextFieldDefaults.colors(
@@ -387,8 +459,25 @@ fun SpotlightSearchOverlay(
             }
         }
 
+        // Instant Currency Converter Card (Offline!)
+        if (currencyResult != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(config, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("💱", fontSize = 18.sp)
+                Text(text = currencyResult, color = Color(0xFF34D399), fontFamily = FontFamily.Monospace, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // Instant Math Calculator Card
         if (mathResult != null) {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -399,6 +488,37 @@ fun SpotlightSearchOverlay(
             ) {
                 Text(text = "$query =", color = Color(0xFFFDE68A), fontFamily = FontFamily.Monospace, fontSize = 14.sp)
                 Text(text = mathResult, color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // Offline Settings Deep-Link Results
+        if (settingMatches.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    if (bn) "⚙️ অফলাইন সেটিংস শর্টকাট" else "⚙️ OFFLINE SETTINGS",
+                    color = Color(0xFFFFB266),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                settingMatches.forEach { m ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .liquidGlass(config, RoundedCornerShape(16.dp))
+                            .clickable {
+                                onDismiss()
+                                onOpenSettingsPage(m.targetPage)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(m.icon, null, tint = Color(0xFF38BDF8), modifier = Modifier.size(19.dp))
+                        Text(if (bn) m.titleBn else m.titleEn, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
+                    }
+                }
             }
         }
 
@@ -422,6 +542,9 @@ fun SpotlightSearchOverlay(
                     labelSizeSp = config.iconLabelSizeSp,
                     accentColor = accentColor,
                     glassConfig = config,
+                    unreadCount = unreadCounts[app.packageName] ?: 0,
+                    badgeStyle = config.notifBadgeStyle,
+                    customLabel = config.customAppLabels[app.packageName],
                     onClick = {
                         onDismiss()
                         onLaunchApp(app)
@@ -433,18 +556,48 @@ fun SpotlightSearchOverlay(
     }
 }
 
+private fun categorizeApp(app: InstalledApp, bn: Boolean): String {
+    val p = app.packageName.lowercase(java.util.Locale.ROOT)
+    val l = app.label.lowercase(java.util.Locale.ROOT)
+    return when {
+        listOf("whatsapp", "instagram", "facebook", "telegram", "snapchat", "twitter", "x.", "discord", "messenger", "linkedin", "sharechat", "threads").any { p.contains(it) || l.contains(it) } ->
+            if (bn) "💬 সোশ্যাল" else "💬 Social"
+        listOf("pubg", "bgmi", "freefire", "garena", "cod", "clash", "minecraft", "roblox", "ludo", "candy", "chess", "game", "supercell", "subway", "asphalt").any { p.contains(it) || l.contains(it) } ->
+            if (bn) "🎮 গেমস" else "🎮 Games"
+        listOf("pay", "upi", "phonepe", "paytm", "gpay", "bhim", "cred", "bank", "sbi", "hdfc", "icici", "groww", "zerodha", "kite", "finance").any { p.contains(it) || l.contains(it) } ->
+            if (bn) "💳 ফাইন্যান্স ও UPI" else "💳 Finance & UPI"
+        listOf("youtube", "spotify", "netflix", "hotstar", "jio", "music", "video", "camera", "gallery", "photos", "mxplayer", "vlc", "prime", "zee5", "sony").any { p.contains(it) || l.contains(it) } ->
+            if (bn) "🎵 মিডিয়া ও ক্যামেরা" else "🎵 Media & Camera"
+        listOf("bharatos", "settings", "dialer", "phone", "contacts", "clock", "calc", "files", "android.", "system").any { p.contains(it) || l.contains(it) } ->
+            if (bn) "🇮🇳 সিস্টেম ও ভারতOS" else "🇮🇳 System & BharatOS"
+        else ->
+            if (bn) "🛠️ টুলস ও অন্যান্য" else "🛠️ Tools & Utilities"
+    }
+}
+
 @Composable
 fun AppDrawerOverlay(
     apps: List<InstalledApp>,
     config: LauncherConfig,
+    unreadCounts: Map<String, Int> = emptyMap(),
+    onToggleCategoryMode: (Boolean) -> Unit = {},
     onLaunchApp: (InstalledApp) -> Unit,
     onLongClickApp: (InstalledApp) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val bn = config.language == "bn"
     var query by remember { mutableStateOf("") }
-    val filtered = remember(apps, query) {
+    var categoryMode by remember(config.drawerCategoryMode) { mutableStateOf(config.drawerCategoryMode) }
+    val filtered = remember(apps, query, config.customAppLabels) {
         if (query.isBlank()) apps
-        else apps.filter { it.label.contains(query, ignoreCase = true) }
+        else apps.filter {
+            val c = config.customAppLabels[it.packageName].orEmpty()
+            it.label.contains(query, ignoreCase = true) || c.contains(query, ignoreCase = true)
+        }
+    }
+    val grouped = remember(filtered, bn) {
+        filtered.groupBy { categorizeApp(it, bn) }.toList().sortedByDescending { it.second.size }
     }
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     var rawPullY by remember { mutableFloatStateOf(0f) }
@@ -555,7 +708,7 @@ fun AppDrawerOverlay(
             ) {
                 Column {
                     Text(
-                        text = if (config.language == "bn") "নিচে টানলে হোম স্ক্রিন" else "Swipe down for Home",
+                        text = if (bn) "নিচে টানলে হোম স্ক্রিন" else "Swipe down for Home",
                         color = Color.White.copy(alpha = 0.55f),
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace
@@ -563,12 +716,47 @@ fun AppDrawerOverlay(
                     Text(
                         text = "${Strings.get(config.language, "all_apps")} (${apps.size})",
                         color = Color.White,
-                        fontSize = 24.sp,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.liquidGlass(config, CircleShape)) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(26.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // 2-Mode Switcher Pill: A-Z vs iOS Auto-Categories
+                    Row(
+                        modifier = Modifier
+                            .liquidGlass(config, RoundedCornerShape(50.dp))
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(if (!categoryMode) accentColor else Color.Transparent)
+                                .clickable {
+                                    categoryMode = false
+                                    onToggleCategoryMode(false)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text("A–Z", color = if (!categoryMode) Color.Black else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(if (categoryMode) accentColor else Color.Transparent)
+                                .clickable {
+                                    categoryMode = true
+                                    onToggleCategoryMode(true)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(if (bn) "ক্যাটাগরি" else "iOS Cat", color = if (categoryMode) Color.Black else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    IconButton(onClick = onDismiss, modifier = Modifier.liquidGlass(config, CircleShape)) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(24.dp))
+                    }
                 }
             }
         }
@@ -607,43 +795,107 @@ fun AppDrawerOverlay(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        LazyVerticalGrid(
-            state = gridState,
-            columns = GridCells.Fixed(config.gridColumns.coerceIn(4, 6)),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .weight(1f)
-                .nestedScroll(nestedConnection)
-        ) {
-            items(filtered, key = { it.packageName }) { app ->
-                AppIconCell(
-                    app = app,
-                    nothingMono = config.nothingMonochrome,
-                    iconSize = config.appIconSizeDp.dp,
-                    iconShapeMode = config.iconShapeMode,
-                    iconThemeMode = config.iconThemeMode,
-                    iconInnerScale = config.iconInnerScale,
-                    labelSizeSp = config.iconLabelSizeSp,
-                    accentColor = accentColor,
-                    glassConfig = config,
-                    onClick = {
-                        onDismiss()
-                        onLaunchApp(app)
-                    },
-                    onLongClick = { onLongClickApp(app) }
-                )
+        if (categoryMode && query.isBlank()) {
+            // iOS App Library Auto-Category Glass Folders!
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                items(grouped, key = { it.first }) { (catName, catApps) ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .liquidGlass(config, RoundedCornerShape(24.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(catName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text("${catApps.size}", color = accentColor, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                        }
+                        val cols = config.gridColumns.coerceIn(4, 5)
+                        catApps.chunked(cols).forEach { rowApps ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                rowApps.forEach { app ->
+                                    val timerExpired = DailyUsageTracker.isLimitReached(context, app.packageName, config)
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        AppIconCell(
+                                            app = app,
+                                            nothingMono = config.nothingMonochrome,
+                                            iconSize = (config.appIconSizeDp - 4).coerceIn(38, 60).dp,
+                                            iconShapeMode = config.iconShapeMode,
+                                            iconThemeMode = config.iconThemeMode,
+                                            iconInnerScale = config.iconInnerScale,
+                                            labelSizeSp = config.iconLabelSizeSp,
+                                            accentColor = accentColor,
+                                            glassConfig = config,
+                                            unreadCount = unreadCounts[app.packageName] ?: 0,
+                                            badgeStyle = config.notifBadgeStyle,
+                                            forceGrayscale = timerExpired,
+                                            customLabel = config.customAppLabels[app.packageName],
+                                            onClick = {
+                                                onDismiss()
+                                                onLaunchApp(app)
+                                            },
+                                            onLongClick = { onLongClickApp(app) }
+                                        )
+                                    }
+                                }
+                                repeat((cols - rowApps.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Fixed(config.gridColumns.coerceIn(4, 6)),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .nestedScroll(nestedConnection)
+            ) {
+                items(filtered, key = { it.packageName }) { app ->
+                    val timerExpired = DailyUsageTracker.isLimitReached(context, app.packageName, config)
+                    AppIconCell(
+                        app = app,
+                        nothingMono = config.nothingMonochrome,
+                        iconSize = config.appIconSizeDp.dp,
+                        iconShapeMode = config.iconShapeMode,
+                        iconThemeMode = config.iconThemeMode,
+                        iconInnerScale = config.iconInnerScale,
+                        labelSizeSp = config.iconLabelSizeSp,
+                        accentColor = accentColor,
+                        glassConfig = config,
+                        unreadCount = unreadCounts[app.packageName] ?: 0,
+                        badgeStyle = config.notifBadgeStyle,
+                        forceGrayscale = timerExpired,
+                        customLabel = config.customAppLabels[app.packageName],
+                        onClick = {
+                            onDismiss()
+                            onLaunchApp(app)
+                        },
+                        onLongClick = { onLongClickApp(app) }
+                    )
+                }
             }
         }
     }
 }
 
+/** Smart Liquid Glass Icon Context Menu (Long-Press): Quick Shortcuts, Rename, Share, Lock, Hide, Folder, Info & Uninstall! */
 @Composable
 fun AppContextDialog(
     app: InstalledApp,
     isPinned: Boolean,
     isLocked: Boolean,
     lang: String,
+    customLabel: String? = null,
+    config: LauncherConfig? = null,
+    onRenameApp: (String) -> Unit = {},
+    onQuickShortcut: (String) -> Unit = {},
     onTogglePin: () -> Unit,
     onAddToFolder: () -> Unit,
     onToggleLock: () -> Unit,
@@ -652,62 +904,165 @@ fun AppContextDialog(
     onUninstall: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val bn = lang == "bn"
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF15181E),
-        title = {
-            Text(text = app.label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(text = app.packageName, color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                EdgeToolButton(
-                    icon = if (isPinned) Icons.Rounded.PushPin else Icons.Rounded.AddCircleOutline,
-                    label = Strings.get(lang, if (isPinned) "unpin_home" else "pin_home"),
-                    active = isPinned,
-                    onClick = { onTogglePin(); onDismiss() }
+    var renaming by remember { mutableStateOf(false) }
+    var nameDraft by remember(customLabel, app.label) { mutableStateOf(customLabel?.takeIf { it.isNotBlank() } ?: app.label) }
+    val lowPkg = app.packageName.lowercase(java.util.Locale.ROOT)
+    val shortcuts = remember(lowPkg, bn) {
+        when {
+            lowPkg.contains("camera") -> listOf("selfie" to (if (bn) "🤳 সেলফি" else "🤳 Selfie"), "video" to (if (bn) "🎥 ভিডিও" else "🎥 Video"))
+            lowPkg.contains("phone") || lowPkg.contains("dialer") -> listOf("dial" to (if (bn) "📞 ডায়াল" else "📞 Dial"), "contacts" to (if (bn) "👤 কন্টাক্ট" else "👤 Contacts"))
+            lowPkg.contains("note") -> listOf("new_note" to (if (bn) "📝 নতুন নোট" else "📝 New Note"), "mini" to (if (bn) "🪟 মিনি উইন্ডো" else "🪟 Mini Window"))
+            else -> listOf("mini" to (if (bn) "🪟 ফ্লোটিং মিনি" else "🪟 Mini Window"), "share" to (if (bn) "📤 শেয়ার" else "📤 Share App"))
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0x9905070B))
+            .clickable { onDismiss() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.88f)
+                .then(
+                    if (config != null) Modifier.liquidGlass(config, RoundedCornerShape(30.dp), opacityBoost = 0.25f)
+                    else Modifier.clip(RoundedCornerShape(30.dp)).background(Color(0xF515181E)).border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(30.dp))
                 )
-                EdgeToolButton(
-                    icon = Icons.Rounded.CreateNewFolder,
-                    label = if (bn) "ফোল্ডারে যোগ করুন" else "Add to Folder",
-                    active = false,
-                    onClick = { onDismiss(); onAddToFolder() }
+                .clickable(enabled = false) {}
+                .verticalScroll(rememberScrollState())
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Header with App Icon + Title + Rename toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Image(
+                    bitmap = app.icon,
+                    contentDescription = app.label,
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
                 )
-                EdgeToolButton(
-                    icon = if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                    label = if (isLocked) {
-                        if (bn) "অ্যাপ আনলক করুন" else "Remove App Lock"
-                    } else {
-                        if (bn) "অ্যাপ লক করুন (PIN/FP)" else "Lock App (PIN/FP)"
-                    },
-                    active = isLocked,
-                    onClick = { onToggleLock(); onDismiss() }
-                )
-                EdgeToolButton(
-                    icon = Icons.Rounded.VisibilityOff,
-                    label = if (bn) "অ্যাপ হাইড করুন" else "Hide App",
-                    active = false,
-                    onClick = { onHideApp(); onDismiss() }
-                )
-                EdgeToolButton(
-                    icon = Icons.Rounded.Info,
-                    label = Strings.get(lang, "app_info"),
-                    active = false,
-                    onClick = { onOpenInfo(); onDismiss() }
-                )
-                EdgeToolButton(
-                    icon = Icons.Rounded.DeleteOutline,
-                    label = Strings.get(lang, "uninstall"),
-                    active = false,
-                    onClick = { onUninstall(); onDismiss() }
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(nameDraft, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(app.packageName, color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = { renaming = !renaming }, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Rounded.Edit, null, tint = Color(0xFFFFB266), modifier = Modifier.size(18.dp))
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(Strings.get(lang, "close"), color = Color.White)
+
+            if (renaming) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = nameDraft,
+                        onValueChange = { nameDraft = it },
+                        singleLine = true,
+                        label = { Text(if (bn) "নতুন নাম" else "Rename App", fontSize = 11.sp) },
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF138808))
+                            .clickable {
+                                onRenameApp(nameDraft.trim())
+                                renaming = false
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Text(if (bn) "সেভ" else "Save", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // Quick App Shortcuts Pills
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                shortcuts.forEach { (key, label) ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0x33FF9933))
+                            .border(1.dp, Color(0xFFFF9933).copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                            .clickable {
+                                if (key == "share") {
+                                    DeviceSystemHelper.shareAppInfo(context, nameDraft, app.packageName)
+                                } else {
+                                    onQuickShortcut(key)
+                                }
+                                onDismiss()
+                            }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+            }
+
+            EdgeToolButton(
+                icon = if (isPinned) Icons.Rounded.PushPin else Icons.Rounded.AddCircleOutline,
+                label = Strings.get(lang, if (isPinned) "unpin_home" else "pin_home"),
+                active = isPinned,
+                onClick = { onTogglePin(); onDismiss() }
+            )
+            EdgeToolButton(
+                icon = Icons.Rounded.CreateNewFolder,
+                label = if (bn) "ফোল্ডারে যোগ করুন" else "Add to Folder",
+                active = false,
+                onClick = { onDismiss(); onAddToFolder() }
+            )
+            EdgeToolButton(
+                icon = Icons.Rounded.Share,
+                label = if (bn) "অ্যাপ শেয়ার করুন" else "Share App",
+                active = false,
+                onClick = {
+                    DeviceSystemHelper.shareAppInfo(context, nameDraft, app.packageName)
+                    onDismiss()
+                }
+            )
+            EdgeToolButton(
+                icon = if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                label = if (isLocked) {
+                    if (bn) "অ্যাপ আনলক করুন" else "Remove App Lock"
+                } else {
+                    if (bn) "অ্যাপ লক করুন (PIN/FP)" else "Lock App (PIN/FP)"
+                },
+                active = isLocked,
+                onClick = { onToggleLock(); onDismiss() }
+            )
+            EdgeToolButton(
+                icon = Icons.Rounded.VisibilityOff,
+                label = if (bn) "অ্যাপ হাইড করুন" else "Hide App",
+                active = false,
+                onClick = { onHideApp(); onDismiss() }
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(modifier = Modifier.weight(1f)) {
+                    EdgeToolButton(
+                        icon = Icons.Rounded.Info,
+                        label = Strings.get(lang, "app_info"),
+                        active = false,
+                        onClick = { onOpenInfo(); onDismiss() }
+                    )
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    EdgeToolButton(
+                        icon = Icons.Rounded.DeleteOutline,
+                        label = Strings.get(lang, "uninstall"),
+                        active = false,
+                        onClick = { onUninstall(); onDismiss() }
+                    )
+                }
             }
         }
-    )
+    }
 }

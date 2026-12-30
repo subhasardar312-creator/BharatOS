@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -227,17 +228,39 @@ fun BharatNotificationCenterOverlay(
                         Text(if (bn) "কোনো নতুন নোটিফিকেশন নেই" else "No new notifications", color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
                     }
                 } else {
+                    var snoozedUntil by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+                    var pinnedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+                    var snoozeMenuKey by remember { mutableStateOf<String?>(null) }
+                    val nowMs = System.currentTimeMillis()
+                    val visibleNotifs = remember(notifications, snoozedUntil, pinnedKeys, nowMs) {
+                        notifications
+                            .filter { (snoozedUntil[it.key] ?: 0L) <= nowMs }
+                            .sortedByDescending { it.key in pinnedKeys }
+                    }
                     LazyColumn(
                         state = listState,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(notifications, key = { it.key }) { item ->
+                        items(visibleNotifs, key = { it.key }) { item ->
                             val timeStr = SimpleDateFormat("HH:mm", Locale.US).format(Date(item.postTime))
+                            val isPinned = item.key in pinnedKeys
+                            val showSnooze = snoozeMenuKey == item.key
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .liquidGlass(config, RoundedCornerShape(22.dp))
+                                    .pointerInput(item.key) {
+                                        var dx = 0f
+                                        detectHorizontalDragGestures(
+                                            onDragStart = { dx = 0f },
+                                            onHorizontalDrag = { _, amt ->
+                                                dx += amt
+                                                if (dx < -45f) snoozeMenuKey = item.key
+                                                else if (dx > 40f && snoozeMenuKey == item.key) snoozeMenuKey = null
+                                            }
+                                        )
+                                    }
                                     .clickable {
                                         val intent = context.packageManager.getLaunchIntentForPackage(item.packageName)
                                         if (intent != null) {
@@ -247,14 +270,70 @@ fun BharatNotificationCenterOverlay(
                                     }
                                     .padding(14.dp)
                             ) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(item.appName, color = Color(0xFF38BDF8), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(timeStr, color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (isPinned) {
+                                            Icon(Icons.Rounded.PushPin, null, tint = Color(0xFFFF9933), modifier = Modifier.size(13.dp))
+                                        }
+                                        Text(item.appName, color = Color(0xFF38BDF8), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(timeStr, color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                        Icon(
+                                            Icons.Rounded.Snooze,
+                                            contentDescription = "Snooze",
+                                            tint = Color.White.copy(alpha = 0.55f),
+                                            modifier = Modifier.size(15.dp).clickable {
+                                                snoozeMenuKey = if (showSnooze) null else item.key
+                                            }
+                                        )
+                                    }
                                 }
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(item.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (item.text.isNotEmpty()) {
                                     Text(item.text, color = Color.White.copy(alpha = 0.80f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                                if (showSnooze) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color(0xFFFF9933).copy(alpha = 0.25f))
+                                                .clickable {
+                                                    snoozedUntil = snoozedUntil + (item.key to (System.currentTimeMillis() + 15L * 60L * 1000L))
+                                                    snoozeMenuKey = null
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        ) {
+                                            Text(if (bn) "⏰ ১৫ মি. স্নুজ" else "⏰ Snooze 15m", color = Color(0xFFFFB266), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color(0xFF38BDF8).copy(alpha = 0.22f))
+                                                .clickable {
+                                                    snoozedUntil = snoozedUntil + (item.key to (System.currentTimeMillis() + 60L * 60L * 1000L))
+                                                    snoozeMenuKey = null
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        ) {
+                                            Text(if (bn) "⏰ ১ ঘণ্টা" else "⏰ Snooze 1h", color = Color(0xFF7DD3FC), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (isPinned) Color(0xFF138808) else Color.White.copy(alpha = 0.14f))
+                                                .clickable {
+                                                    pinnedKeys = if (isPinned) pinnedKeys - item.key else pinnedKeys + item.key
+                                                    snoozeMenuKey = null
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        ) {
+                                            Text(if (isPinned) (if (bn) "পিনড" else "Pinned") else (if (bn) "প্রায়োরিটি" else "Priority"), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
                                 }
                             }
                         }

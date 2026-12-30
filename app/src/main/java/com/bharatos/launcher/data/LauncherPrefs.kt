@@ -53,6 +53,7 @@ enum class FingerprintStyle(val id: String, val label: String) {
 
 enum class ChargingStyle(val id: String, val label: String) {
     TIRANGA_TURBO("tiranga_turbo", "Tiranga HyperCharge"),
+    LIQUID_WAVE("liquid_wave", "Liquid Ripple Wave"),
     NOTHING_GLYPH("nothing_glyph", "Nothing Glyph Pulse"),
     LIQUID_SURGE("liquid_surge", "iOS Liquid Surge");
 
@@ -85,7 +86,8 @@ enum class IndianCity(
 data class AppFolder(
     val id: String,
     val name: String,
-    val packages: List<String>
+    val packages: List<String>,
+    val enlarged: Boolean = false // ColorOS 2x2 Smart Folder — tap inner apps directly!
 )
 
 enum class ControlShortcut(val id: String, val labelEn: String, val labelBn: String) {
@@ -111,7 +113,7 @@ enum class ControlShortcut(val id: String, val labelEn: String, val labelBn: Str
     }
 }
 
-/** 14 Rich Interactive Liquid Glass Home Screen Widgets! */
+/** 15 Rich Interactive Liquid Glass Home Screen Widgets! */
 enum class HomeWidgetType(
     val id: String,
     val nameBn: String,
@@ -122,7 +124,7 @@ enum class HomeWidgetType(
 ) {
     CLOCK("clock", "কাস্টম হোম ঘড়ি", "Custom Home Clock", "৬টি স্টাইল, কালার ও ওয়েদার", "6 styles, colors & weather", false),
     SMART_STACK("smart_stack", "স্মার্ট স্ট্যাক", "iOS Smart Stack", "ব্যাটারি, নোট ও ফোকাস মোড", "Battery, Notes & Focus", false),
-    WEATHER("weather", "লাইভ ওয়েদার", "Live Weather", "শহর, তাপমাত্রা ও আর্দ্রতা", "City, temp & forecast", false),
+    WEATHER("weather", "লাইভ ওয়েদার", "Live Weather", "শহর, তাপমাত্রা ও বাতাস", "City, temp & forecast", false),
     BATTERY("battery", "ব্যাটারি ও RAM", "Battery & RAM", "লাইভ ব্যাটারি রিং ও RAM", "Live battery ring & RAM", false),
     CALENDAR("calendar", "মাসিক ক্যালেন্ডার", "Month Calendar", "সম্পূর্ণ মাসের তারিখ গ্রিড", "Full live month grid", true),
     MUSIC("music", "মিউজিক প্লেয়ার", "Music Player", "প্লে/পজ ও নেক্সট কন্ট্রোল", "Play/Pause & skip controls", true),
@@ -133,7 +135,8 @@ enum class HomeWidgetType(
     PHOTO_FRAME("photo_frame", "HD ফটো ফ্রেম", "HD Photo Frame", "প্রিয় নেচার/ফুল বা গ্যালারি ছবি", "Featured HD photo frame", false),
     WELLNESS("wellness", "ফিটনেস ও ফোকাস", "Wellness Ring", "দৈনিক স্টেপস ও ফোকাস রিং", "Daily wellness & focus ring", false),
     UPI_PAY("upi_pay", "UPI ও কুইক পে", "UPI Quick Pay", "স্ক্যান, পে ও কনট্যাক্ট শর্টকাট", "Scan, Pay & Contacts", true),
-    DAILY_QUOTE("daily_quote", "আজকের বাণী", "Daily Quote", "অনুপ্রেরণামূলক তিরঙ্গা কার্ড", "Inspiring Tiranga quote card", true);
+    DAILY_QUOTE("daily_quote", "আজকের বাণী", "Daily Quote", "অনুপ্রেরণামূলক তিরঙ্গা কার্ড", "Inspiring Tiranga quote card", true),
+    PHONE_MANAGER("phone_manager", "ফোন ম্যানেজার অপ্টিমাইজার", "One-Tap Optimizer", "RAM, স্টোরেজ ও তাপমাত্রা মিটার", "Live RAM, Storage & Temp optimizer", true);
 
     companion object {
         val DEFAULT_IDS = listOf(CLOCK.id, SMART_STACK.id)
@@ -145,7 +148,7 @@ const val DEFAULT_OTA_MANIFEST_URL =
     "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/bharatos-ota.json"
 
 data class LauncherConfig(
-    val language: String = "bn",
+    val language: String = "bn", // bn, en, hi, ta
     val nothingMonochrome: Boolean = false,
     val wallpaperId: String = WallpaperEngine.DEFAULT_ID,
     val customWallpaperRev: Long = 0L,
@@ -163,8 +166,8 @@ data class LauncherConfig(
     val glassOpacity: Float = 0.44f, // 0.14..0.85
     val liquidSpecularHighlight: Boolean = true,
     val glassCornerRadiusDp: Int = 26, // 14..34 dp
-    val glassTintIndex: Int = 0, // 0=Auto, 1=White Frost, 2=Saffron, 3=Sapphire, 4=Emerald, 5=Purple, 6=Crimson
-    val homeClockStyle: Int = 0, // 0=Nothing Dot, 1=iOS Bold, 2=Analog Tiranga, 3=Giant Stacked, 4=Minimal Pill, 5=Classic Serif
+    val glassTintIndex: Int = 0, // 0..6
+    val homeClockStyle: Int = 0, // 0..5
     val homeClockSizeScale: Float = 1.0f, // 0.75..1.35
     val homeClockColorIndex: Int = 0, // 0..7
     val homeClockShowSeconds: Boolean = false,
@@ -174,7 +177,7 @@ data class LauncherConfig(
     val photoWidgetWpId: String = "photo_lotus",
     val useNativeBharatApps: Boolean = true,
     val homeItemOrder: List<String> = emptyList(),
-    val accentColorIndex: Int = 0, // 0=Saffron, 1=Nothing Red, 2=iOS Blue, 3=Emerald, 4=Royal Purple, 5=Cyan
+    val accentColorIndex: Int = 0,
     val pinnedPackages: List<String> = emptyList(),
     val hiddenPackages: Set<String> = emptySet(),
     val lockedPackages: Set<String> = emptySet(),
@@ -185,14 +188,14 @@ data class LauncherConfig(
     val depthEffectEnabled: Boolean = true,
     val depthScene: DepthScene = DepthScene.TIRANGA_WAVE,
     val lockClockStyle: LockClockStyle = LockClockStyle.IOS_BOLD,
-    val lockClockSizeSp: Int = 78, // 54..108 sp
-    val lockClockColorIndex: Int = 0, // 0..7
+    val lockClockSizeSp: Int = 78,
+    val lockClockColorIndex: Int = 0,
     val lockWidgetIds: List<String> = listOf("weather", "battery", "calendar"),
-    val lockLeftShortcut: String = "torch", // torch, camera, phone, calculator, store, notes, none
+    val lockLeftShortcut: String = "torch",
     val lockRightShortcut: String = "camera",
     val lockShowLiquidNotifs: Boolean = true,
     val fingerprintStyle: FingerprintStyle = FingerprintStyle.TIRANGA_RIPPLE,
-    val chargingStyle: ChargingStyle = ChargingStyle.TIRANGA_TURBO,
+    val chargingStyle: ChargingStyle = ChargingStyle.LIQUID_WAVE,
     val showChargingAnimOnPlug: Boolean = true,
     val lockScreenOnWake: Boolean = true,
     val lockScreenRequireAuth: Boolean = true,
@@ -216,41 +219,72 @@ data class LauncherConfig(
     val ccGlassStyle: Int = 0,
     val quickNote: String = "BharatOS 2.0 • Tiranga Edition",
     val otaManifestUrl: String = DEFAULT_OTA_MANIFEST_URL,
-    val autoUpdateEnabled: Boolean = true
+    val autoUpdateEnabled: Boolean = true,
+
+    // === v2.5.7 NEW FLAGSHIP MICRO-DETAILS & SYSTEM ENGINE ===
+    // 1. Status Bar & Notification Micro-Details
+    val statusBatteryStyle: Int = 0, // 0=Horizontal, 1=Vertical, 2=Circle Ring, 3=Percentage Only
+    val statusShowNetSpeed: Boolean = true,
+    val statusClockSeconds: Boolean = false,
+    val statusShowVolte: Boolean = false,
+    val statusShowAlarm: Boolean = true,
+    val statusShowNetwork: Boolean = true,
+    val edgeLightingEnabled: Boolean = true,
+    val edgeLightingColorIdx: Int = 0, // 0=Tiranga, 1=iOS Blue, 2=Nothing Red, 3=Aurora, 4=Emerald
+    val notifBadgeStyle: Int = 0, // 0=Unread Count Number, 1=Adaptive Color Dot, 2=Off
+
+    // 2. Audio, Glass Volume Panel & Organic UI Sounds
+    val customVolumePanelEnabled: Boolean = true,
+    val volumePanelSide: Int = 0, // 0=Right, 1=Left
+    val uiSoundEffectsEnabled: Boolean = true,
+    val perAppVolumes: Map<String, Float> = emptyMap(),
+
+    // 3. Multitasking, Sidebar, Dock & 2-Mode App Drawer
+    val sidebarFavoritePkgs: List<String> = emptyList(),
+    val lockedRecentPkgs: Set<String> = emptySet(),
+    val drawerCategoryMode: Boolean = false, // false = A-Z list, true = iOS Auto-Categories
+    val bharatHubEnabled: Boolean = true, // Minus-One (-1) Screen on left swipe!
+    val dockSlotCount: Int = 4, // 4 or 5 slots in Floating Glass Dock
+
+    // 4. Screenshot, Clipboard, Torch & Charging Health
+    val threeFingerScreenshot: Boolean = true,
+    val torchBrightnessLevel: Int = 2, // 1=Low, 2=Mid, 3=High
+    val smartChargeAlert80: Boolean = true,
+    val smartChargeAlert100: Boolean = true,
+    val clipboardPreviewEnabled: Boolean = true,
+
+    // 5. Privacy, Digital Wellbeing & Bharat Game Mode
+    val privacyDotEnabled: Boolean = true,
+    val grayscaleFocusEnabled: Boolean = false,
+    val appTimersMinutes: Map<String, Int> = emptyMap(), // package -> daily limit minutes
+    val gameModeAutoEnabled: Boolean = true,
+    val gameModePackages: Set<String> = emptySet(),
+
+    // 6. Polish: Animation Speed, Custom App Rename & Font Scale
+    val animationSpeedScale: Float = 1.0f, // 0.5f=Fast, 1.0f=Balanced, 1.5f=Relaxed
+    val customAppLabels: Map<String, String> = emptyMap(),
+    val fontSizeScale: Float = 1.0f // 0.85f..1.25f
 )
 
 class LauncherPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("bharatos_launcher_prefs", Context.MODE_PRIVATE)
 
     fun load(): LauncherConfig {
-        val pinned = prefs.getString("pinned_packages", "").orEmpty()
-            .split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        val hidden = prefs.getString("hidden_packages", "").orEmpty()
-            .split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        val locked = prefs.getString("locked_packages", "").orEmpty()
-            .split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        val homeOrder = prefs.getString("home_item_order", "").orEmpty()
-            .split("|").map { it.trim() }.filter { it.isNotEmpty() }
+        val pinned = prefs.getString("pinned_packages", "").orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val hidden = prefs.getString("hidden_packages", "").orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val locked = prefs.getString("locked_packages", "").orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val homeOrder = prefs.getString("home_item_order", "").orEmpty().split("|").map { it.trim() }.filter { it.isNotEmpty() }
         val savedOta = prefs.getString("ota_manifest_url", "")?.trim().orEmpty()
         val ccRaw = prefs.getString("cc_shortcuts", null)
-        val ccIds = if (ccRaw.isNullOrBlank()) {
-            ControlShortcut.DEFAULT_IDS
-        } else {
-            ccRaw.split(",").map { it.trim() }.filter { ControlShortcut.fromId(it) != null }
-                .ifEmpty { ControlShortcut.DEFAULT_IDS }
-        }
+        val ccIds = if (ccRaw.isNullOrBlank()) ControlShortcut.DEFAULT_IDS else ccRaw.split(",").map { it.trim() }.filter { ControlShortcut.fromId(it) != null }.ifEmpty { ControlShortcut.DEFAULT_IDS }
         val widgetsRaw = prefs.getString("home_widget_ids", null)
-        val widgetIds = if (widgetsRaw == null) {
-            HomeWidgetType.DEFAULT_IDS
-        } else {
-            widgetsRaw.split(",").map { it.trim() }.filter { HomeWidgetType.fromId(it) != null }
-        }
+        val widgetIds = if (widgetsRaw == null) HomeWidgetType.DEFAULT_IDS else widgetsRaw.split(",").map { it.trim() }.filter { HomeWidgetType.fromId(it) != null }
         val lockWidgetsRaw = prefs.getString("lock_widget_ids", null)
-        val lockWIds = if (lockWidgetsRaw == null) {
-            listOf("weather", "battery", "calendar")
-        } else {
-            lockWidgetsRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        }
+        val lockWIds = if (lockWidgetsRaw == null) listOf("weather", "battery", "calendar") else lockWidgetsRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+
+        val sidebarFavs = prefs.getString("sidebar_fav_pkgs", "").orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val lockedRecents = prefs.getString("locked_recent_pkgs", "").orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val gamePkgs = prefs.getString("game_mode_pkgs", "").orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
         return LauncherConfig(
             language = prefs.getString("lang", "bn") ?: "bn",
@@ -300,7 +334,7 @@ class LauncherPrefs(context: Context) {
             lockRightShortcut = prefs.getString("lock_right_shortcut", "camera") ?: "camera",
             lockShowLiquidNotifs = prefs.getBoolean("lock_show_liquid_notifs", true),
             fingerprintStyle = FingerprintStyle.fromId(prefs.getString("fp_style", FingerprintStyle.TIRANGA_RIPPLE.id)),
-            chargingStyle = ChargingStyle.fromId(prefs.getString("charge_style", ChargingStyle.TIRANGA_TURBO.id)),
+            chargingStyle = ChargingStyle.fromId(prefs.getString("charge_style", ChargingStyle.LIQUID_WAVE.id)),
             showChargingAnimOnPlug = prefs.getBoolean("charge_anim_plug", true),
             lockScreenOnWake = prefs.getBoolean("lock_on_wake", true),
             lockScreenRequireAuth = prefs.getBoolean("lock_require_auth", true),
@@ -324,7 +358,39 @@ class LauncherPrefs(context: Context) {
             ccGlassStyle = prefs.getInt("cc_glass_style", 0).coerceIn(0, 2),
             quickNote = prefs.getString("quick_note", "BharatOS 2.0 • Tiranga Edition") ?: "",
             otaManifestUrl = savedOta.ifBlank { DEFAULT_OTA_MANIFEST_URL },
-            autoUpdateEnabled = prefs.getBoolean("auto_update_enabled", true)
+            autoUpdateEnabled = prefs.getBoolean("auto_update_enabled", true),
+            // v2.5.7 fields
+            statusBatteryStyle = prefs.getInt("status_battery_style", 0).coerceIn(0, 3),
+            statusShowNetSpeed = prefs.getBoolean("status_show_net_speed", true),
+            statusClockSeconds = prefs.getBoolean("status_clock_seconds", false),
+            statusShowVolte = prefs.getBoolean("status_show_volte", false),
+            statusShowAlarm = prefs.getBoolean("status_show_alarm", true),
+            statusShowNetwork = prefs.getBoolean("status_show_network", true),
+            edgeLightingEnabled = prefs.getBoolean("edge_lighting_enabled", true),
+            edgeLightingColorIdx = prefs.getInt("edge_lighting_color", 0).coerceIn(0, 4),
+            notifBadgeStyle = prefs.getInt("notif_badge_style", 0).coerceIn(0, 2),
+            customVolumePanelEnabled = prefs.getBoolean("custom_volume_panel", true),
+            volumePanelSide = prefs.getInt("volume_panel_side", 0).coerceIn(0, 1),
+            uiSoundEffectsEnabled = prefs.getBoolean("ui_sound_effects", true),
+            perAppVolumes = decodeFloatMap(prefs.getString("per_app_volumes_json", null)),
+            sidebarFavoritePkgs = sidebarFavs,
+            lockedRecentPkgs = lockedRecents,
+            drawerCategoryMode = prefs.getBoolean("drawer_category_mode", false),
+            bharatHubEnabled = prefs.getBoolean("bharat_hub_enabled", true),
+            dockSlotCount = prefs.getInt("dock_slot_count", 4).coerceIn(4, 5),
+            threeFingerScreenshot = prefs.getBoolean("three_finger_ss", true),
+            torchBrightnessLevel = prefs.getInt("torch_level", 2).coerceIn(1, 3),
+            smartChargeAlert80 = prefs.getBoolean("smart_charge_80", true),
+            smartChargeAlert100 = prefs.getBoolean("smart_charge_100", true),
+            clipboardPreviewEnabled = prefs.getBoolean("clipboard_preview", true),
+            privacyDotEnabled = prefs.getBoolean("privacy_dot", true),
+            grayscaleFocusEnabled = prefs.getBoolean("grayscale_focus", false),
+            appTimersMinutes = decodeIntMap(prefs.getString("app_timers_json", null)),
+            gameModeAutoEnabled = prefs.getBoolean("game_mode_auto", true),
+            gameModePackages = gamePkgs,
+            animationSpeedScale = prefs.getFloat("anim_speed_scale", 1.0f).coerceIn(0.5f, 1.5f),
+            customAppLabels = decodeStringMap(prefs.getString("custom_app_labels_json", null)),
+            fontSizeScale = prefs.getFloat("font_size_scale", 1.0f).coerceIn(0.85f, 1.25f)
         )
     }
 
@@ -402,7 +468,83 @@ class LauncherPrefs(context: Context) {
             .putString("quick_note", config.quickNote)
             .putString("ota_manifest_url", config.otaManifestUrl)
             .putBoolean("auto_update_enabled", config.autoUpdateEnabled)
+            // v2.5.7 fields
+            .putInt("status_battery_style", config.statusBatteryStyle)
+            .putBoolean("status_show_net_speed", config.statusShowNetSpeed)
+            .putBoolean("status_clock_seconds", config.statusClockSeconds)
+            .putBoolean("status_show_volte", config.statusShowVolte)
+            .putBoolean("status_show_alarm", config.statusShowAlarm)
+            .putBoolean("status_show_network", config.statusShowNetwork)
+            .putBoolean("edge_lighting_enabled", config.edgeLightingEnabled)
+            .putInt("edge_lighting_color", config.edgeLightingColorIdx)
+            .putInt("notif_badge_style", config.notifBadgeStyle)
+            .putBoolean("custom_volume_panel", config.customVolumePanelEnabled)
+            .putInt("volume_panel_side", config.volumePanelSide)
+            .putBoolean("ui_sound_effects", config.uiSoundEffectsEnabled)
+            .putString("per_app_volumes_json", encodeFloatMap(config.perAppVolumes))
+            .putString("sidebar_fav_pkgs", config.sidebarFavoritePkgs.joinToString(","))
+            .putString("locked_recent_pkgs", config.lockedRecentPkgs.joinToString(","))
+            .putBoolean("drawer_category_mode", config.drawerCategoryMode)
+            .putBoolean("bharat_hub_enabled", config.bharatHubEnabled)
+            .putInt("dock_slot_count", config.dockSlotCount)
+            .putBoolean("three_finger_ss", config.threeFingerScreenshot)
+            .putInt("torch_level", config.torchBrightnessLevel)
+            .putBoolean("smart_charge_80", config.smartChargeAlert80)
+            .putBoolean("smart_charge_100", config.smartChargeAlert100)
+            .putBoolean("clipboard_preview", config.clipboardPreviewEnabled)
+            .putBoolean("privacy_dot", config.privacyDotEnabled)
+            .putBoolean("grayscale_focus", config.grayscaleFocusEnabled)
+            .putString("app_timers_json", encodeIntMap(config.appTimersMinutes))
+            .putBoolean("game_mode_auto", config.gameModeAutoEnabled)
+            .putString("game_mode_pkgs", config.gameModePackages.joinToString(","))
+            .putFloat("anim_speed_scale", config.animationSpeedScale)
+            .putString("custom_app_labels_json", encodeStringMap(config.customAppLabels))
+            .putFloat("font_size_scale", config.fontSizeScale)
             .apply()
+    }
+
+    /** Export entire BharatOS layout, widgets, folders, icons & settings into a `.bharatos` JSON snapshot! */
+    fun exportBackupJson(): String {
+        val root = JSONObject()
+        root.put("bharatos_backup_version", 2)
+        root.put("exported_at", System.currentTimeMillis())
+        val map = JSONObject()
+        prefs.all.forEach { (k, v) ->
+            when (v) {
+                is Boolean -> map.put(k, JSONObject().put("t", "b").put("v", v))
+                is Int -> map.put(k, JSONObject().put("t", "i").put("v", v))
+                is Long -> map.put(k, JSONObject().put("t", "l").put("v", v))
+                is Float -> map.put(k, JSONObject().put("t", "f").put("v", v.toDouble()))
+                is String -> map.put(k, JSONObject().put("t", "s").put("v", v))
+            }
+        }
+        root.put("prefs", map)
+        return root.toString(2)
+    }
+
+    /** Restore entire BharatOS layout & settings from a `.bharatos` backup file! */
+    fun importBackupJson(jsonStr: String): LauncherConfig? {
+        return try {
+            val root = JSONObject(jsonStr)
+            val map = root.optJSONObject("prefs") ?: return null
+            val editor = prefs.edit()
+            val keys = map.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val entry = map.optJSONObject(k) ?: continue
+                when (entry.optString("t")) {
+                    "b" -> editor.putBoolean(k, entry.optBoolean("v"))
+                    "i" -> editor.putInt(k, entry.optInt("v"))
+                    "l" -> editor.putLong(k, entry.optLong("v"))
+                    "f" -> editor.putFloat(k, entry.optDouble("v").toFloat())
+                    "s" -> editor.putString(k, entry.optString("v"))
+                }
+            }
+            editor.apply()
+            load()
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun encodeFolders(folders: List<AppFolder>): String {
@@ -411,6 +553,7 @@ class LauncherPrefs(context: Context) {
             val obj = JSONObject()
             obj.put("id", f.id)
             obj.put("name", f.name)
+            obj.put("enlarged", f.enlarged)
             val pkgs = JSONArray()
             f.packages.forEach { pkgs.put(it) }
             obj.put("packages", pkgs)
@@ -436,7 +579,8 @@ class LauncherPrefs(context: Context) {
                     AppFolder(
                         id = obj.optString("id", "folder_$i"),
                         name = obj.optString("name", "Folder"),
-                        packages = pkgs
+                        packages = pkgs,
+                        enlarged = obj.optBoolean("enlarged", false)
                     )
                 )
             }
@@ -444,5 +588,65 @@ class LauncherPrefs(context: Context) {
         } catch (_: Throwable) {
             emptyList()
         }
+    }
+
+    private fun encodeStringMap(m: Map<String, String>): String {
+        val o = JSONObject()
+        m.forEach { (k, v) -> o.put(k, v) }
+        return o.toString()
+    }
+
+    private fun decodeStringMap(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return try {
+            val o = JSONObject(raw)
+            val res = mutableMapOf<String, String>()
+            val ks = o.keys()
+            while (ks.hasNext()) {
+                val k = ks.next()
+                res[k] = o.optString(k)
+            }
+            res
+        } catch (_: Throwable) { emptyMap() }
+    }
+
+    private fun encodeIntMap(m: Map<String, Int>): String {
+        val o = JSONObject()
+        m.forEach { (k, v) -> o.put(k, v) }
+        return o.toString()
+    }
+
+    private fun decodeIntMap(raw: String?): Map<String, Int> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return try {
+            val o = JSONObject(raw)
+            val res = mutableMapOf<String, Int>()
+            val ks = o.keys()
+            while (ks.hasNext()) {
+                val k = ks.next()
+                res[k] = o.optInt(k)
+            }
+            res
+        } catch (_: Throwable) { emptyMap() }
+    }
+
+    private fun encodeFloatMap(m: Map<String, Float>): String {
+        val o = JSONObject()
+        m.forEach { (k, v) -> o.put(k, v.toDouble()) }
+        return o.toString()
+    }
+
+    private fun decodeFloatMap(raw: String?): Map<String, Float> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return try {
+            val o = JSONObject(raw)
+            val res = mutableMapOf<String, Float>()
+            val ks = o.keys()
+            while (ks.hasNext()) {
+                val k = ks.next()
+                res[k] = o.optDouble(k, 0.7).toFloat().coerceIn(0f, 1f)
+            }
+            res
+        } catch (_: Throwable) { emptyMap() }
     }
 }

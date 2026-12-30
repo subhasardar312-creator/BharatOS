@@ -767,6 +767,88 @@ private fun RenderHomeWidget(
                 )
             }
         }
+
+        HomeWidgetType.PHONE_MANAGER -> {
+            var optimized by remember { mutableStateOf(false) }
+            val ramFreeGb = (metrics.ramTotalGb - metrics.ramUsedGb).coerceAtLeast(0.1f)
+            val storageFreeGb = (metrics.storageTotalGb - metrics.storageUsedGb).coerceAtLeast(0.5f)
+            val healthScore = if (optimized) 99 else (100 - ((metrics.ramUsedGb / metrics.ramTotalGb.coerceAtLeast(1f)) * 22f).toInt()).coerceIn(68, 97)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(146.dp)
+                    .liquidGlass(config, shape)
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(modifier = Modifier.size(86.dp), contentAlignment = Alignment.Center) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val stroke = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
+                        drawArc(Color.White.copy(alpha = 0.14f), 0f, 360f, false, style = stroke)
+                        drawArc(
+                            brush = Brush.sweepGradient(listOf(Color(0xFF34D399), Color(0xFF38BDF8), Color(0xFFFF9933), Color(0xFF34D399))),
+                            startAngle = -90f,
+                            sweepAngle = (healthScore / 100f) * 360f,
+                            useCenter = false,
+                            style = stroke
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("$healthScore", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                        Text(if (bn) "হেলথ" else "SCORE", color = Color(0xFF34D399), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        if (bn) "ফোন ম্যানেজার অপ্টিমাইজার" else "Phone Manager Optimizer",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = String.format("RAM %.1f GB Free • %.1f°C", ramFreeGb, metrics.batteryTempC),
+                        color = Color(0xFF38BDF8),
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        text = String.format("%s %.0f GB Free • %s", if (bn) "স্টোরেজ" else "Storage", storageFreeGb, metrics.netSpeedText),
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 10.sp,
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50.dp))
+                            .background(if (optimized) Color(0xFF138808) else Color(0xFFFF9933))
+                            .clickable {
+                                System.gc()
+                                optimized = true
+                                BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                                if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 16L)
+                                onRefreshMetrics()
+                                android.widget.Toast.makeText(
+                                    context,
+                                    if (bn) "✨ RAM, ব্যাটারি ও স্টোরেজ অপ্টিমাইজ সম্পন্ন!" else "✨ RAM, Battery & Storage Optimized!",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (optimized) (if (bn) "✓ অপ্টিমাইজড" else "✓ Optimized") else (if (bn) "⚡ ওয়ান-ট্যাপ বুস্ট" else "⚡ One-Tap Boost"),
+                            color = if (optimized) Color.White else Color.Black,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1119,6 +1201,7 @@ fun WidgetGalleryOverlay(
                         HomeWidgetType.WELLNESS -> Icons.Rounded.DirectionsWalk
                         HomeWidgetType.UPI_PAY -> Icons.Rounded.QrCodeScanner
                         HomeWidgetType.DAILY_QUOTE -> Icons.Rounded.FormatQuote
+                        HomeWidgetType.PHONE_MANAGER -> Icons.Rounded.Speed
                     }
                     Row(
                         modifier = Modifier

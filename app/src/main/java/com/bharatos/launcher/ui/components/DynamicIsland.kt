@@ -95,6 +95,7 @@ fun DynamicIslandBar(
                                         liveActivity != null -> Color(liveActivity.accentHex)
                                         musicActive -> Color(0xFF34D399)
                                         timerRunning -> Color(0xFFFBBF24)
+                                        metrics.isCharging -> Color(0xFF34D399)
                                         else -> NothingRed
                                     }
                                 )
@@ -104,6 +105,11 @@ fun DynamicIslandBar(
                                 liveActivity != null -> liveActivity.title
                                 musicActive && liveMedia.title.isNotBlank() -> liveMedia.title
                                 timerRunning -> formatCountdown(timerSeconds)
+                                metrics.isCharging -> if (metrics.chargingWatts >= 0.5f) {
+                                    String.format("⚡ %.1fW Charging", metrics.chargingWatts)
+                                } else {
+                                    "⚡ Turbo Charging"
+                                }
                                 else -> "Live"
                             },
                             color = Color.White,
@@ -120,11 +126,12 @@ fun DynamicIslandBar(
                             liveActivity != null -> liveActivity.badge
                             musicActive -> "♫"
                             timerRunning -> "TMR"
+                            metrics.isCharging -> "${metrics.batteryPct}%"
                             else -> "LIVE"
                         },
                         color = when {
                             liveActivity != null -> Color(liveActivity.accentHex)
-                            musicActive -> Color(0xFF34D399)
+                            musicActive || metrics.isCharging -> Color(0xFF34D399)
                             else -> Color(0xFFFBBF24)
                         },
                         fontSize = 10.sp,

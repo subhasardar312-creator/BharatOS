@@ -31,7 +31,7 @@ import com.bharatos.launcher.data.AppFolder
 import com.bharatos.launcher.data.InstalledApp
 import com.bharatos.launcher.system.DeviceSystemHelper
 
-/** Compact 2x2 Home Screen Folder Tile (iOS × Liquid Glass Folder). */
+/** Compact 1x1 OR ColorOS Enlarged 2x2 Smart Home Folder (direct-launch inner apps when enlarged!). */
 @Composable
 fun HomeFolderCell(
     folder: AppFolder,
@@ -40,6 +40,7 @@ fun HomeFolderCell(
     config: com.bharatos.launcher.data.LauncherConfig? = null,
     iconSize: androidx.compose.ui.unit.Dp = 54.dp,
     enableInternalClick: Boolean = true,
+    onLaunchDirectApp: ((InstalledApp) -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val previewApps = remember(folder.packages, allApps) {
@@ -49,6 +50,7 @@ fun HomeFolderCell(
         ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
     }
     val shape = resolveAppIconShape(config?.iconShapeMode ?: 0, nothingMono)
+    val boxSize = if (folder.enlarged) (iconSize * 1.24f).coerceAtMost(74.dp) else iconSize
 
     Column(
         modifier = Modifier
@@ -59,33 +61,75 @@ fun HomeFolderCell(
     ) {
         Box(
             modifier = Modifier
-                .size(iconSize)
+                .size(boxSize)
                 .then(
-                    if (config != null) Modifier.liquidGlass(config, shape)
+                    if (config != null) Modifier.liquidGlass(config, shape, borderWidth = if (folder.enlarged) 1.5.dp else 1.dp)
                     else Modifier.clip(shape).background(Color(0xB8181C24)).border(1.dp, Color.White.copy(alpha = 0.24f), shape)
                 )
-                .padding(7.dp),
+                .padding(if (folder.enlarged) 6.dp else 7.dp),
             contentAlignment = Alignment.Center
         ) {
             if (previewApps.isEmpty()) {
-                Icon(Icons.Rounded.Folder, contentDescription = folder.name, tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(iconSize * 0.44f))
+                Icon(Icons.Rounded.Folder, contentDescription = folder.name, tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(boxSize * 0.44f))
             } else {
-                val miniSize = (iconSize * 0.32f).coerceIn(14.dp, 22.dp)
+                val miniSize = if (folder.enlarged) (boxSize * 0.38f).coerceIn(18.dp, 26.dp) else (boxSize * 0.32f).coerceIn(14.dp, 22.dp)
+                val directTapEnabled = folder.enlarged && onLaunchDirectApp != null
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        previewApps.getOrNull(0)?.let {
-                            Image(it.icon, null, colorFilter = if (nothingMono) grayFilter else null, modifier = Modifier.size(miniSize).clip(RoundedCornerShape(5.dp)))
+                        previewApps.getOrNull(0)?.let { app ->
+                            Image(
+                                app.icon, null,
+                                colorFilter = if (nothingMono) grayFilter else null,
+                                modifier = Modifier
+                                    .size(miniSize)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .then(if (directTapEnabled) Modifier.clickable { onLaunchDirectApp?.invoke(app) } else Modifier)
+                            )
                         }
-                        previewApps.getOrNull(1)?.let {
-                            Image(it.icon, null, colorFilter = if (nothingMono) grayFilter else null, modifier = Modifier.size(miniSize).clip(RoundedCornerShape(5.dp)))
+                        previewApps.getOrNull(1)?.let { app ->
+                            Image(
+                                app.icon, null,
+                                colorFilter = if (nothingMono) grayFilter else null,
+                                modifier = Modifier
+                                    .size(miniSize)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .then(if (directTapEnabled) Modifier.clickable { onLaunchDirectApp?.invoke(app) } else Modifier)
+                            )
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        previewApps.getOrNull(2)?.let {
-                            Image(it.icon, null, colorFilter = if (nothingMono) grayFilter else null, modifier = Modifier.size(miniSize).clip(RoundedCornerShape(5.dp)))
+                        previewApps.getOrNull(2)?.let { app ->
+                            Image(
+                                app.icon, null,
+                                colorFilter = if (nothingMono) grayFilter else null,
+                                modifier = Modifier
+                                    .size(miniSize)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .then(if (directTapEnabled) Modifier.clickable { onLaunchDirectApp?.invoke(app) } else Modifier)
+                            )
                         }
-                        previewApps.getOrNull(3)?.let {
-                            Image(it.icon, null, colorFilter = if (nothingMono) grayFilter else null, modifier = Modifier.size(miniSize).clip(RoundedCornerShape(5.dp)))
+                        if (folder.enlarged && folder.packages.size > 3) {
+                            Box(
+                                modifier = Modifier
+                                    .size(miniSize)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.White.copy(alpha = 0.22f))
+                                    .clickable { onClick() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.GridView, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                            }
+                        } else {
+                            previewApps.getOrNull(3)?.let { app ->
+                                Image(
+                                    app.icon, null,
+                                    colorFilter = if (nothingMono) grayFilter else null,
+                                    modifier = Modifier
+                                        .size(miniSize)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .then(if (directTapEnabled) Modifier.clickable { onLaunchDirectApp?.invoke(app) } else Modifier)
+                                )
+                            }
                         }
                     }
                 }
@@ -93,7 +137,7 @@ fun HomeFolderCell(
         }
         Spacer(modifier = Modifier.height(5.dp))
         Text(
-            text = folder.name,
+            text = if (folder.enlarged) "⊞ ${folder.name}" else folder.name,
             color = Color.White,
             fontSize = (config?.iconLabelSizeSp ?: 11).sp,
             maxLines = 1,
@@ -104,7 +148,7 @@ fun HomeFolderCell(
     }
 }
 
-/** Expanded Frosted-Glass Folder Popup Modal with Rename, Remove App, and Delete Folder. */
+/** Expanded Frosted-Glass Folder Popup Modal with Rename, Enlarge/Compact (ColorOS 2x2), Remove App, and Delete Folder. */
 @Composable
 fun FolderExpandedOverlay(
     folder: AppFolder,
@@ -115,6 +159,7 @@ fun FolderExpandedOverlay(
     onRename: (String) -> Unit,
     onRemoveApp: (String) -> Unit,
     onDeleteFolder: () -> Unit,
+    onToggleEnlarged: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val folderApps = remember(folder.packages, allApps) {
@@ -167,7 +212,22 @@ fun FolderExpandedOverlay(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable { editingName = true }
                     )
-                    Row {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // ColorOS Enlarged 2x2 Smart Folder Toggle
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(if (folder.enlarged) Color(0xFFFF9933) else Color.White.copy(alpha = 0.12f))
+                                .clickable { onToggleEnlarged() }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = if (folder.enlarged) (if (lang == "bn") "২×২ বড়" else "2×2 Large") else (if (lang == "bn") "১×১" else "1×1"),
+                                color = if (folder.enlarged) Color.Black else Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                         IconButton(onClick = { editingName = true }) {
                             Icon(Icons.Rounded.Edit, contentDescription = "Rename", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
                         }

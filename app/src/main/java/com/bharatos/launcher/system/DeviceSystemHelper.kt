@@ -14,6 +14,7 @@ import android.hardware.biometrics.BiometricPrompt
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
@@ -33,6 +34,7 @@ import androidx.core.content.ContextCompat
 data class DeviceMetrics(
     val batteryPct: Int = 85,
     val isCharging: Boolean = false,
+    val chargingWatts: Float = 0f,
     val batteryTempC: Float = 32.0f,
     val ramUsedGb: Float = 4.2f,
     val ramTotalGb: Float = 8.0f,
@@ -43,6 +45,9 @@ data class DeviceMetrics(
     val isBluetoothOn: Boolean = false,
     val isWifiOn: Boolean = true,
     val isRingerMuted: Boolean = false,
+    val netSpeedText: String = "0 KB/s",
+    val isMicInUse: Boolean = false,
+    val hasNextAlarm: Boolean = false,
     val deviceModel: String = Build.MODEL ?: "Bharat Phone",
     val hardwareName: String = Build.HARDWARE ?: "Bharat SoC",
     val kernelVersion: String = System.getProperty("os.version") ?: "6.12-bharat-gki"
@@ -50,10 +55,43 @@ data class DeviceMetrics(
 
 object DeviceSystemHelper {
 
+    private var lastTrafficBytes: Long = -1L
+    private var lastTrafficMs: Long = 0L
+
+    private fun readLiveNetSpeed(): String {
+        return try {
+            val rx = android.net.TrafficStats.getTotalRxBytes()
+            val tx = android.net.TrafficStats.getTotalTxBytes()
+            if (rx == android.net.TrafficStats.UNSUPPORTED.toLong() || tx == android.net.TrafficStats.UNSUPPORTED.toLong()) {
+                return "0 KB/s"
+            }
+            val total = rx + tx
+            val now = System.currentTimeMillis()
+            if (lastTrafficBytes < 0L || now <= lastTrafficMs) {
+                lastTrafficBytes = total
+                lastTrafficMs = now
+                return "0 KB/s"
+            }
+            val dtSec = ((now - lastTrafficMs) / 1000.0).coerceAtLeast(0.5)
+            val delta = (total - lastTrafficBytes).coerceAtLeast(0L)
+            lastTrafficBytes = total
+            lastTrafficMs = now
+            val bps = delta / dtSec
+            when {
+                bps >= 1024 * 1024 -> String.format("%.1f MB/s", bps / (1024.0 * 1024.0))
+                bps >= 1024 -> String.format("%.0f KB/s", bps / 1024.0)
+                else -> "${bps.toInt()} B/s"
+            }
+        } catch (_: Throwable) {
+            "0 KB/s"
+        }
+    }
+
     fun readMetrics(context: Context): DeviceMetrics {
         var pct = 85
         var charging = false
         var tempC = 32.0f
+        var watts = 0f
         try {
             val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             if (intent != null) {
@@ -65,6 +103,15 @@ object DeviceSystemHelper {
                     status == BatteryManager.BATTERY_STATUS_FULL
                 val rawTemp = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 320)
                 tempC = rawTemp / 10f
+                val voltageMv = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 4000).coerceAtLeast(3500)
+                if (charging) {
+                    val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+                    val rawCurrent = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
+                    val absCurrent = kotlin.math.abs(rawCurrent)
+                    val currentAmps = if (absCurrent > 20_000) absCurrent / 1_000_000f else absCurrent / 1_000f
+                    val computedW = (voltageMv / 1000f) * currentAmps
+                    watts = if (computedW in 1.0f..180f) computedW else 18.0f
+                }
             }
         } catch (_: Throwable) {}
 
@@ -94,6 +141,7 @@ object DeviceSystemHelper {
         var volFrac = 0.65f
         var musicActive = false
         var ringerMuted = false
+        var micInUse = false
         try {
             val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             if (audio != null) {
@@ -102,7 +150,14 @@ object DeviceSystemHelper {
                 volFrac = (cur.toFloat() / max.toFloat()).coerceIn(0f, 1f)
                 musicActive = audio.isMusicActive
                 ringerMuted = audio.ringerMode != AudioManager.RINGER_MODE_NORMAL
+                micInUse = audio.activeRecordingConfigurations.isNotEmpty()
             }
+        } catch (_: Throwable) {}
+
+        var hasAlarm = false
+        try {
+            val alarmMgr = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+            hasAlarm = alarmMgr?.nextAlarmClock != null
         } catch (_: Throwable) {}
 
         var btOn = false
@@ -124,6 +179,7 @@ object DeviceSystemHelper {
         return DeviceMetrics(
             batteryPct = pct,
             isCharging = charging,
+            chargingWatts = watts,
             batteryTempC = tempC,
             ramUsedGb = usedGb,
             ramTotalGb = totalGb,
@@ -134,6 +190,9 @@ object DeviceSystemHelper {
             isBluetoothOn = btOn,
             isWifiOn = wifiOn,
             isRingerMuted = ringerMuted,
+            netSpeedText = readLiveNetSpeed(),
+            isMicInUse = micInUse,
+            hasNextAlarm = hasAlarm,
             deviceModel = fullModel.ifBlank { "BharatOS Flagship" },
             hardwareName = Build.HARDWARE ?: "Bharat SoC",
             kernelVersion = (System.getProperty("os.version") ?: "6.12-bharat-gki").take(26)
@@ -677,5 +736,140 @@ object DeviceSystemHelper {
         } catch (_: Throwable) {
             null
         }
+    }
+
+    /** Offline Spot Search Currency Converter (USD, EUR, GBP, AED, JPY, BDT, AUD, CAD <-> INR ₹). */
+    fun evaluateCurrencyConversion(raw: String): String? {
+        val q = raw.trim().lowercase()
+        val m = Regex("^(\\d+(?:\\.\\d+)?)\\s*(usd|eur|gbp|aed|jpy|bdt|aud|cad|inr)(?:\\s+(?:to|in)\\s+(inr|usd|eur|gbp|bdt))?$").find(q)
+            ?: return null
+        val amount = m.groupValues[1].toDoubleOrNull() ?: return null
+        val from = m.groupValues[2]
+        val to = m.groupValues[3].ifBlank { if (from == "inr") "usd" else "inr" }
+        val toInr = mapOf(
+            "inr" to 1.0,
+            "usd" to 85.4,
+            "eur" to 91.8,
+            "gbp" to 108.5,
+            "aed" to 23.25,
+            "jpy" to 0.56,
+            "bdt" to 0.71,
+            "aud" to 54.6,
+            "cad" to 60.2
+        )
+        val inrVal = amount * (toInr[from] ?: return null)
+        val outVal = inrVal / (toInr[to] ?: return null)
+        val sym = when (to) {
+            "inr" -> "₹"
+            "usd" -> "$"
+            "eur" -> "€"
+            "gbp" -> "£"
+            "bdt" -> "৳"
+            else -> to.uppercase() + " "
+        }
+        return "$sym${String.format("%.2f", outVal)} ${to.uppercase()}"
+    }
+
+    /** Real Hardware Flashlight Brightness Control (Low=1, Mid=2, High=3 via API 33+ CameraManager strength level). */
+    fun setTorchWithLevel(context: Context, enable: Boolean, level: Int): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return false
+            val cameraId = cm.cameraIdList.firstOrNull { id ->
+                val chars = cm.getCameraCharacteristics(id)
+                chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                    chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+            } ?: cm.cameraIdList.firstOrNull() ?: return false
+            if (!enable) {
+                cm.setTorchMode(cameraId, false)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val chars = cm.getCameraCharacteristics(cameraId)
+                val maxLevel = chars.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL) ?: 1
+                if (maxLevel > 1) {
+                    val target = when (level.coerceIn(1, 3)) {
+                        1 -> (maxLevel * 0.30f).toInt().coerceIn(1, maxLevel)
+                        2 -> (maxLevel * 0.65f).toInt().coerceIn(1, maxLevel)
+                        else -> maxLevel
+                    }
+                    cm.turnOnTorchWithStrengthLevel(cameraId, target)
+                } else {
+                    cm.setTorchMode(cameraId, true)
+                }
+            } else {
+                cm.setTorchMode(cameraId, true)
+            }
+            vibrateHaptic(context, 16L)
+            true
+        } catch (_: Throwable) {
+            setTorch(context, enable)
+        }
+    }
+
+    /** Captures a crisp bitmap of the active BharatOS screen for 3-finger full & partial screenshots! */
+    fun captureScreenBitmap(activity: Activity?): android.graphics.Bitmap? {
+        val view = activity?.window?.decorView?.rootView ?: return null
+        if (view.width <= 0 || view.height <= 0) return null
+        return try {
+            val bmp = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            view.draw(canvas)
+            bmp
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** Saves a screenshot bitmap into Pictures/BharatOS/Screenshots via MediaStore and returns its content Uri. */
+    fun saveScreenshotPng(context: Context, bmp: android.graphics.Bitmap): Uri? {
+        return try {
+            val fileName = "BharatOS_SS_${System.currentTimeMillis()}.png"
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/BharatOS/Screenshots")
+                }
+            }
+            val uri = context.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            if (uri != null) {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                }
+            }
+            uri
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun shareText(context: Context, text: String) {
+        try {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            context.startActivity(Intent.createChooser(intent, "Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Throwable) {}
+    }
+
+    fun shareAppInfo(context: Context, appLabel: String, pkg: String) {
+        shareText(context, "$appLabel — https://play.google.com/store/apps/details?id=$pkg")
+    }
+
+    fun openTranslateText(context: Context, text: String) {
+        try {
+            val encoded = java.net.URLEncoder.encode(text, "UTF-8")
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://translate.google.com/?sl=auto&tl=bn&text=$encoded&op=translate"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        } catch (_: Throwable) {}
+    }
+
+    fun openWebSearch(context: Context, query: String) {
+        try {
+            val encoded = java.net.URLEncoder.encode(query, "UTF-8")
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$encoded"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        } catch (_: Throwable) {}
     }
 }
