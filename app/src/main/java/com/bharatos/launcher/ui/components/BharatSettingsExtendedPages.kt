@@ -358,6 +358,24 @@ internal fun AccessibilitySettingsPage(bn: Boolean, config: LauncherConfig, onUp
             Slider(value = config.fontSizeScale, onValueChange = { onUpdateConfig(config.copy(fontSizeScale = it)) }, valueRange = 0.85f..1.25f)
         }
         ExtCard {
+            val accAudit = remember { com.bharatos.launcher.system.accessibility.BharatAccessibilityEngine.inspectSystemAccessibility(context) }
+            Text(
+                text = "Screen Reader: ${if (accAudit.screenReaderEnabled) "ON" else "OFF"} • Touch Explore: ${if (accAudit.touchExplorationActive) "ON" else "OFF"} • Switch Access: ${if (accAudit.switchAccessDetected) "ON" else "OFF"}",
+                color = Color(0xFF38BDF8),
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                (1..5).forEach { lvl ->
+                    OutlinedButton(
+                        onClick = { com.bharatos.launcher.system.accessibility.BharatAccessibilityEngine.triggerCalibratedHaptic(context, lvl) },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        Text("H$lvl", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
             ExtActionRow(if (bn) "সিস্টেম অ্যাক্সেসিবিলিটি (TalkBack / Zoom)" else "System Accessibility Services", if (bn) "স্ক্রিন রিডার ও সুইচ অ্যাক্সেস" else "Screen Reader, Magnification & Switch Access") { DeviceSystemHelper.openAccessibilitySystemSettings(context) }
             ExtActionRow(if (bn) "ক্যাপশন ও সাবটাইটেল" else "Captions Settings", if (bn) "সিস্টেম লাইভ ক্যাপশন" else "System live captions preferences") { DeviceSystemHelper.openCaptionSettings(context) }
             ExtActionRow("BharatOS Lock Service", if (bn) "ডাবল-ট্যাপ হার্ডওয়্যার স্ক্রিন লক" else "Double-tap hardware screen lock") { BharatLockAccessibilityService.openAccessibilitySettings(context) }
@@ -414,6 +432,15 @@ internal fun LanguageSettingsPage(bn: Boolean, config: LauncherConfig, onUpdateC
                 }
             }
             ExtSwitchRow(if (bn) "২৪-ঘণ্টার ঘড়ি ফরম্যাট" else "24-Hour Clock Format", "Toggle 24h vs 12h AM/PM", config.use24HourClock) { onUpdateConfig(config.copy(use24HourClock = it)) }
+            val numPreview = remember(config.language) {
+                com.bharatos.launcher.system.i18n.BharatI18nEngine.formatRegionalNumber(1234567L, config.language) +
+                    " • " +
+                    com.bharatos.launcher.system.i18n.BharatI18nEngine.formatRegionalCurrency(1857.5, config.language)
+            }
+            Text("Regional Format: $numPreview", color = ExtGreen, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            ExtActionRow(if (bn) "কীবোর্ড (IME) পরিবর্তন করুন" else "Switch Input Keyboard (IME)", if (bn) "ইনস্টলড কীবোর্ড বেছে নিন" else "Select system software or hardware keyboard") {
+                com.bharatos.launcher.system.i18n.BharatI18nEngine.openKeyboardPicker(context)
+            }
             ExtActionRow(if (bn) "অ্যান্ড্রয়েড সিস্টেম ভাষা" else "Android System Locale Settings", "Change phone-wide OS locale") { DeviceSystemHelper.openLocaleSettings(context) }
         }
     }
@@ -456,17 +483,24 @@ internal fun DeveloperSettingsPage(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    ExtSettingsScaffold(if (bn) "ডেভেলপার অপশনস" else "Developer Options", onBack) {
+    val inv = remember { com.bharatos.launcher.core.hardware.BharatHardwareManager.collectInventory(context) }
+    val devConn = remember { com.bharatos.launcher.system.connectivity.BharatDeviceConnectivityEngine.inspectConnectivity(context) }
+    ExtSettingsScaffold(if (bn) "ডেভেলপার ও ডায়াগনস্টিক্স" else "Developer & Diagnostics", onBack) {
         ExtCard {
-            Text("Runtime Diagnostics", color = ExtGold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("Runtime, Boot & Compatibility Diagnostics", color = ExtGold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Text("Privilege: ${if (metrics.isPrivilegedSystemApp) "System / Privileged" else "Standard User Launcher"}", color = Color.White, fontSize = 12.sp)
             Text("Android: ${metrics.androidRelease} (API ${metrics.androidSdkInt}) • Patch: ${metrics.securityPatch}", color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp)
+            Text("A/B Slot: ${inv.bootStatus.activeSlot} • AVB: ${inv.bootStatus.verifiedBootState} • Crypto: ${inv.bootStatus.cryptoEncryptionState}", color = Color(0xFF38BDF8), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            Text("Desktop/Tablet Ready: ${devConn.desktopModeSupported} • ExtDisplays: ${devConn.externalDisplayCount} • Users: ${devConn.userProfilesCount}", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
             Text("Display Modes: ${metrics.supportedRefreshRates.joinToString("/")}Hz • Active: ${metrics.currentRefreshHz}Hz", color = ExtGreen, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
             ExtSwitchRow(if (bn) "লাইভ FPS মিটার ওভারলে" else "Live Choreographer FPS Overlay", "Display real frame rate on Home", config.showLiveFpsOverlay) { onUpdateConfig(config.copy(showLiveFpsOverlay = it)) }
             ExtSwitchRow(if (bn) "রিস্টার্ট বুট অ্যানিমেশন চালু" else "Play Boot Animation on Launch", "Shows Kranti 1857 golden boot splash", config.showBootAnimationOnStart) { onUpdateConfig(config.copy(showBootAnimationOnStart = it)) }
-            ExtActionRow("Preview Boot Sequence", "Play glowing gold Bharat OS 3.0 splash") { onPreviewBootAnim() }
-            ExtActionRow("Preview Setup Wizard", "Replay Kranti 1857 6-step Setup Wizard") { onPreviewSetupWizard() }
-            ExtActionRow("Preview Post-Update Celebration", "Replay v3.0 celebration animation") { onPreviewPostUpdate() }
+            ExtActionRow("Preview Boot Sequence", "Play glowing gold Bharat OS 3.2 splash") { onPreviewBootAnim() }
+            ExtActionRow("Preview Setup Wizard", "Replay Kranti 1857 Setup Wizard") { onPreviewSetupWizard() }
+            ExtActionRow("Preview Post-Update Celebration", "Replay update celebration animation") { onPreviewPostUpdate() }
+            ExtActionRow("Multi-User & Guest Mode Settings", "Manage secondary users or guest access") {
+                com.bharatos.launcher.system.connectivity.BharatDeviceConnectivityEngine.openMultiUserSettings(context)
+            }
             ExtActionRow("Android Developer Options", "USB debugging, HWUI, animations") { DeviceSystemHelper.openDeveloperSettings(context) }
         }
     }

@@ -1,14 +1,14 @@
 {
-  "romName": "Bharat OS 3.1.0 • Kranti 1857 (AOSP ARM64)",
-  "version": "3.1.0-Kranti1857",
-  "buildNumber": 22,
+  "romName": "Bharat OS 3.2.0 • Kranti 1857 (AOSP ARM64)",
+  "version": "3.2.0-Kranti1857",
+  "buildNumber": 23,
   "androidVersion": "15 AOSP Target (SDK 26-35 Compatible Suite)",
   "securityPatch": "2026-12-30",
   "architecture": "arm64-v8a",
   "partitionScheme": "A/B Seamless Dynamic Partitions (EROFS + F2FS)",
   "selinuxMode": "Enforcing",
   "bootAnimationUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/aosp-rom/device/bharat/common/bootanimation/bootanimation.zip",
-  "systemSuiteApkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.1.0-Kranti1857.apk",
+  "systemSuiteApkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.2.0-Kranti1857.apk",
   "buildGuideUrl": "https://github.com/subhasardar312-creator/BharatOS/blob/main/aosp-rom/README-AOSP-BUILD.md",
-  "changelog": "Bharat OS 3.1.0 — Kranti 1857 (Build 22 / Developer Architecture v2.0): 14 Layer-5 BHARAT System Services, Shared 17-Component Design System, Control Center State Machine (TorchCallback, DisplayListener, WRITE_SETTINGS, MediaProjection), Part-14 Gesture Engine, 24 Bharat System Apps, 25 Settings Categories, 12 Full Languages, and Automated Part-17 Unit Test Suite."
+  "changelog": "Bharat OS 3.2.0 — Kranti 1857 (Build 23 • Complete V3.0 System Engineering Module): Native C++ AOSP Hardware HAL (libbharat_hw) & Boot Watchdog (bharatos_bootd) & A/B Recovery Engine (libbharat_recovery), Runnable Python+SQLite Bharat Cloud Backend (backend/), Dual-SIM/eSIM & 5G Telephony, Network UsageStats & Diagnostics, APK SHA-256 Verification, AES-GCM Backups, Chained Crash/ANR Diagnostics, Daltonizer/Haptics, Peripherals/Desktop Mode, Regional i18n, and CTS/VTS Compatibility Docs."
 }

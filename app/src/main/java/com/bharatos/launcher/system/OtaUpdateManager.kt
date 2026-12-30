@@ -29,7 +29,8 @@ data class OtaReleaseInfo(
     val changelog: String,
     val apkUrl: String,
     val releaseDate: String,
-    val isUpdateAvailable: Boolean
+    val isUpdateAvailable: Boolean,
+    val sha256: String = ""
 )
 
 sealed class OtaInstallState {
@@ -129,15 +130,15 @@ object OtaUpdateManager {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode.toInt()
             else @Suppress("DEPRECATION") pi.versionCode
         } catch (_: Throwable) {
-            22
+            23
         }
     }
 
     fun currentVersionName(context: Context): String {
         return try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "3.1.0-Kranti1857"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "3.2.0-Kranti1857"
         } catch (_: Throwable) {
-            "3.1.0-Kranti1857"
+            "3.2.0-Kranti1857"
         }
     }
 
@@ -149,7 +150,7 @@ object OtaUpdateManager {
                 readTimeout = readTimeoutMs
                 requestMethod = "GET"
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "BharatOS-OTA/3.1.0-Kranti1857")
+                setRequestProperty("User-Agent", "BharatOS-OTA/3.2.0-Kranti1857")
                 setRequestProperty("Cache-Control", "no-cache")
             }
             val code = conn.responseCode
@@ -173,6 +174,7 @@ object OtaUpdateManager {
             val apkUrl = json.optString("apkUrl", "")
             val changelog = json.optString("changelog", "Performance & security improvements.")
             val date = json.optString("releaseDate", "2026")
+            val sha = json.optString("sha256", "").trim().lowercase()
             Result.success(
                 OtaReleaseInfo(
                     versionCode = remoteCode,
@@ -180,7 +182,8 @@ object OtaUpdateManager {
                     changelog = changelog,
                     apkUrl = apkUrl,
                     releaseDate = date,
-                    isUpdateAvailable = remoteCode > currentCode && apkUrl.startsWith("https://")
+                    isUpdateAvailable = remoteCode > currentCode && apkUrl.startsWith("https://"),
+                    sha256 = sha
                 )
             )
         } catch (t: Throwable) {
@@ -195,7 +198,7 @@ object OtaUpdateManager {
                 OtaReleaseInfo(
                     versionCode = currentCode,
                     versionName = currentVersionName(context),
-                    changelog = "Bharat OS 3.1.0 • Kranti 1857 Edition — Architecture v2.0 & All system modules up to date.",
+                    changelog = "Bharat OS 3.2.0 • Kranti 1857 Edition — Complete V3.0 System Engineering Suite up to date.",
                     apkUrl = "",
                     releaseDate = "Dec 2026",
                     isUpdateAvailable = false
@@ -313,10 +316,57 @@ object OtaUpdateManager {
             val pi = PendingIntent.getBroadcast(context, sessionId, callbackIntent, flags)
             session.commit(pi.intentSender)
             session.close()
+            recordUpdateHistory(context, currentVersionName(context), "OTA Session Committed")
             true
         } catch (t: Throwable) {
             _installState.value = OtaInstallState.Error(t.message ?: "OTA Commit Error")
             false
         }
+    }
+
+    fun verifyFileSha256(file: File, expectedSha256Hex: String): Boolean {
+        val cleanExpected = expectedSha256Hex.trim().lowercase()
+        if (cleanExpected.length != 64 || !file.exists()) return false
+        return runCatching {
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            FileInputStream(file).use { fis ->
+                val buf = ByteArray(16384)
+                var read: Int
+                while (fis.read(buf).also { read = it } != -1) {
+                    md.update(buf, 0, read)
+                }
+            }
+            val actual = md.digest().joinToString("") { "%02x".format(it) }
+            actual == cleanExpected
+        }.getOrDefault(false)
+    }
+
+    fun recordUpdateHistory(context: Context, versionName: String, outcome: String) {
+        runCatching {
+            val prefs = context.getSharedPreferences("bharatos_ota_history", Context.MODE_PRIVATE)
+            val arr = org.json.JSONArray(prefs.getString("events", "[]") ?: "[]")
+            val next = org.json.JSONArray()
+            next.put(
+                JSONObject()
+                    .put("ts", System.currentTimeMillis())
+                    .put("version", versionName)
+                    .put("outcome", outcome)
+            )
+            for (i in 0 until arr.length().coerceAtMost(19)) {
+                next.put(arr.get(i))
+            }
+            prefs.edit().putString("events", next.toString()).apply()
+        }
+    }
+
+    fun readUpdateHistory(context: Context): List<String> {
+        val raw = context.getSharedPreferences("bharatos_ota_history", Context.MODE_PRIVATE).getString("events", "[]") ?: "[]"
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                "${o.optString("version")} — ${o.optString("outcome")}"
+            }
+        }.getOrDefault(emptyList())
     }
 }

@@ -1,0 +1,10 @@
+cc_library_static {
+    name: "libbharat_recovery",
+    srcs: ["bharat_recovery_engine.cpp"],
+    export_include_dirs: ["."],
+    cflags: [
+        "-Wall",
+        "-Werror",
+        "-std=c++17",
+    ],
+}

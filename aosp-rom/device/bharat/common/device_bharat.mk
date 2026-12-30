@@ -12,17 +12,21 @@ PRODUCT_PACKAGES += \
     otapreopt_script \
     cppreopts.sh
 
-# Bharat OS Core Privileged System Suite (Zero dependency on stock launcher/apps!)
+# Bharat OS Core Privileged System Suite & Native Daemons/HAL (Zero dependency on stock launcher!)
 PRODUCT_PACKAGES += \
     BharatOSLauncher \
     BharatSystemUIOverlay \
-    BharatFrameworkOverlay
+    BharatFrameworkOverlay \
+    libbharat_hw \
+    bharatos_bootd \
+    libbharat_recovery
 
 # Hardware-Accelerated RenderEngine Blur & 120Hz Display Tuning
 PRODUCT_SYSTEM_PROPERTIES += \
     ro.bharatos.edition=Kranti1857 \
-    ro.bharatos.version=3.0 \
-    ro.bharatos.build=3.0-Kranti1857-AOSP \
+    ro.bharatos.version=3.2 \
+    ro.bharatos.build=3.2.0-Kranti1857-AOSP \
+    persist.bharatos.startup_sound=1 \
     ro.surface_flinger.supports_background_blur=1 \
     ro.sf.blurs_are_expensive=0 \
     persist.sys.sf.disable_blurs=0 \

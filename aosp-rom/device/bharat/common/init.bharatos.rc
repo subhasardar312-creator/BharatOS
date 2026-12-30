@@ -51,3 +51,18 @@ on property:persist.bharatos.perf_profile=powersave
     write /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor powersave
     write /sys/devices/system/cpu/cpu4/cpufreq/scaling_governor powersave
     write /proc/sys/kernel/sched_boost 0
+
+# Overheating Protection & Emergency Thermal Throttling
+on property:persist.bharatos.perf_profile=emergency_thermal
+    write /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor powersave
+    write /sys/devices/system/cpu/cpu4/cpufreq/scaling_governor powersave
+    write /sys/devices/system/cpu/cpu6/cpufreq/scaling_governor powersave
+    write /sys/devices/system/cpu/cpu7/cpufreq/scaling_governor powersave
+    setprop ro.bharatos.thermal.throttled 1
+
+# Boot Diagnostics & Safe Mode Verification
+on property:sys.boot_completed=1
+    setprop ro.bharatos.init.stage boot_completed
+    setprop persist.bharatos.boot.failures 0
+    start bharatos_bootd
+

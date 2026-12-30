@@ -1,0 +1,11 @@
+cc_binary {
+    name: "bharatos_bootd",
+    srcs: ["bharat_boot_watchdog.cpp"],
+    shared_libs: ["liblog"],
+    cflags: [
+        "-Wall",
+        "-Werror",
+        "-std=c++17",
+    ],
+    init_rc: ["bharatos_bootd.rc"],
+}

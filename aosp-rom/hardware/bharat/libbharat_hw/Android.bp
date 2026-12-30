@@ -1,0 +1,22 @@
+//
+// Bharat OS 3.0 — Hardware HAL & UDFPS Extension Soong Modules
+//
+cc_library_shared {
+    name: "libbharat_hw",
+    vendor_available: true,
+    srcs: ["bharat_hw_hal.cpp"],
+    export_include_dirs: ["."],
+    shared_libs: ["liblog"],
+    cflags: [
+        "-Wall",
+        "-Werror",
+        "-std=c++17",
+    ],
+}
+
+cc_library_static {
+    name: "libudfps_extension.bharat",
+    srcs: ["bharat_hw_hal.cpp"],
+    export_include_dirs: ["."],
+    cflags: ["-std=c++17"],
+}

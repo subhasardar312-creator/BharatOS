@@ -126,16 +126,7 @@ fun BharatPhoneContactsApp(
         if (config.dialerAutoRecord) {
             Toast.makeText(context, if (bn) "🔴 অটো কল রেকর্ডার প্রস্তুত" else "🔴 Auto Call Recorder Armed", Toast.LENGTH_SHORT).show()
         }
-        try {
-            val canDirectCall = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
-            val action = if (canDirectCall) Intent.ACTION_CALL else Intent.ACTION_DIAL
-            val intent = Intent(action, Uri.parse("tel:${Uri.encode(clean)}")).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        } catch (_: Throwable) {
-            Toast.makeText(context, if (bn) "কল করা সম্ভব হয়নি" else "Cannot place call", Toast.LENGTH_SHORT).show()
-        }
+        com.bharatos.launcher.system.telephony.BharatTelephonyEngine.placeCallCompliant(context, clean)
     }
 
     fun sendSms(number: String) {
@@ -260,6 +251,40 @@ fun BharatPhoneContactsApp(
                     val tName = listOf("Organic", "Retro", "DTMF").getOrElse(config.dialerToneStyle) { "DTMF" }
                     Text("🎵 $tName", color = Color(0xFFFFB266), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
+            }
+
+            val telSnap = remember(permRefresh) { com.bharatos.launcher.system.telephony.BharatTelephonyEngine.readSnapshot(context) }
+            val simsText = if (telSnap.activeSims.isEmpty()) {
+                "${telSnap.operatorName} • ${telSnap.dataNetworkGen} • eSIM:${if (telSnap.esimSupported) "Yes" else "No"}"
+            } else {
+                telSnap.activeSims.joinToString(" | ") { "SIM${it.slotIndex + 1}:${it.carrierName}${if (it.isEmbeddedEsim) "(eSIM)" else ""}" } + " • ${telSnap.dataNetworkGen}"
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .clickable { com.bharatos.launcher.system.telephony.BharatTelephonyEngine.openCallSettings(context) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = simsText,
+                    color = Color(0xFF38BDF8),
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = if (bn) "কল সেটিংস ↗" else "Call Settings ↗",
+                    color = Color(0xFFFF9933),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
 
             if (isSpamNumber(dialedNumber)) {

@@ -1,0 +1,10 @@
+# Boot & Startup Watchdog service for Bharat OS V3.0
+service bharatos_bootd /system_ext/bin/bharatos_bootd
+    class core
+    user root
+    group system
+    oneshot
+
+on property:sys.boot_completed=1
+    setprop ro.bharatos.boot.verified 1
+    setprop persist.bharatos.boot.failures 0

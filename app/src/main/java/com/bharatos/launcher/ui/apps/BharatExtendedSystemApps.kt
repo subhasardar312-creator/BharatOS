@@ -989,27 +989,56 @@ fun BharatCloudApp(
         onDismiss = onDismiss
     ) {
         Column(Modifier.fillMaxWidth().liquidGlass(config, RoundedCornerShape(22.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val scope = rememberCoroutineScope()
+            var serverUrlInput by remember { mutableStateOf(com.bharatos.launcher.system.cloud.BharatCloudClient.getServerUrl(context)) }
+            var cloudStatusMsg by remember { mutableStateOf<String?>(null) }
+
             Text(
-                if (bn) "সিস্টেমের সব লেআউট, উইজেট ও সেটিংস লোকাল স্ন্যাপশট অথবা Google Drive/SAF-এ ব্যাকআপ রাখুন।"
-                else "Save full .bharatos configuration snapshots locally or directly to Google Drive via Android SAF Document Provider.",
+                if (bn) "সিস্টেমের সব লেআউট, উইজেট ও সেটিংস লোকাল এনক্রিপ্টেড স্ন্যাপশট (.bharatos.enc), Google Drive/SAF অথবা Bharat Cloud সার্ভারে ব্যাকআপ রাখুন।"
+                else "Save full .bharatos / AES-GCM encrypted (.bharatos.enc) snapshots locally, to Google Drive via SAF, or to your self-hosted Bharat Cloud Server.",
                 color = Color.White.copy(alpha = 0.78f),
                 fontSize = 12.sp
             )
+            OutlinedTextField(
+                value = serverUrlInput,
+                onValueChange = { serverUrlInput = it },
+                placeholder = { Text("Self-hosted Cloud URL (e.g. https://cloud.local:8090)", fontSize = 11.sp) },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (cloudStatusMsg != null) {
+                Text(cloudStatusMsg!!, color = Color(0xFF38BDF8), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
-                    val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                    File(backupDir, "BharatOS_$stamp.bharatos").writeText(prefs.exportBackupJson())
+                    val res = com.bharatos.launcher.system.backup.BharatBackupEngine.createLocalEncryptedSnapshot(context, prefs, config)
                     rev++
-                    Toast.makeText(context, if (bn) "✓ নতুন স্ন্যাপশট তৈরি হয়েছে" else "✓ Local snapshot created", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        if (res.isSuccess) (if (bn) "🔐 এনক্রিপ্টেড স্ন্যাপশট সেভ হয়েছে" else "🔐 Encrypted .bharatos.enc saved") else "Backup error",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF06B6D4)), modifier = Modifier.weight(1f)) {
-                    Text(if (bn) "স্ন্যাপশট সেভ" else "Create Snapshot", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(if (bn) "এনক্রিপ্টেড সেভ" else "AES Snapshot", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
-                Button(onClick = { safExport.launch("BharatOS-v3.0.1.bharatos") }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)), modifier = Modifier.weight(1f)) {
-                    Text(if (bn) "ড্রাইভে পাঠান" else "Save to Drive", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Button(onClick = {
+                    com.bharatos.launcher.system.cloud.BharatCloudClient.setServerUrl(context, serverUrlInput)
+                    scope.launch {
+                        cloudStatusMsg = com.bharatos.launcher.system.cloud.BharatCloudClient.checkHealth(context).message
+                    }
+                }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF38BDF8)), modifier = Modifier.weight(1f)) {
+                    Text(if (bn) "ক্লাউড চেক" else "Check Cloud", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            Button(onClick = { safImport.launch(arrayOf("*/*")) }, colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.14f)), modifier = Modifier.fillMaxWidth()) {
-                Text(if (bn) "ক্লাউড/ফাইল থেকে রিস্টোর করুন" else "Restore from Cloud / File", color = Color.White, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { safExport.launch("BharatOS-v3.2.0.bharatos") }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)), modifier = Modifier.weight(1f)) {
+                    Text(if (bn) "ড্রাইভে পাঠান" else "Save to Drive", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Button(onClick = { safImport.launch(arrayOf("*/*")) }, colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.14f)), modifier = Modifier.weight(1f)) {
+                    Text(if (bn) "ফাইল রিস্টোর" else "Restore File", color = Color.White, fontSize = 11.sp)
+                }
             }
         }
         Text(if (bn) "লোকাল ব্যাকআপ স্ন্যাপশট (${snapshots.size}):" else "Local Snapshots (${snapshots.size}):", color = GoldAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -1499,6 +1528,46 @@ fun BharatDeviceManagerApp(
                     cleanedMsg = if (freed > 0) "✓ Freed ${freed} KB temp cache" else "Cache already clean (0 KB removed)"
                 }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF14B8A6)), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                     Text(cleanedMsg ?: "Clean App Cache (Real)", color = Color.Black, fontWeight = FontWeight.Bold)
+                }
+            }
+            item {
+                val inv = remember { com.bharatos.launcher.core.hardware.BharatHardwareManager.collectInventory(context) }
+                val netSnap = remember { com.bharatos.launcher.system.network.BharatNetworkEngine.readSnapshot(context) }
+                val devConn = remember { com.bharatos.launcher.system.connectivity.BharatDeviceConnectivityEngine.inspectConnectivity(context) }
+                val crashes = remember { com.bharatos.launcher.diagnostics.BharatDiagnosticsEngine.readCrashReports(context) }
+                val exits = remember { com.bharatos.launcher.diagnostics.BharatDiagnosticsEngine.readHistoricalExitReasons(context) }
+                val memSample = remember { com.bharatos.launcher.diagnostics.BharatDiagnosticsEngine.readMemoryTelemetry() }
+                val powerAssess = remember(metrics.batteryTempC, metrics.isCharging) {
+                    com.bharatos.launcher.system.power.BharatPowerEngine.assessThermalRisk(metrics.batteryTempC, metrics.isCharging)
+                }
+                Column(Modifier.fillMaxWidth().liquidGlass(config, RoundedCornerShape(22.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("BHARAT Diagnostics V3.0 (Hardware, Boot & Quality)", color = SaffronAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("Boot Slot: ${inv.bootStatus.activeSlot} • AVB: ${inv.bootStatus.verifiedBootState}", color = Color.White, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                    Text("Cameras: ${inv.cameras.size} (${inv.cameras.joinToString { it.facingLabel }}) • Audio Outs: ${inv.audioOutputs.size} • Vib: ${inv.hasVibrator} (Amp:${inv.vibratorAmplitudeControl})", color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp)
+                    Text("Biometric HAL: ${inv.biometricCapability}", color = Color(0xFF34D399), fontSize = 11.sp)
+                    Text("Network: ${netSnap.activeTransport} • Validated:${netSnap.isValidatedInternet} • PrivateDNS:${netSnap.privateDnsMode}", color = Color(0xFF38BDF8), fontSize = 11.sp)
+                    Text("Data (30d): Wi-Fi ${com.bharatos.launcher.system.network.BharatNetworkEngine.formatBytesReadable(netSnap.wifiMonthlyBytes)} | Mobile ${com.bharatos.launcher.system.network.BharatNetworkEngine.formatBytesReadable(netSnap.mobileMonthlyBytes)} (Perm:${netSnap.usageAccessGranted})", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
+                    Text("Peripherals: KB=${devConn.hasKeyboard}, Mouse=${devConn.hasMouse}, Pad=${devConn.hasGamepad}, Stylus=${devConn.hasStylus}, ExtDisp=${devConn.externalDisplayCount}", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
+                    Text("Thermal Guard: ${powerAssess.severityLabel} • ${powerAssess.recommendedProfile}", color = GoldAccent, fontSize = 11.sp)
+                    Text(String.format("Heap Telemetry: %.1f / %.0f MB (Native: %.1f MB)", memSample.jvmUsedMb, memSample.jvmMaxMb, memSample.nativeHeapAllocatedMb), color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                    Text("Recorded Crashes: ${crashes.size} • OS Exits/ANR Logs: ${exits.size}", color = if (crashes.isEmpty()) Color(0xFF34D399) else Color(0xFFEF4444), fontSize = 11.sp)
+                    Button(
+                        onClick = {
+                            val json = com.bharatos.launcher.diagnostics.BharatDiagnosticsEngine.exportDiagnosticBundleJson(context, metrics, inv)
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "application/json"
+                                putExtra(Intent.EXTRA_SUBJECT, "BharatOS V3.0 Diagnostic Report")
+                                putExtra(Intent.EXTRA_TEXT, json)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            runCatching { context.startActivity(Intent.createChooser(send, "Share Diagnostic Report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A84FF)),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(if (bn) "ডায়াগনস্টিক JSON রিপোর্ট শেয়ার করুন" else "Export Full Diagnostic JSON", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
             item {

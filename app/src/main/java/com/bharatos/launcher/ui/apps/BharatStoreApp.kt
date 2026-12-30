@@ -396,20 +396,52 @@ fun BharatStoreApp(
                     }
                 }
             } else {
-                // TAB 1: MY INSTALLED APPS (1-TAP DIRECT OPEN OR UNINSTALL!)
+                // TAB 1: MY INSTALLED APPS (Work Profile check, Signature SHA-256 check, App Info & Uninstall!)
+                val connSnap = remember { com.bharatos.launcher.system.connectivity.BharatDeviceConnectivityEngine.inspectConnectivity(context) }
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .liquidGlass(config, RoundedCornerShape(16.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Profiles: ${connSnap.userProfilesCount} • Work Profile: ${if (connSnap.userProfilesCount > 1) "Active ✓" else "Single User"}",
+                                color = Color(0xFF34D399),
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                            Text(
+                                text = if (bn) "ডিফল্ট অ্যাপস ↗" else "Defaults ↗",
+                                color = Color(0xFFFF9933),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable {
+                                    runCatching {
+                                        context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    }
+                                }
+                            )
+                        }
+                    }
                     items(installedApps, key = { it.packageName }) { app ->
+                        val certShort = remember(app.packageName) {
+                            com.bharatos.launcher.core.security.BharatSecurityEngine.getInstalledAppSha256(context, app.packageName)?.take(10)
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .liquidGlass(config, RoundedCornerShape(20.dp))
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Image(
                                 bitmap = app.icon,
@@ -418,7 +450,23 @@ fun BharatStoreApp(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(app.label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(app.packageName, color = Color.White.copy(alpha = 0.45f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    text = if (certShort != null) "${app.packageName} • Sig:$certShort" else app.packageName,
+                                    color = Color.White.copy(alpha = 0.48f),
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.packageName}"))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            }) {
+                                Icon(Icons.Rounded.Info, contentDescription = "App Info", tint = Color(0xFF38BDF8), modifier = Modifier.size(19.dp))
                             }
                             TextButton(onClick = { AppRepository.launchApp(context, app) }) {
                                 Text(if (bn) "খুলুন" else "Open", color = Color(0xFF34D399), fontWeight = FontWeight.Bold, fontSize = 12.sp)

@@ -127,6 +127,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.bharatos.launcher.diagnostics.BharatDiagnosticsEngine.installCrashHandler(applicationContext)
         enableEdgeToEdge()
 
         val bootPrefs = LauncherPrefs(this).load()
