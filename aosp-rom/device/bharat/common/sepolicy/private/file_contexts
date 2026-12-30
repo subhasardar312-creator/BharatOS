@@ -1,0 +1,5 @@
+# Bharat OS SELinux File Contexts
+/system_ext/priv-app/BharatOSLauncher(/.*)?     u:object_r:system_file:s0
+/system_ext/etc/init/init\.bharatos\.rc         u:object_r:system_file:s0
+/product/media/bootanimation\.zip               u:object_r:system_file:s0
+/data/bharatos_ota(/.*)?                        u:object_r:ota_package_file:s0

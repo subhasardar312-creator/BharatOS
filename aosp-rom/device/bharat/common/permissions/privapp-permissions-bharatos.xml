@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Bharat OS 2.0 • Tiranga Edition — Privileged System Permissions Allowlist
+  Grants BharatOSLauncher / BharatOS System Suite direct Android System API access
+  (Wi-Fi, Bluetooth, Mobile Data, Refresh Rate, Power/Lock, OTA Install) natively
+  without requiring third-party Accessibility or ADB workarounds!
+-->
+<permissions>
+    <privapp-permissions package="com.bharatos.launcher">
+        <permission name="android.permission.WRITE_SECURE_SETTINGS"/>
+        <permission name="android.permission.MODIFY_PHONE_STATE"/>
+        <permission name="android.permission.NETWORK_SETTINGS"/>
+        <permission name="android.permission.TETHER_PRIVILEGED"/>
+        <permission name="android.permission.BLUETOOTH_PRIVILEGED"/>
+        <permission name="android.permission.LOCAL_MAC_ADDRESS"/>
+        <permission name="android.permission.STATUS_BAR"/>
+        <permission name="android.permission.STATUS_BAR_SERVICE"/>
+        <permission name="android.permission.CONTROL_DISPLAY_BRIGHTNESS"/>
+        <permission name="android.permission.CONTROL_DEVICE_LIGHTS"/>
+        <permission name="android.permission.DEVICE_POWER"/>
+        <permission name="android.permission.SHUTDOWN"/>
+        <permission name="android.permission.REBOOT"/>
+        <permission name="android.permission.INSTALL_PACKAGES"/>
+        <permission name="android.permission.DELETE_PACKAGES"/>
+        <permission name="android.permission.MANAGE_USERS"/>
+        <permission name="android.permission.INTERACT_ACROSS_USERS"/>
+        <permission name="android.permission.START_TASKS_FROM_RECENTS"/>
+        <permission name="android.permission.REMOVE_TASKS"/>
+        <permission name="android.permission.CAPTURE_AUDIO_OUTPUT"/>
+        <permission name="android.permission.READ_PRIVILEGED_PHONE_STATE"/>
+    </privapp-permissions>
+</permissions>

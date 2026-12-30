@@ -1,0 +1,14 @@
+{
+  "romName": "BharatOS 2.0 • Tiranga Edition (AOSP ARM64)",
+  "version": "2.5.9-TirangaEdition",
+  "buildNumber": 17,
+  "androidVersion": "15/16/17 Mainline",
+  "securityPatch": "2026-12-05",
+  "architecture": "arm64-v8a",
+  "partitionScheme": "A/B Seamless Dynamic Partitions (EROFS + F2FS)",
+  "selinuxMode": "Enforcing",
+  "bootAnimationUrl": "https://github.com/subhasardar312-creator/BharatOS/raw/main/aosp-rom/device/bharat/common/bootanimation/bootanimation.zip",
+  "systemSuiteApkUrl": "https://github.com/subhasardar312-creator/BharatOS/raw/main/releases/BharatOS-v2.5.9-TirangaEdition.apk",
+  "buildGuideUrl": "https://github.com/subhasardar312-creator/BharatOS/blob/main/aosp-rom/README-AOSP-BUILD.md",
+  "changelog": "Full AOSP modular device tree (BoardConfig.mk, device_bharat.mk, init.bharatos.rc ZRAM/120Hz/Vulkan, SELinux enforcing policy, SystemUI RRO overlays, priv-app allowlist, Bharat Recovery fstab) + Flashable 60fps Tiranga bootanimation.zip + BharatOS 2.5.9 System Suite (9 Global Hybrid OS Presets incl. OxygenOS & XOS/HiOS)!"
+}

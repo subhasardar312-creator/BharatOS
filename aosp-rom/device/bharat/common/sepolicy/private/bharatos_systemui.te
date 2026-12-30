@@ -1,0 +1,18 @@
+#
+# Bharat OS 2.0 • Tiranga Edition — SELinux Enforcing Policy
+# Allows BharatOS privileged SystemUI & Performance Profile properties cleanly
+# under strict SELinux Enforcing mode.
+#
+
+type bharatos_perf_prop, property_type;
+type bharatos_ota_prop, property_type;
+
+# Allow SystemUI and BharatOS privileged apps to switch balanced/gaming CPU profiles
+set_prop(priv_app, bharatos_perf_prop)
+get_prop(priv_app, bharatos_perf_prop)
+get_prop(priv_app, bharatos_ota_prop)
+
+# Allow init to apply CPU governor & ZRAM tuning defined in init.bharatos.rc
+allow init sysfs_devices_system_cpu:file rw_file_perms;
+allow init sysfs_zram:file rw_file_perms;
+allow init block_device:blk_file rw_file_perms;

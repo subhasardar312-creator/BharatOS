@@ -149,6 +149,42 @@ object HybridDesignEngine {
                 statusClockPosition = 0,
                 smsBubbleTheme = 3
             )
+            OsLookPreset.OXYGEN_OS -> current.copy(
+                osLookPreset = preset,
+                nothingMonochrome = false,
+                materialYouDynamicColor = false,
+                oneHandedLayout = false,
+                liquidGlassEverywhere = true,
+                glassStyle = 1, // Clean Oxygen Frost
+                animationSpeedScale = 0.60f, // Ultra-Fast OxygenOS Speed!
+                accentColorIndex = 1, // Signature OnePlus Red
+                iconShapeMode = 0,
+                iconThemeMode = 0,
+                iconCornerRadiusDp = 18,
+                systemFontStyle = 0,
+                homeClockStyle = 1,
+                bharatHubEnabled = true, // Shelf & Quick Tools
+                swipeLeftDownAction = 2, // Quick Shelf / Search
+                ccButtonShape = 0,
+                ccShowSmartHome = false
+            )
+            OsLookPreset.XOS_HIOS -> current.copy(
+                osLookPreset = preset,
+                nothingMonochrome = false,
+                materialYouDynamicColor = false,
+                oneHandedLayout = false,
+                liquidGlassEverywhere = true,
+                glassStyle = 5, // Aurora Iridescent Gaming Glass
+                accentColorIndex = 3, // Neon Emerald Gaming Accent
+                dynamicIslandEnabled = true, // XOS/HiOS Dynamic Bar!
+                gameModeAutoEnabled = true, // Pro Gaming Assistant ON
+                iconShapeMode = 0,
+                iconThemeMode = 5, // Neon Glow Rim Icons
+                iconCornerRadiusDp = 14,
+                ccButtonShape = 1, // Sharp Gaming Squares
+                ccShowSmartHome = true,
+                statusShowNetSpeed = true
+            )
         }
     }
 

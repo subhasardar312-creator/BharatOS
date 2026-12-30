@@ -325,6 +325,8 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
     var showChargingAnim by remember { mutableStateOf(false) }
     var showHiddenSpace by remember { mutableStateOf(false) }
     var showExitOsDialog by remember { mutableStateOf(false) }
+    var showBootAnim by remember { mutableStateOf(config.showBootAnimationOnStart) }
+    var showZenMode by remember { mutableStateOf(false) }
 
     // === v2.5.7 FLAGSHIP OVERLAYS & SYSTEM STATES ===
     var showVolumePanel by remember { mutableStateOf(false) }
@@ -1990,6 +1992,8 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                 onPreviewAodSleep = { triggerDoubleTapSleep() },
                 onPreviewCharging = { showChargingAnim = true },
                 onOpenHiddenSpace = { pendingAuth = PendingAuthAction.OpenHiddenSpace },
+                onOpenZenMode = { showSettings = false; showZenMode = true },
+                onPreviewBootAnim = { showSettings = false; showBootAnim = true },
                 onDismiss = {
                     showSettings = false
                     settingsStartPage = null
@@ -2310,6 +2314,10 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                 charging = metrics.isCharging,
                 showAodClock = config.aodEnabled,
                 bn = config.language == "bn",
+                useDotMatrix = config.lockClockStyle == LockClockStyle.NOTHING_DOT || config.nothingMonochrome,
+                ownerInfo = config.lockScreenOwnerInfo,
+                notifCount = liveNotifications.size,
+                liveMedia = liveMedia,
                 onWake = { wakeFromSleepToLockScreen() }
             )
         }
@@ -2449,10 +2457,28 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
             gameTitle = gameModeTitle,
             config = config,
             metrics = metrics,
+            onUpdateConfig = { updateConfig(it) },
             onRamBoost = { metrics = DeviceSystemHelper.readMetrics(context) },
             onCaptureScreenshot = { triggerCaptureScreenshot(cropMode = false) },
             onExitGameMode = { gameModeActive = false }
         )
+
+        // OnePlus OxygenOS Zen Mode Deep Focus Overlay
+        AnimatedVisibility(visible = showZenMode, enter = fadeIn(), exit = fadeOut()) {
+            OxygenZenModeOverlay(
+                config = config,
+                onOpenEmergencyDialer = { showZenMode = false; activeNativeApp = BharatNativeApp.PHONE },
+                onDismiss = { showZenMode = false }
+            )
+        }
+
+        // 120Hz Tiranga Liquid Boot Animation Overlay (matches AOSP bootanimation.zip!)
+        AnimatedVisibility(visible = showBootAnim, enter = fadeIn(), exit = fadeOut(tween(420))) {
+            BharatBootAnimationOverlay(
+                bn = config.language == "bn",
+                onFinish = { showBootAnim = false }
+            )
+        }
 
         SmartClipboardBanner(
             copiedText = copiedClipText,

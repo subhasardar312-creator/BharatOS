@@ -1,0 +1,24 @@
+//
+// Bharat OS 2.0 • Tiranga Edition — Privileged System App Soong Module
+// Installs BharatOSLauncher into /system_ext/priv-app and replaces stock AOSP Launcher3!
+//
+android_app_import {
+    name: "BharatOSLauncher",
+    apk: "BharatOSLauncher.apk",
+    presigned: true,
+    privileged: true,
+    system_ext_specific: true,
+    dex_preopt: {
+        enabled: true,
+    },
+    overrides: [
+        "Home",
+        "Launcher2",
+        "Launcher3",
+        "Launcher3QuickStep",
+        "Trebuchet",
+    ],
+    required: [
+        "privapp-permissions-bharatos.xml",
+    ],
+}

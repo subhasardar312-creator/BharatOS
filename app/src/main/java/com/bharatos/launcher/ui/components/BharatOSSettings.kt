@@ -123,6 +123,8 @@ fun BharatOSSettingsScreen(
     onPreviewAodSleep: () -> Unit,
     onPreviewCharging: () -> Unit,
     onOpenHiddenSpace: () -> Unit,
+    onOpenZenMode: () -> Unit = {},
+    onPreviewBootAnim: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -2488,6 +2490,18 @@ fun BharatOSSettingsScreen(
                             }
                         }
 
+                        // OnePlus OxygenOS Zen Mode Launcher Card
+                        SettingsGroupCard {
+                            SettingsRowItem(
+                                icon = Icons.Rounded.Spa,
+                                iconBg = Color(0xFF10B981),
+                                title = if (bn) "🧘 OnePlus OxygenOS জেন মোড (Zen Mode)" else "🧘 OnePlus OxygenOS Zen Mode",
+                                subtitle = if (bn) "৫–৪৫ মিনিট সম্পূর্ণ মনোযোগ ও নোটিফিকেশন-মুক্ত ফোকাস সেশন" else "5–45 min deep mindfulness focus session with breathing pulse"
+                            ) {
+                                onOpenZenMode()
+                            }
+                        }
+
                         // SMART ROUTINES AUTOMATION STUDIO (Time, Game Launch & Low Battery Rules!)
                         SettingsGroupCard {
                             var showAddRoutine by remember { mutableStateOf(false) }
@@ -2797,6 +2811,25 @@ fun BharatOSSettingsScreen(
                             }
                         }
 
+                        // 120Hz Tiranga Boot Animation Studio (Matches AOSP bootanimation.zip)
+                        SettingsGroupCard {
+                            SettingsToggleRow(
+                                title = if (bn) "🚀 ১২০Hz তিরঙ্গা বুট অ্যানিমেশন (Boot Splash)" else "🚀 120Hz Tiranga Boot Animation",
+                                subtitle = if (bn) "BharatOS চালু হলেই অশোক চক্র ও তিরঙ্গা লিকুইড বুট অ্যানিমেশন দেখাবে" else "Play Tiranga Liquid Ring & Ashoka Chakra boot animation on startup",
+                                checked = config.showBootAnimationOnStart,
+                                onCheckedChange = { onUpdateConfig(config.copy(showBootAnimationOnStart = it)) }
+                            )
+                            SettingsDivider()
+                            SettingsRowItem(
+                                icon = Icons.Rounded.PlayCircle,
+                                iconBg = Saffron,
+                                title = if (bn) "বুট অ্যানিমেশন প্রিভিউ দেখুন" else "Preview 120Hz Boot Animation",
+                                subtitle = if (bn) "AOSP bootanimation.zip-এর মতো লাইভ অ্যানিমেশন প্রিভিউ" else "Play live 120Hz Tiranga Liquid Boot Animation now"
+                            ) {
+                                onPreviewBootAnim()
+                            }
+                        }
+
                         // .bharatos Auto-Backup & Restore Card
                         SettingsGroupCard {
                             SettingsRowItem(
@@ -2805,7 +2838,7 @@ fun BharatOSSettingsScreen(
                                 title = if (bn) "ব্যাকআপ এক্সপোর্ট (.bharatos ফাইল)" else "Export Full Backup (.bharatos)",
                                 subtitle = if (bn) "হোম লেআউট, উইজেট, ফোল্ডার ও সব সেটিংস একটি ফাইলে সেভ করুন" else "Save entire home layout, widgets, folders & settings to file"
                             ) {
-                                backupExporter.launch("BharatOS-v2.5.8-Layout.bharatos")
+                                backupExporter.launch("BharatOS-v2.5.9-Layout.bharatos")
                             }
                             SettingsDivider()
                             SettingsRowItem(
@@ -3269,6 +3302,21 @@ private fun AboutBharatOSPage(
             SettingsDivider()
             SpecRow(if (bn) "কার্নেল ভার্সন" else "Kernel Version", metrics.kernelVersion)
         }
+
+        // AOSP Custom ROM & Dynamic A/B Partition Blueprint Specs
+        SettingsGroupCard {
+            SpecRow(if (bn) "AOSP ROM আর্কিটেকচার" else "AOSP ROM Architecture", "ARM64-v8a (Modular)")
+            SettingsDivider()
+            SpecRow(if (bn) "পার্টিশন লেআউট" else "Partition Scheme", "A/B Dynamic (EROFS + F2FS)")
+            SettingsDivider()
+            SpecRow(if (bn) "সিকিউরিটি কোর" else "Security Core", "SELinux Enforcing • AVB 2.0")
+            SettingsDivider()
+            SpecRow(if (bn) "গ্রাফিক্স ও রিফ্রেশ" else "Graphics Pipeline", "Vulkan / Skia • 120Hz LTPO")
+            SettingsDivider()
+            SpecRow(if (bn) "মেমোরি টিউনিং" else "Memory Engine", "ZRAM 4GB LZ4 • PSI LMK")
+            SettingsDivider()
+            SpecRow(if (bn) "হাইব্রিড OS প্রিসেট" else "Hybrid UI Presets", "9 OS (iOS..OxygenOS..XOS)")
+        }
     }
 
     if (showEasterEgg) {
@@ -3279,15 +3327,15 @@ private fun AboutBharatOSPage(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     TirangaMiniEmblem(size = 64.dp)
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text("BharatOS 2.5.5 × Android 17", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("BharatOS 2.5.9 × Android 17", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 }
             },
             text = {
                 Text(
                     text = if (bn) {
-                        "ভারত ওএস ২.০ (তিরঙ্গা এডিশন)\nফ্রস্টেড ও লিকুইড গ্লাস, ৯টি নিজস্ব অ্যাপ, ২৮৮+ ওয়ালপেপার, ডাবল-ট্যাপ লক ও ওয়েক, এবং অটো সাইলেন্ট OTA আপডেট।"
+                        "ভারত ওএস ২.০ (তিরঙ্গা এডিশন)\n৯টি গ্লোবাল হাইব্রিড OS প্রিসেট, ১৪টি নিজস্ব মাইক্রো-অ্যাপ, AOSP ROM আর্কিটেকচার, ১২০Hz বুট অ্যানিমেশন, Zen Mode ও অটো সাইলেন্ট OTA আপডেট।"
                     } else {
-                        "BharatOS 2.0 (Tiranga Edition)\nFrosted & Liquid Glass, 9 Native Apps, 288+ Wallpapers, Double-Tap Lock & Wake, and Auto Silent OTA Updates."
+                        "BharatOS 2.0 (Tiranga Edition)\n9 Global Hybrid OS Presets, 14 Native Micro-Apps, AOSP ROM Architecture, 120Hz Boot Animation, Zen Mode & Auto OTA Updates."
                     },
                     color = Color.White.copy(alpha = 0.8f),
                     fontSize = 13.sp,
@@ -3371,7 +3419,7 @@ fun TirangaFlagHeroCard(modifier: Modifier = Modifier) {
                 .background(Color.Black.copy(alpha = 0.48f))
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
-            Text("v2.5.8 • A17", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+            Text("v2.5.9 • A17", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
         }
     }
 }

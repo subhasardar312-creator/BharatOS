@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bharat OS Framework Overlay: 120Hz Adaptive Display, Hardware Blur, AOD & Gestures -->
+<resources>
+    <!-- LTPO / Adaptive 120Hz Refresh Rate Defaults -->
+    <integer name="config_defaultPeakRefreshRate">120</integer>
+    <integer name="config_defaultRefreshRate">120</integer>
+    <integer name="config_defaultRefreshRateInZone">60</integer>
+
+    <!-- Enable Real-Time Hardware Blur (RenderEngine Gaussian Blur) -->
+    <bool name="config_supportsRoundedCornersOnWindows">true</bool>
+    <bool name="config_enableBlurBehind">true</bool>
+
+    <!-- Always-On Display (AOD) & Double-Tap to Wake -->
+    <bool name="config_dozeAlwaysOnDisplayAvailable">true</bool>
+    <bool name="config_dozeAlwaysOnEnabled">true</bool>
+    <bool name="config_supportDoubleTapWake">true</bool>
+
+    <!-- Default to Full-Screen Swipe Gestures & BharatOS Home -->
+    <integer name="config_navBarInteractionMode">2</integer>
+    <bool name="config_swipe_up_gesture_setting_available">true</bool>
+
+    <!-- Enable Native Multi-Window / Freeform Floating Windows -->
+    <bool name="config_supportsMultiWindow">true</bool>
+    <bool name="config_freeformWindowManagement">true</bool>
+</resources>

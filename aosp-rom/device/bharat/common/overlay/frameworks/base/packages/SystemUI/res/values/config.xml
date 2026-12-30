@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bharat OS SystemUI RRO Overlay: Direct Control Center, Bharat Capsule & AOD -->
+<resources>
+    <!-- Split Shade / Dual-Side Control Center + Notification Panel -->
+    <bool name="config_use_split_notification_shade">true</bool>
+
+    <!-- Always-On Display & Burn-In Protection -->
+    <bool name="doze_display_state_supported">true</bool>
+    <bool name="doze_suspend_display_state_supported">true</bool>
+
+    <!-- Status Bar Privacy Indicators (Camera / Mic Green & Orange Dots) -->
+    <bool name="config_enablePrivacyDot">true</bool>
+
+    <!-- Native Direct Control Center Quick Settings Tiles -->
+    <string name="quick_settings_tiles_default" translatable="false">
+        wifi,cell,bt,hotspot,flashlight,dnd,rotation,dark,night,battery,location,nfc,screenrecord,cast
+    </string>
+
+    <!-- Keyguard / Lock Screen Biometric & Haptic Polish -->
+    <bool name="config_enableKeyguardService">true</bool>
+    <bool name="config_vibrateOnIconAnimation">true</bool>
+</resources>

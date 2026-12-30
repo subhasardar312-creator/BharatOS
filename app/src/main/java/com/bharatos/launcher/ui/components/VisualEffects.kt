@@ -1059,7 +1059,8 @@ fun ChargingAnimationOverlay(
 
 
 /**
- * BharatOS AOD (Always-On) sleep screen: pure-black OLED screen with a dim clock.
+ * BharatOS AOD (Always-On) sleep screen: pure-black OLED screen with Dot-Matrix/Light clock,
+ * Battery Ring, Custom Owner Text, Notification counter, and Live Music Controls.
  * Double-tap anywhere to wake straight into the BharatOS Lock Screen.
  */
 @Composable
@@ -1070,8 +1071,13 @@ fun BharatAodOverlay(
     charging: Boolean,
     showAodClock: Boolean,
     bn: Boolean,
+    useDotMatrix: Boolean = false,
+    ownerInfo: String = "",
+    notifCount: Int = 0,
+    liveMedia: LiveMediaState? = null,
     onWake: () -> Unit
 ) {
+    val context = LocalContext.current
     val latestWake by rememberUpdatedState(onWake)
     // Burn-in protection: gently shift the clock every 40s
     var shiftStep by remember { mutableIntStateOf(0) }
@@ -1098,35 +1104,126 @@ fun BharatAodOverlay(
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .offset(x = clockOffsetX, y = clockOffsetY - 80.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .offset(x = clockOffsetX, y = clockOffsetY - 64.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = timeText,
-                    color = Color.White.copy(alpha = 0.56f),
-                    fontSize = 64.sp,
-                    fontWeight = FontWeight.Light,
-                    letterSpacing = (-1).sp
-                )
+                if (useDotMatrix) {
+                    DotMatrixCanvas(
+                        text = timeText,
+                        dotColor = Color.White.copy(alpha = 0.62f),
+                        modifier = Modifier.width(210.dp).height(64.dp)
+                    )
+                } else {
+                    Text(
+                        text = timeText,
+                        color = Color.White.copy(alpha = 0.60f),
+                        fontSize = 64.sp,
+                        fontWeight = FontWeight.Light,
+                        letterSpacing = (-1).sp
+                    )
+                }
                 Text(
                     text = dateText,
-                    color = Color.White.copy(alpha = 0.40f),
+                    color = Color.White.copy(alpha = 0.44f),
                     fontSize = 14.sp
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(
-                        if (charging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
-                        contentDescription = null,
-                        tint = if (charging) Color(0xFF34D399).copy(alpha = 0.68f) else Color.White.copy(alpha = 0.38f),
-                        modifier = Modifier.size(14.dp)
+                if (ownerInfo.isNotBlank()) {
+                    Text(
+                        text = ownerInfo,
+                        color = Color(0xFFFFB266).copy(alpha = 0.56f),
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace
                     )
-                    Text("$batteryPct%", color = Color.White.copy(alpha = 0.38f), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                }
+
+                // OLED Circular Battery Ring + Notification Icon Counter
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val ringColor = if (charging) Color(0xFF34D399) else Color(0xFFFF9933)
+                            drawCircle(Color.White.copy(alpha = 0.14f), style = Stroke(3.dp.toPx()))
+                            drawArc(
+                                color = ringColor.copy(alpha = 0.72f),
+                                startAngle = -90f,
+                                sweepAngle = (batteryPct.coerceIn(0, 100) / 100f) * 360f,
+                                useCenter = false,
+                                style = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                        }
+                        Text(
+                            "$batteryPct%",
+                            color = Color.White.copy(alpha = 0.58f),
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    if (notifCount > 0) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Icon(Icons.Rounded.Notifications, null, tint = Color(0xFFFFB266).copy(alpha = 0.7f), modifier = Modifier.size(14.dp))
+                            Text("$notifCount", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                        }
+                    }
+                }
+
+                // AOD Music Player Controls (Play/Pause/Skip right on Always-On Display!)
+                if (liveMedia?.hasActiveSession == true) {
+                    Column(
+                        modifier = Modifier
+                            .padding(top = 10.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color.White.copy(alpha = 0.07f))
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = liveMedia.title.ifBlank { "Now Playing" },
+                            color = Color.White.copy(alpha = 0.68f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Rounded.SkipPrevious, null, tint = Color.White.copy(alpha = 0.62f),
+                                modifier = Modifier.size(22.dp).clickable {
+                                    if (!LiveMediaAndNotifBus.skipPrevious()) DeviceSystemHelper.sendMediaKey(context, android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                                }
+                            )
+                            Icon(
+                                if (liveMedia.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.size(26.dp).clickable {
+                                    if (!LiveMediaAndNotifBus.playPause()) DeviceSystemHelper.sendMediaKey(context, android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                                }
+                            )
+                            Icon(
+                                Icons.Rounded.SkipNext, null, tint = Color.White.copy(alpha = 0.62f),
+                                modifier = Modifier.size(22.dp).clickable {
+                                    if (!LiveMediaAndNotifBus.skipNext()) DeviceSystemHelper.sendMediaKey(context, android.view.KeyEvent.KEYCODE_MEDIA_NEXT)
+                                }
+                            )
+                        }
+                    }
                 }
             }
             Text(
                 text = if (bn) "ডাবল ট্যাপ করে স্ক্রিন অন করুন" else "Double-tap to wake",
-                color = Color.White.copy(alpha = 0.20f),
+                color = Color.White.copy(alpha = 0.24f),
                 fontSize = 11.sp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1136,4 +1233,228 @@ fun BharatAodOverlay(
         }
     }
 }
+
+/**
+ * 120Hz Tiranga Liquid Boot Animation Overlay (matches AOSP bootanimation.zip!):
+ * Displays on cold boot or 1-tap Preview in Settings.
+ */
+@Composable
+fun BharatBootAnimationOverlay(
+    bn: Boolean,
+    onFinish: () -> Unit
+) {
+    val infinite = rememberInfiniteTransition(label = "boot_ring")
+    val spin by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart),
+        label = "boot_spin"
+    )
+    var reveal by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (reveal) 1f else 0.72f,
+        animationSpec = spring(dampingRatio = 0.74f, stiffness = 260f),
+        label = "boot_scale"
+    )
+
+    LaunchedEffect(Unit) {
+        reveal = true
+        delay(1750L)
+        onFinish()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF04060B))
+            .clickable { onFinish() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+            modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+        ) {
+            Box(modifier = Modifier.size(156.dp), contentAlignment = Alignment.Center) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val strokeW = 10.dp.toPx()
+                    val pad = strokeW / 2f
+                    val arcSize = Size(size.width - strokeW, size.height - strokeW)
+                    drawArc(Color(0xFFFF9933), startAngle = spin, sweepAngle = 110f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = Stroke(strokeW, cap = StrokeCap.Round))
+                    drawArc(Color(0xFFF5F7FF), startAngle = spin + 120f, sweepAngle = 110f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = Stroke(strokeW, cap = StrokeCap.Round))
+                    drawArc(Color(0xFF138808), startAngle = spin + 240f, sweepAngle = 110f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = Stroke(strokeW, cap = StrokeCap.Round))
+
+                    // Inner Ashoka Chakra (24 spokes)
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val r = size.minDimension * 0.24f
+                    drawCircle(Color(0xFF38BDF8), radius = r, center = Offset(cx, cy), style = Stroke(2.2.dp.toPx()))
+                    for (k in 0 until 24) {
+                        val a = Math.toRadians((k * 15.0) - (spin * 0.5))
+                        drawLine(
+                            color = Color(0xFF38BDF8).copy(alpha = 0.85f),
+                            start = Offset(cx, cy),
+                            end = Offset(cx + (r * cos(a)).toFloat(), cy + (r * sin(a)).toFloat()),
+                            strokeWidth = 1.4.dp.toPx()
+                        )
+                    }
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("BHARAT OS", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
+                Text("2.0 • TIRANGA EDITION", color = Color(0xFFFFB266), fontSize = 11.sp, fontFamily = FontFamily.Monospace, letterSpacing = 2.sp)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    if (bn) "AOSP ARM64 কোর • 120Hz লিকুইড ইঞ্জিন" else "AOSP ARM64 CORE • 120Hz LIQUID ENGINE",
+                    color = Color.White.copy(alpha = 0.42f),
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+    }
+}
+
+/**
+ * OnePlus OxygenOS Zen Mode Overlay:
+ * Deep distraction-free focus session with breathing pulse, live countdown & emergency call shortcut.
+ */
+@Composable
+fun OxygenZenModeOverlay(
+    config: LauncherConfig,
+    onOpenEmergencyDialer: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val bn = config.language == "bn"
+    var running by remember { mutableStateOf(false) }
+    var selectedMin by remember { mutableIntStateOf(15) }
+    var remainingSec by remember { mutableIntStateOf(15 * 60) }
+
+    LaunchedEffect(running) {
+        if (running) {
+            while (running && remainingSec > 0) {
+                delay(1000L)
+                remainingSec--
+            }
+            if (remainingSec == 0) {
+                running = false
+                onDismiss()
+            }
+        }
+    }
+
+    val infinite = rememberInfiniteTransition(label = "zen_breath")
+    val breath by infinite.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(tween(3600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "breath_scale"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF0A141D), Color(0xFF060B11), Color(0xFF0F1B1A))))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("OXYGEN ZEN MODE", color = Color(0xFF34D399), fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .clickable { onDismiss() }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(if (bn) "বের হোন" else "Exit Zen", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(210.dp)
+                        .graphicsLayer { scaleX = breath; scaleY = breath }
+                        .clip(CircleShape)
+                        .background(Brush.radialGradient(listOf(Color(0x4434D399), Color(0x110A84FF), Color.Transparent)))
+                        .border(1.5.dp, Color(0x6634D399), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val m = remainingSec / 60
+                    val s = remainingSec % 60
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            String.format("%02d:%02d", m, s),
+                            color = Color.White,
+                            fontSize = 44.sp,
+                            fontWeight = FontWeight.Light,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            if (running) (if (bn) "গভীর শ্বাস নিন • ফোকাস থাকুন" else "Breathe slowly • Stay Mindful")
+                            else (if (bn) "সময় বেছে নিন" else "Select Focus Duration"),
+                            color = Color(0xFF34D399),
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+
+                if (!running) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        listOf(5, 15, 25, 45).forEach { mins ->
+                            val sel = selectedMin == mins
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (sel) Color(0xFF34D399) else Color.White.copy(alpha = 0.10f))
+                                    .clickable {
+                                        selectedMin = mins
+                                        remainingSec = mins * 60
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                            ) {
+                                Text("${mins}m", color = if (sel) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CircleShape)
+                        .background(if (running) Color(0x33EF4444) else Color(0xFF34D399))
+                        .clickable { running = !running }
+                        .padding(vertical = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (running) (if (bn) "⏸ জেন সেশন থামান" else "⏸ Pause Zen Session")
+                        else (if (bn) "🧘 জেন মোড শুরু করুন" else "🧘 Start Zen Focus"),
+                        color = if (running) Color.White else Color.Black,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                Text(
+                    if (bn) "📞 জরুরি কল (Emergency Call)" else "📞 Emergency Call Only",
+                    color = Color.White.copy(alpha = 0.58f),
+                    fontSize = 12.sp,
+                    modifier = Modifier.clickable { onOpenEmergencyDialer() }.padding(6.dp)
+                )
+            }
+        }
+    }
+}
+
 

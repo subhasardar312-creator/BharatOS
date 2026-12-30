@@ -284,6 +284,7 @@ fun BharatGameModeHud(
     gameTitle: String,
     config: LauncherConfig,
     metrics: DeviceMetrics,
+    onUpdateConfig: (LauncherConfig) -> Unit = {},
     onRamBoost: () -> Unit,
     onCaptureScreenshot: () -> Unit,
     onExitGameMode: () -> Unit
@@ -330,6 +331,8 @@ fun BharatGameModeHud(
             else -> Color(0xFFFF9933)
         }
         val ramPct = ((metrics.ramUsedGb / metrics.ramTotalGb.coerceAtLeast(1f)) * 100).roundToInt()
+        val voiceLabels = listOf("Off", "Deep", "Robot", "Anime", "Squad")
+        val curVoice = voiceLabels.getOrElse(config.gameVoiceChangerIdx) { "Off" }
 
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -345,7 +348,7 @@ fun BharatGameModeHud(
                     .clip(RoundedCornerShape(22.dp))
                     .background(
                         Brush.linearGradient(
-                            listOf(Color(0xE8101624), Color(0xE8090D16))
+                            listOf(Color(0xEE101624), Color(0xEE090D16))
                         )
                     )
                     .border(
@@ -377,6 +380,9 @@ fun BharatGameModeHud(
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
                     )
+                    if (config.gameBypassCharging) {
+                        Text("⚡BP", color = Color(0xFF34D399), fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    }
                     Icon(
                         if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                         null,
@@ -388,12 +394,12 @@ fun BharatGameModeHud(
                 if (expanded) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "${if (bn) "গেম স্পেস" else "Bharat Game Mode"} • ${gameTitle.ifBlank { "Turbo" }} • RAM $ramPct%",
+                        text = "${if (bn) "XOS প্রো গেম স্পেস" else "Pro Game Assistant"} • ${gameTitle.ifBlank { "Turbo" }} • RAM $ramPct%",
                         color = Color.White.copy(alpha = 0.72f),
                         fontSize = 10.sp
                     )
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         GameHudBtn(
                             icon = if (mutedNotifs) Icons.Rounded.NotificationsOff else Icons.Rounded.NotificationsActive,
                             label = if (mutedNotifs) (if (bn) "মিউট" else "Muted") else (if (bn) "অ্যালার্ট" else "Alerts"),
@@ -408,7 +414,7 @@ fun BharatGameModeHud(
                         }
                         GameHudBtn(
                             icon = Icons.Rounded.RocketLaunch,
-                            label = if (bn) "RAM বুস্ট" else "Boost",
+                            label = if (bn) "বুস্ট" else "Boost",
                             active = true,
                             activeColor = Color(0xFF34D399)
                         ) {
@@ -416,6 +422,33 @@ fun BharatGameModeHud(
                             BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
                             onRamBoost()
                             Toast.makeText(context, if (bn) "গেম RAM বুস্ট ও ক্যাশ ক্লিয়ার হয়েছে" else "Game RAM Boosted & Cache Cleared", Toast.LENGTH_SHORT).show()
+                        }
+                        GameHudBtn(
+                            icon = Icons.Rounded.RecordVoiceOver,
+                            label = if (bn) "ভয়েস:$curVoice" else "Voice:$curVoice",
+                            active = config.gameVoiceChangerIdx > 0,
+                            activeColor = Color(0xFFA855F7)
+                        ) {
+                            val next = (config.gameVoiceChangerIdx + 1) % voiceLabels.size
+                            onUpdateConfig(config.copy(gameVoiceChangerIdx = next))
+                            BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                            Toast.makeText(context, if (bn) "🎙️ গেম ভয়েস চেঞ্জার: ${voiceLabels[next]}" else "🎙️ Game Voice Changer: ${voiceLabels[next]}", Toast.LENGTH_SHORT).show()
+                        }
+                        GameHudBtn(
+                            icon = Icons.Rounded.ElectricBolt,
+                            label = if (bn) "বাইপাস" else "Bypass",
+                            active = config.gameBypassCharging,
+                            activeColor = Color(0xFF38BDF8)
+                        ) {
+                            val next = !config.gameBypassCharging
+                            onUpdateConfig(config.copy(gameBypassCharging = next))
+                            BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                            Toast.makeText(
+                                context,
+                                if (next) (if (bn) "⚡ বাইপাস চার্জিং থার্মাল গার্ড ON (ব্যাটারি হিট কমাবে)" else "⚡ Bypass Charging Thermal Guard ON")
+                                else (if (bn) "বাইপাস চার্জিং OFF" else "Bypass Charging OFF"),
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                         GameHudBtn(
                             icon = Icons.Rounded.Screenshot,

@@ -103,7 +103,9 @@ enum class OsLookPreset(
     COLOR_OS("color_os", "ColorOS / OriginOS", "ColorOS × OriginOS", "বড় ফোল্ডার ও অ্যাটমিক কার্ড", "Enlarged Folders & Atomic"),
     NOTHING_OS("nothing_os", "Nothing OS (ডট-ম্যাট্রিক্স)", "Nothing OS Matrix", "মনোক্রোম ও রেট্রো ডট", "Monochrome & Dot Matrix"),
     HYPER_OS("hyper_os", "HyperOS (সুপার আইকন)", "Xiaomi HyperOS", "সুপার আইকন ও স্মার্ট হোম", "Super Icons & Smart Home"),
-    PIXEL_UI("pixel_ui", "Pixel Material You", "Google Pixel You", "ওয়ালপেপার অটো-কালার", "Wallpaper Dynamic Color");
+    PIXEL_UI("pixel_ui", "Pixel Material You", "Google Pixel You", "ওয়ালপেপার অটো-কালার", "Wallpaper Dynamic Color"),
+    OXYGEN_OS("oxygen_os", "OnePlus OxygenOS", "OnePlus OxygenOS", "জেন মোড, ফাস্ট 0.6x ও শেল্ফ", "Zen Mode, Fast 0.6x & Shelf"),
+    XOS_HIOS("xos_hios", "Infinix XOS / HiOS", "Infinix XOS / HiOS", "ডাইনামিক বার ও প্রো গেম বুস্ট", "Dynamic Bar & Pro Gaming");
 
     companion object {
         fun fromId(id: String?): OsLookPreset = entries.firstOrNull { it.id == id } ?: HYBRID
@@ -363,7 +365,11 @@ data class LauncherConfig(
     val dialerAutoRecord: Boolean = false,
     val dialerToneStyle: Int = 0, // 0=Organic, 1=Nothing Retro, 2=DTMF
     val smsBubbleTheme: Int = 0, // 0=iOS Blue, 1=Tiranga Saffron, 2=Nothing Mono, 3=Material You
-    val smartRoutines: List<SmartRoutineRule> = defaultSmartRoutines()
+    val smartRoutines: List<SmartRoutineRule> = defaultSmartRoutines(),
+    // === v2.5.9 OXYGENOS, XOS/HIOS PRO GAME & BOOT ANIMATION ===
+    val showBootAnimationOnStart: Boolean = true,
+    val gameVoiceChangerIdx: Int = 0, // 0=Off, 1=Deep, 2=Robot, 3=Anime, 4=Squad
+    val gameBypassCharging: Boolean = false
 )
 
 class LauncherPrefs(context: Context) {
@@ -514,7 +520,10 @@ class LauncherPrefs(context: Context) {
             dialerAutoRecord = prefs.getBoolean("dialer_auto_rec", false),
             dialerToneStyle = prefs.getInt("dialer_tone_style", 0).coerceIn(0, 2),
             smsBubbleTheme = prefs.getInt("sms_bubble_theme", 0).coerceIn(0, 3),
-            smartRoutines = decodeRoutines(prefs.getString("smart_routines_json", null))
+            smartRoutines = decodeRoutines(prefs.getString("smart_routines_json", null)),
+            showBootAnimationOnStart = prefs.getBoolean("show_boot_anim", true),
+            gameVoiceChangerIdx = prefs.getInt("game_voice_changer", 0).coerceIn(0, 4),
+            gameBypassCharging = prefs.getBoolean("game_bypass_charging", false)
         )
     }
 
@@ -647,6 +656,10 @@ class LauncherPrefs(context: Context) {
             .putInt("dialer_tone_style", config.dialerToneStyle)
             .putInt("sms_bubble_theme", config.smsBubbleTheme)
             .putString("smart_routines_json", encodeRoutines(config.smartRoutines))
+            // v2.5.9 fields
+            .putBoolean("show_boot_anim", config.showBootAnimationOnStart)
+            .putInt("game_voice_changer", config.gameVoiceChangerIdx)
+            .putBoolean("game_bypass_charging", config.gameBypassCharging)
             .apply()
     }
 
