@@ -55,6 +55,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bharatos.launcher.controlcenter.BharatTileStatus
+import com.bharatos.launcher.controlcenter.ControlCenterViewModel
+import com.bharatos.launcher.core.hardware.ScreenRecordState
+import com.bharatos.launcher.core.hardware.ScreenRecordStatus
 import com.bharatos.launcher.data.ControlShortcut
 import com.bharatos.launcher.data.LauncherConfig
 import com.bharatos.launcher.data.OsLookPreset
@@ -79,6 +83,8 @@ fun IosControlCenterOverlay(
     brightnessFraction: Float,
     torchOn: Boolean,
     rotationLocked: Boolean,
+    ccViewModel: ControlCenterViewModel? = null,
+    screenRecordState: ScreenRecordState = ScreenRecordState(),
     onBrightnessChange: (Float) -> Unit,
     onVolumeChange: (Float) -> Unit,
     onToggleTorch: () -> Unit,
@@ -95,6 +101,7 @@ fun IosControlCenterOverlay(
     onTakeScreenshot: () -> Unit = {},
     onToggleGameMode: () -> Unit = {},
     onOpenRecorder: () -> Unit = {},
+    onToggleScreenRecord: () -> Unit = {},
     onSetTorchLevel: (Int) -> Unit = {},
     onToggleAutoBrightness: () -> Unit = {},
     onOpenAiAssistant: () -> Unit = {},
@@ -110,6 +117,12 @@ fun IosControlCenterOverlay(
     var inlinePopup by remember { mutableStateOf(CcInlinePopup.NONE) }
     var feedbackBanner by remember { mutableStateOf<String?>(null) }
 
+    val ccTiles by (ccViewModel?.tiles ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }).collectAsState()
+    val ccTileMap = remember(ccTiles) { ccTiles.associateBy { it.id } }
+    LaunchedEffect(ccViewModel, torchOn, metrics.isWifiOn, metrics.isBluetoothOn) {
+        ccViewModel?.refreshTiles()
+    }
+
     // Live hardware states (100% real reads — no fake virtual overrides!)
     var wifiOn by remember(metrics.isWifiOn) { mutableStateOf(metrics.isWifiOn) }
     var btOn by remember(metrics.isBluetoothOn) { mutableStateOf(metrics.isBluetoothOn) }
@@ -121,9 +134,19 @@ fun IosControlCenterOverlay(
     var nfcOn by remember { mutableStateOf(BharatSystemBridge.isNfcOn(context)) }
     var dndOn by remember(metrics.isRingerMuted) { mutableStateOf(BharatSystemBridge.isDndOn(context) || metrics.isRingerMuted) }
     var rotLocked by remember(rotationLocked) { mutableStateOf(!BharatSystemBridge.isAutoRotateOn(context)) }
-    var screenRecActive by remember { mutableStateOf(false) }
+    val screenRecActive = screenRecordState.status == ScreenRecordStatus.RECORDING
 
     val playing = if (liveMedia.hasActiveSession) liveMedia.isPlaying else metrics.isMusicActive
+
+    LaunchedEffect(screenRecordState.status, screenRecordState.errorMessage, screenRecordState.lastSavedUri) {
+        when (screenRecordState.status) {
+            ScreenRecordStatus.RECORDING -> feedbackBanner = if (bn) "🔴 সিস্টেম স্ক্রিন রেকর্ডিং চলছে..." else "🔴 MediaProjection Recording Active"
+            ScreenRecordStatus.SAVED -> feedbackBanner = if (bn) "✅ ভিডিও সেভ হয়েছে: ${screenRecordState.lastSavedUri?.lastPathSegment ?: "Movies/BharatOS"}" else "✅ Saved MP4: ${screenRecordState.lastSavedUri?.lastPathSegment ?: "Movies/BharatOS"}"
+            ScreenRecordStatus.CANCELLED -> feedbackBanner = if (bn) "⚠️ স্ক্রিন রেকর্ডিং কনসেন্ট বাতিল হয়েছে" else "⚠️ Screen Capture Consent Cancelled"
+            ScreenRecordStatus.ERROR -> feedbackBanner = if (bn) "❌ ত্রুটি: ${screenRecordState.errorMessage ?: "Recording failed"}" else "❌ Error: ${screenRecordState.errorMessage ?: "Recording failed"}"
+            else -> Unit
+        }
+    }
 
     LaunchedEffect(feedbackBanner) {
         if (feedbackBanner != null) {
@@ -497,9 +520,11 @@ fun IosControlCenterOverlay(
                                 active = airplaneOn,
                                 activeColor = IosOrange,
                                 shape = tileShape,
+                                statusBadge = ccTileMap["airplane"]?.status,
                                 onClick = {
                                     val res = BharatSystemBridge.toggleAirplaneInPlace(context)
                                     airplaneOn = res.newState
+                                    ccViewModel?.refreshTiles()
                                     showFeedback(res.messageBn, res.messageEn)
                                 }
                             )
@@ -509,9 +534,11 @@ fun IosControlCenterOverlay(
                                 active = mobileDataOn,
                                 activeColor = IosGreen,
                                 shape = tileShape,
+                                statusBadge = ccTileMap["mobile_data"]?.status,
                                 onClick = {
                                     val res = BharatSystemBridge.toggleMobileDataInPlace(context)
                                     mobileDataOn = res.newState
+                                    ccViewModel?.refreshTiles()
                                     showFeedback(res.messageBn, res.messageEn)
                                 },
                                 onLongClick = { inlinePopup = CcInlinePopup.WIFI }
@@ -524,10 +551,12 @@ fun IosControlCenterOverlay(
                                 active = wifiOn,
                                 activeColor = IosBlue,
                                 shape = tileShape,
+                                statusBadge = ccTileMap["wifi"]?.status,
                                 onClick = {
                                     val res = BharatSystemBridge.toggleWifiInPlace(context)
                                     wifiOn = res.newState
                                     onRefreshMetrics()
+                                    ccViewModel?.refreshTiles()
                                     showFeedback(res.messageBn, res.messageEn)
                                 },
                                 onLongClick = { inlinePopup = CcInlinePopup.WIFI }
@@ -538,10 +567,12 @@ fun IosControlCenterOverlay(
                                 active = btOn,
                                 activeColor = IosBlue,
                                 shape = tileShape,
+                                statusBadge = ccTileMap["bluetooth"]?.status,
                                 onClick = {
                                     val res = BharatSystemBridge.toggleBluetoothInPlace(context)
                                     btOn = res.newState
                                     onRefreshMetrics()
+                                    ccViewModel?.refreshTiles()
                                     showFeedback(res.messageBn, res.messageEn)
                                 },
                                 onLongClick = { inlinePopup = CcInlinePopup.BLUETOOTH }
@@ -663,6 +694,7 @@ fun IosControlCenterOverlay(
                                     activeIconTint = Color(0xFFFF3B30),
                                     cardBg = cardBg,
                                     shape = gridTileShape,
+                                    statusBadge = ccTileMap["rotation"]?.status,
                                     modifier = Modifier.weight(1f).height(76.dp),
                                     onClick = {
                                         val res = BharatSystemBridge.toggleAutoRotateInPlace(context)
@@ -670,6 +702,7 @@ fun IosControlCenterOverlay(
                                             rotLocked = !res.newState
                                             onToggleRotationLock()
                                         }
+                                        ccViewModel?.refreshTiles()
                                         showFeedback(res.messageBn, res.messageEn)
                                     }
                                 )
@@ -681,11 +714,13 @@ fun IosControlCenterOverlay(
                                     activeIconTint = Color.White,
                                     cardBg = cardBg,
                                     shape = gridTileShape,
+                                    statusBadge = ccTileMap["dnd"]?.status,
                                     modifier = Modifier.weight(1f).height(76.dp),
                                     onClick = {
                                         val res = BharatSystemBridge.toggleDndInPlace(context)
                                         dndOn = res.newState
                                         onRefreshMetrics()
+                                        ccViewModel?.refreshTiles()
                                         showFeedback(res.messageBn, res.messageEn)
                                     }
                                 )
@@ -861,17 +896,20 @@ fun IosControlCenterOverlay(
                                     activeIconTint = style.activeTint,
                                     cardBg = cardBg,
                                     shape = gridTileShape,
+                                    statusBadge = sc.toCcTileId()?.let { ccTileMap[it]?.status },
                                     modifier = Modifier.weight(1f).height(76.dp),
                                     onLongClick = when (sc) {
                                         ControlShortcut.TORCH -> ({ inlinePopup = CcInlinePopup.TORCH })
                                         ControlShortcut.HOTSPOT -> ({ DeviceSystemHelper.openHotspotSettings(context) })
                                         ControlShortcut.LOCATION -> ({ DeviceSystemHelper.openLocationSettings(context) })
+                                        ControlShortcut.SCREEN_RECORDER -> ({ onDismiss(); onOpenRecorder() })
                                         else -> null
                                     },
                                     onClick = {
                                         when (sc) {
                                             ControlShortcut.TORCH -> {
                                                 onToggleTorch()
+                                                ccViewModel?.refreshTiles()
                                                 showFeedback(if (!torchOn) "ফ্ল্যাশলাইট চালু" else "ফ্ল্যাশলাইট বন্ধ", if (!torchOn) "Flashlight ON" else "Flashlight OFF")
                                             }
                                             ControlShortcut.TIMER -> { onDismiss(); onStartQuickTimer() }
@@ -884,16 +922,19 @@ fun IosControlCenterOverlay(
                                                 val res = BharatSystemBridge.toggleDndInPlace(context)
                                                 dndOn = res.newState
                                                 onRefreshMetrics()
+                                                ccViewModel?.refreshTiles()
                                                 showFeedback(res.messageBn, res.messageEn)
                                             }
                                             ControlShortcut.HOTSPOT -> {
                                                 val res = BharatSystemBridge.toggleHotspotInPlace(context)
                                                 hotspotOn = res.newState
+                                                ccViewModel?.refreshTiles()
                                                 showFeedback(res.messageBn, res.messageEn)
                                             }
                                             ControlShortcut.BATTERY_SAVER -> {
                                                 val res = BharatSystemBridge.togglePowerSaverInPlace(context)
                                                 powerSaverOn = res.newState
+                                                ccViewModel?.refreshTiles()
                                                 showFeedback(res.messageBn, res.messageEn)
                                             }
                                             ControlShortcut.CALCULATOR -> {
@@ -904,6 +945,7 @@ fun IosControlCenterOverlay(
                                             ControlShortcut.LOCATION -> {
                                                 val res = BharatSystemBridge.toggleLocationInPlace(context)
                                                 locationOn = res.newState
+                                                ccViewModel?.refreshTiles()
                                                 showFeedback(res.messageBn, res.messageEn)
                                             }
                                             ControlShortcut.CAST -> {
@@ -911,15 +953,13 @@ fun IosControlCenterOverlay(
                                                 DeviceSystemHelper.openCastSettings(context)
                                             }
                                             ControlShortcut.SCREEN_RECORDER -> {
-                                                screenRecActive = !screenRecActive
+                                                val wasRecording = screenRecActive
+                                                onToggleScreenRecord()
+                                                ccViewModel?.refreshTiles()
                                                 showFeedback(
-                                                    if (screenRecActive) "🔴 BharatOS রেকর্ডার চালু হচ্ছে..." else "রেকর্ডিং বন্ধ হয়েছে",
-                                                    if (screenRecActive) "🔴 Starting BharatOS Recorder..." else "Recording Stopped"
+                                                    if (!wasRecording) "🔴 স্ক্রিন রেকর্ডিং কনসেন্ট চাওয়া হচ্ছে..." else "⏹️ স্ক্রিন রেকর্ডিং বন্ধ হচ্ছে...",
+                                                    if (!wasRecording) "🔴 Requesting Screen Capture Consent..." else "⏹️ Stopping Screen Recording..."
                                                 )
-                                                if (screenRecActive) {
-                                                    onDismiss()
-                                                    onOpenRecorder()
-                                                }
                                             }
                                             ControlShortcut.SCREENSHOT -> {
                                                 onDismiss()
@@ -962,6 +1002,7 @@ fun IosControlCenterOverlay(
                                             ControlShortcut.NFC -> {
                                                 val res = BharatSystemBridge.toggleNfcInPlace(context)
                                                 nfcOn = res.newState
+                                                ccViewModel?.refreshTiles()
                                                 showFeedback(res.messageBn, res.messageEn)
                                             }
                                             ControlShortcut.GAME_MODE -> {
@@ -974,6 +1015,7 @@ fun IosControlCenterOverlay(
                                                 onOpenNativeCamera()
                                             }
                                             ControlShortcut.BATTERY_SHARE -> {
+                                                ccViewModel?.refreshTiles()
                                                 showFeedback(
                                                     "ব্যাটারি শেয়ার আনঅ্যাভেইলেবল (OEM হার্ডওয়্যার ও প্রিভিলেজড HAL প্রয়োজন)",
                                                     "Wireless Battery Share unavailable on this device"
@@ -1008,6 +1050,7 @@ fun IosControlCenterOverlay(
                                                 val curIdx = rates.indexOf(config.preferredRefreshRateHz).takeIf { it >= 0 } ?: 0
                                                 val nextHz = rates[(curIdx + 1) % rates.size]
                                                 onUpdateConfig(config.copy(preferredRefreshRateHz = nextHz))
+                                                ccViewModel?.refreshTiles()
                                                 val label = if (nextHz == 0) "Adaptive" else "${nextHz}Hz"
                                                 showFeedback("⚡ ডিসপ্লে: $label", "⚡ Display: $label")
                                             }
@@ -1390,6 +1433,46 @@ private fun IosTopCircleBtn(icon: ImageVector, cardBg: Color, onClick: () -> Uni
     }
 }
 
+@Composable
+private fun CcStatusBadgePill(status: BharatTileStatus?, modifier: Modifier = Modifier) {
+    val labelAndColor = when (status) {
+        BharatTileStatus.LOADING -> "..." to Color(0xFF0A84FF)
+        BharatTileStatus.PERMISSION_REQUIRED -> "Perm" to Color(0xFFFF9F0A)
+        BharatTileStatus.UNAVAILABLE -> "N/A" to Color(0xFF8E8E93)
+        BharatTileStatus.ERROR -> "Err" to Color(0xFFFF453A)
+        else -> null
+    } ?: return
+    val (txt, col) = labelAndColor
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(col.copy(alpha = 0.92f))
+            .padding(horizontal = 4.dp, vertical = 1.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = txt,
+            color = Color.White,
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+    }
+}
+
+private fun ControlShortcut.toCcTileId(): String? = when (this) {
+    ControlShortcut.TORCH -> "flashlight"
+    ControlShortcut.SILENT -> "dnd"
+    ControlShortcut.HOTSPOT -> "hotspot"
+    ControlShortcut.BATTERY_SAVER -> "battery_saver"
+    ControlShortcut.LOCATION -> "location"
+    ControlShortcut.SCREEN_RECORDER -> "screen_record"
+    ControlShortcut.NFC -> "nfc"
+    ControlShortcut.REFRESH_RATE -> "refresh_rate"
+    ControlShortcut.BATTERY_SHARE -> "battery_share"
+    else -> null
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun IosCircleToggle(
@@ -1397,6 +1480,7 @@ private fun IosCircleToggle(
     active: Boolean,
     activeColor: Color,
     shape: Shape = CircleShape,
+    statusBadge: BharatTileStatus? = null,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null
 ) {
@@ -1423,6 +1507,10 @@ private fun IosCircleToggle(
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+        CcStatusBadgePill(
+            status = statusBadge,
+            modifier = Modifier.align(Alignment.TopEnd).padding(3.dp)
+        )
     }
 }
 
@@ -1436,6 +1524,7 @@ private fun IosSquircleTile(
     activeIconTint: Color = Color.Black,
     cardBg: Color,
     shape: Shape = RoundedCornerShape(24.dp),
+    statusBadge: BharatTileStatus? = null,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
@@ -1448,7 +1537,7 @@ private fun IosSquircleTile(
         label = "tile_bounce"
     )
 
-    Column(
+    Box(
         modifier = modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
@@ -1461,27 +1550,35 @@ private fun IosSquircleTile(
                 onLongClick = onLongClick
             )
             .padding(horizontal = 4.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        contentAlignment = Alignment.Center
     ) {
-        Icon(
-            icon,
-            contentDescription = label,
-            tint = if (active) activeIconTint else Color.White,
-            modifier = Modifier.size(if (label != null) 22.dp else 26.dp)
-        )
-        if (label != null) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = label,
-                color = if (active) activeIconTint else Color.White.copy(alpha = 0.88f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = if (active) activeIconTint else Color.White,
+                modifier = Modifier.size(if (label != null) 22.dp else 26.dp)
             )
+            if (label != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = label,
+                    color = if (active) activeIconTint else Color.White.copy(alpha = 0.88f),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
+        CcStatusBadgePill(
+            status = statusBadge,
+            modifier = Modifier.align(Alignment.TopEnd).padding(2.dp)
+        )
     }
 }
 

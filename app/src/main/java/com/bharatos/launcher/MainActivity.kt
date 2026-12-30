@@ -16,8 +16,21 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import com.bharatos.launcher.controlcenter.ControlCenterRepository
+import com.bharatos.launcher.controlcenter.ControlCenterViewModel
+import com.bharatos.launcher.core.hardware.BharatBrightnessController
+import com.bharatos.launcher.core.hardware.BharatFlashlightManager
+import com.bharatos.launcher.core.hardware.BharatScreenRecordingBus
+import com.bharatos.launcher.core.hardware.DisplayModeRepository
+import com.bharatos.launcher.core.hardware.ScreenRecordStatus
+import com.bharatos.launcher.launcher.gestures.BharatGestureAction
+import com.bharatos.launcher.launcher.gestures.BharatGestureEngine
+import com.bharatos.launcher.launcher.gestures.BharatGestureTrigger
+import com.bharatos.launcher.system.services.BharatAnimationService
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -260,13 +273,58 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
     var screenWidthPx by remember { mutableFloatStateOf(1080f) }
 
     // Hardware & Dynamic Island States
+    val flashlightManager = remember { BharatFlashlightManager(context) }
+    val displayModeRepo = remember { DisplayModeRepository(context) }
+    val ccViewModel = remember { ControlCenterViewModel(ControlCenterRepository(context, flashlightManager, displayModeRepo)) }
+
+    DisposableEffect(Unit) {
+        flashlightManager.startObserving()
+        displayModeRepo.startListening()
+        ccViewModel.refreshTiles()
+        onDispose {
+            flashlightManager.stopObserving()
+            displayModeRepo.stopListening()
+        }
+    }
+
+    val hwTorchOn by flashlightManager.torchEnabled.collectAsState()
+    val screenRecordState by BharatScreenRecordingBus.state.collectAsState()
+
     var islandExpanded by remember { mutableStateOf(false) }
     var timerSeconds by remember { mutableIntStateOf(180) }
     var timerRunning by remember { mutableStateOf(false) }
-    var torchOn by remember { mutableStateOf(false) }
+    var torchOn by remember { mutableStateOf(hwTorchOn) }
+    LaunchedEffect(hwTorchOn) { torchOn = hwTorchOn }
+
     var rotationLocked by remember { mutableStateOf(!BharatSystemBridge.isAutoRotateOn(context)) }
-    var brightnessFraction by remember { mutableFloatStateOf(0.88f) }
+    var brightnessFraction by remember { mutableFloatStateOf(BharatBrightnessController.readSystemBrightness(context)) }
     var smartWidgetPage by remember { mutableIntStateOf(0) }
+
+    val screenRecordConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val data = res.data
+        if (res.resultCode == Activity.RESULT_OK && data != null) {
+            if (!BharatScreenRecordingBus.startWithConsent(context, res.resultCode, data)) {
+                BharatScreenRecordingBus.markError("Unable to start MediaProjection recorder service")
+            }
+        } else {
+            BharatScreenRecordingBus.markCancelled()
+        }
+    }
+
+    fun triggerScreenRecordToggle() {
+        if (screenRecordState.status == ScreenRecordStatus.RECORDING) {
+            BharatScreenRecordingBus.stopRecording(context)
+        } else {
+            val intent = BharatScreenRecordingBus.createConsentIntent(context)
+            if (intent != null) {
+                screenRecordConsentLauncher.launch(intent)
+            } else {
+                BharatScreenRecordingBus.markError("MediaProjectionManager unavailable on this device")
+            }
+        }
+    }
 
     // Dynamic Island stays completely hidden when idle; appears when enabled AND live Media/Delivery/Timer/Charging runs!
     val hasDynamicIslandActivity = config.dynamicIslandEnabled && (
@@ -300,6 +358,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
     LaunchedEffect(config.highRefreshRate120Hz, config.preferredRefreshRateHz) {
         if (activity != null) {
             val targetHz = if (config.preferredRefreshRateHz == 0 && config.highRefreshRate120Hz) -1 else config.preferredRefreshRateHz
+            displayModeRepo.applyPreferredRefreshRate(activity, targetHz)
             DeviceSystemHelper.applyPreferredRefreshRate(activity, targetHz)
             metrics = DeviceSystemHelper.readMetrics(context)
         }
@@ -929,14 +988,16 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                     }
                 }
             }
-            .pointerInput(Unit) {
+            .pointerInput(config.swipeLeftDownAction, config.swipeRightDownAction, config.threeFingerScreenshot) {
                 var accumY = 0f
                 var startX = 0f
+                var startY = 0f
                 var triggered = false
                 detectVerticalDragGestures(
                     onDragStart = { offset ->
                         accumY = 0f
                         startX = offset.x
+                        startY = offset.y
                         triggered = false
                     },
                     onVerticalDrag = { _, dragAmount ->
@@ -948,29 +1009,42 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                             screenshotBitmap != null || showFilePocket || showClipboardHistory || showLiveOcr
                         if (anyOpen) return@detectVerticalDragGestures
 
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        val startYFromBottom = ((h - startY) / h).coerceIn(0f, 1f)
                         accumY += dragAmount
-                        if (accumY < -56f) {
-                            // Swipe UP anywhere -> Smooth All Apps Drawer!
-                            triggered = true
-                            if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, HybridDesignEngine.hapticMs(config.hapticStrength))
-                            BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
-                            showAppDrawer = true
+                        if (accumY < -56f && BharatGestureEngine.isSafeFromSystemNavigation(BharatGestureTrigger.SWIPE_UP_BOTTOM, startYFromBottom)) {
+                            val outcome = BharatGestureEngine.resolveAction(BharatGestureTrigger.SWIPE_UP_BOTTOM, config)
+                            if (outcome.allowed && outcome.action == BharatGestureAction.OPEN_APP_DRAWER) {
+                                triggered = true
+                                if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, HybridDesignEngine.hapticMs(config.hapticStrength))
+                                BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                                showAppDrawer = true
+                            }
                         } else if (accumY > 64f) {
-                            // Customizable Left / Right Corner Swipe-Down Actions!
-                            triggered = true
-                            if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, HybridDesignEngine.hapticMs(config.hapticStrength))
-                            BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
-                            val action = if (startX >= screenWidthPx * 0.45f) config.swipeRightDownAction else config.swipeLeftDownAction
-                            when (action) {
-                                0 -> showNotificationCenter = true
-                                2 -> showSpotlight = true
-                                else -> showControlCenter = true
+                            val trigger = if (startX >= screenWidthPx * 0.45f) {
+                                BharatGestureTrigger.SWIPE_DOWN_TOP_RIGHT
+                            } else {
+                                BharatGestureTrigger.SWIPE_DOWN_TOP_LEFT
+                            }
+                            val outcome = BharatGestureEngine.resolveAction(trigger, config)
+                            if (outcome.allowed) {
+                                triggered = true
+                                if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, HybridDesignEngine.hapticMs(config.hapticStrength))
+                                BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                                when (outcome.action) {
+                                    BharatGestureAction.OPEN_NOTIFICATION_CENTER -> showNotificationCenter = true
+                                    BharatGestureAction.OPEN_SPOTLIGHT_SEARCH -> showSpotlight = true
+                                    else -> showControlCenter = true
+                                }
                             }
                         }
                     }
                 )
             }
     ) {
+        val animBudget = remember(config.animationSpeedScale, config.reducedMotionEnabled) {
+            BharatAnimationService().computeAnimationBudget(config.animationSpeedScale, config.reducedMotionEnabled)
+        }
         // Smooth iOS / HyperOS Home Depth Zoom-Out + Real-Time Android 12+ Backdrop Blur when any overlay opens!
         val overlayOpen = showControlCenter || showNotificationCenter || showAppDrawer ||
             showSettings || showWallpaperGallery || showWidgetGallery || showHomeQuickMenu ||
@@ -982,7 +1056,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                 overlayOpen -> 16.dp
                 else -> 0.dp
             },
-            animationSpec = tween(durationMillis = (220 * config.animationSpeedScale).toInt().coerceIn(110, 360)),
+            animationSpec = tween(durationMillis = if (animBudget.reducedMotionActive) 0 else (220 * animBudget.durationScale).toInt().coerceIn(110, 360)),
             label = "realtime_blur"
         )
         val blurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && backdropBlurDp > 0.5.dp) {
@@ -1904,9 +1978,12 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                 brightnessFraction = brightnessFraction,
                 torchOn = torchOn,
                 rotationLocked = rotationLocked,
+                ccViewModel = ccViewModel,
+                screenRecordState = screenRecordState,
                 onBrightnessChange = { v ->
                     brightnessFraction = v
-                    DeviceSystemHelper.setWindowBrightness(context, v)
+                    activity?.window?.let { BharatBrightnessController.updateWindowBrightness(it, v) }
+                    BharatBrightnessController.updateSystemBrightness(context, v)
                 },
                 onVolumeChange = { v ->
                     DeviceSystemHelper.setMediaVolumeFraction(context, v)
@@ -1914,7 +1991,11 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                 },
                 onToggleTorch = {
                     val next = !torchOn
-                    if (DeviceSystemHelper.setTorchWithLevel(context, next, config.torchBrightnessLevel)) torchOn = next
+                    if (flashlightManager.setFlashlight(next, config.torchBrightnessLevel).isSuccess) {
+                        torchOn = next
+                    } else if (DeviceSystemHelper.setTorchWithLevel(context, next, config.torchBrightnessLevel)) {
+                        torchOn = next
+                    }
                 },
                 onToggleRotationLock = { rotationLocked = !rotationLocked },
                 onToggleMono = { updateConfig(config.copy(nothingMonochrome = !config.nothingMonochrome)) },
@@ -1940,12 +2021,15 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                     gameModeTitle = if (config.language == "bn") "ভারত গেম স্পেস" else "Bharat Game Space"
                 },
                 onOpenRecorder = { activeNativeApp = BharatNativeApp.RECORDER },
+                onToggleScreenRecord = { triggerScreenRecordToggle() },
                 onSetTorchLevel = { lvl ->
                     updateConfig(config.copy(torchBrightnessLevel = lvl))
-                    if (torchOn) DeviceSystemHelper.setTorchWithLevel(context, true, lvl)
+                    if (torchOn) flashlightManager.setFlashlight(true, lvl)
                 },
                 onToggleAutoBrightness = {
-                    updateConfig(config.copy(autoBrightnessEnabled = !config.autoBrightnessEnabled))
+                    val nextAuto = !config.autoBrightnessEnabled
+                    BharatBrightnessController.setAutoBrightness(context, nextAuto)
+                    updateConfig(config.copy(autoBrightnessEnabled = nextAuto))
                 },
                 onOpenAiAssistant = { activeNativeApp = BharatNativeApp.AI_ASSISTANT },
                 onUpdateConfig = { updateConfig(it) },

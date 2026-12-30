@@ -1,13 +1,14 @@
-# Bharat OS 3.0.2 — "Kranti 1857" (ক্রান্তি ১৮৫৭ এডিশন) 🏛️🔥
+# Bharat OS 3.1.0 — "Kranti 1857" (ক্রান্তি ১৮৫৭ এডিশন) 🏛️🔥
 
-**Bharat OS 3.0.2 • Kranti 1857** (`v3.0.2-Kranti1857`, Build 21) delivers a tested, heritage-inspired smartphone OS suite across **both**:
-1. **Installable Bharat OS 3.0.2 System Suite APK (`BharatOS-v3.0.2-Kranti1857.apk`)** — 24 first-party Bharat apps, 25 Settings categories, AndroidKeyStore AES-256-GCM Password Vault, Real Android Equalizer/BassBoost DSP, Camera2 PRO EV/HDR/Resolution, 12 full languages, Notification History, and automated JUnit4 core verification.
+**Bharat OS 3.1.0 • Kranti 1857** (`v3.1.0-Kranti1857`, Build 22 — **Developer Architecture v2.0**) delivers a clean, modular, heritage-inspired smartphone OS suite across **both**:
+1. **Installable Bharat OS 3.1.0 System Suite APK (`BharatOS-v3.1.0-Kranti1857.apk`)** — BHARAT Shared Design System (9 presets & 17 components), Hardware-Backed Control Center State Machine (`TorchCallback`, `DisplayListener`, `MediaProjection` foreground recorder, `WRITE_SETTINGS` brightness), 14 Layer-5 BHARAT Services, Part-14 Gesture Engine, 24 first-party Bharat apps, 25 Settings categories, 12 full languages, and automated Part-17 JUnit4 verification.
 2. **Modular AOSP Bootable Custom ROM Tree (`aosp-rom/`)** — ARM64-v8a A/B Dynamic Partitions (`BoardConfig.mk`), ZRAM/Display Kernel Init (`init.bharatos.rc`), SELinux Enforcing policy, SystemUI RRO overlays, privileged `priv-app` module (`Android.bp`), Bharat Recovery `fstab`, and the **Kranti 1857 Minimal Dark Glowing Gold `bootanimation.zip`**.
 
-## 📲 Direct Downloads
-- 👉 **[Download BharatOS-v3.0.2-Kranti1857.apk](https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.0.2-Kranti1857.apk)** *(Android 8.0 – Android 15 (SDK 26–35) • Zero-redirect direct link)*
+## 📲 Direct Downloads & Developer Docs
+- 👉 **[Download BharatOS-v3.1.0-Kranti1857.apk](https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.1.0-Kranti1857.apk)** *(Android 8.0 – Android 15 (SDK 26–35) • Zero-redirect direct link)*
 - 👉 **[Download Flashable AOSP 3.0 Kranti 1857 bootanimation.zip](https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/aosp-rom/device/bharat/common/bootanimation/bootanimation.zip)** *(Glowing Metallic Gold "Bharat OS" + Golden Sparks • `ZIP_STORED`)*
-- 📘 **[Full AOSP Custom ROM Build & Fastboot Flash Guide](aosp-rom/README-AOSP-BUILD.md)**
+- 📘 **[System Architecture v2.0](docs/architecture/SYSTEM_ARCHITECTURE.md)** • **[Permissions & AOSP Boundaries](docs/permissions/PERMISSIONS_AND_AOSP_BOUNDARIES.md)** • **[Layer-5 Services & Hardware APIs](docs/api/BHARAT_SERVICES_API.md)** • **[Design System](docs/design/BHARAT_DESIGN_SYSTEM.md)**
+- 📙 **[Full AOSP Custom ROM Build & Fastboot Flash Guide](aosp-rom/README-AOSP-BUILD.md)**
 
 ## ✨ What's New in Bharat OS 3.0 ("Kranti 1857")
 0. **🎬 Boot, Welcome & Update Flows:**
