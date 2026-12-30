@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,14 +27,18 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -48,18 +54,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.geometry.Offset
 import com.bharatos.launcher.data.ControlShortcut
 import com.bharatos.launcher.data.LauncherConfig
 import com.bharatos.launcher.data.RoutineMode
 import com.bharatos.launcher.system.*
+import kotlinx.coroutines.delay
 
-private val IosModuleBg = Color(0x8C1C1F26)
-private val IosModuleBorder = Color(0x28FFFFFF)
+private val IosModuleBorder = Color(0x30FFFFFF)
 private val IosBlue = Color(0xFF0A84FF)
 private val IosGreen = Color(0xFF30D158)
 private val IosOrange = Color(0xFFFF9F0A)
 private val IosIndigo = Color(0xFF5E5CE6)
+private val IosPurple = Color(0xFFBF5AF2)
+
+private enum class CcInlinePopup { NONE, WIFI, BLUETOOTH, TORCH }
 
 @Composable
 fun IosControlCenterOverlay(
@@ -82,6 +90,11 @@ fun IosControlCenterOverlay(
     onOpenSettings: () -> Unit,
     onOpenNativeCamera: () -> Unit = {},
     onOpenNativeCalculator: () -> Unit = {},
+    onTakeScreenshot: () -> Unit = {},
+    onToggleGameMode: () -> Unit = {},
+    onOpenRecorder: () -> Unit = {},
+    onSetTorchLevel: (Int) -> Unit = {},
+    onToggleAutoBrightness: () -> Unit = {},
     onUpdateConfig: (LauncherConfig) -> Unit,
     onRefreshMetrics: () -> Unit,
     onDismiss: () -> Unit
@@ -91,7 +104,63 @@ fun IosControlCenterOverlay(
     var volLevel by remember(metrics.volumeFraction) { mutableFloatStateOf(metrics.volumeFraction) }
     var brightLevel by remember(brightnessFraction) { mutableFloatStateOf(brightnessFraction) }
     var editMode by remember { mutableStateOf(false) }
+    var inlinePopup by remember { mutableStateOf(CcInlinePopup.NONE) }
+    var feedbackBanner by remember { mutableStateOf<String?>(null) }
+
+    // Live hardware states (stay reactive in-place without leaving Control Center!)
+    var wifiOn by remember(metrics.isWifiOn) { mutableStateOf(metrics.isWifiOn) }
+    var btOn by remember(metrics.isBluetoothOn) { mutableStateOf(metrics.isBluetoothOn) }
+    var mobileDataOn by remember { mutableStateOf(BharatSystemBridge.isMobileDataOn(context)) }
+    var airplaneOn by remember { mutableStateOf(BharatSystemBridge.isAirplaneOn(context)) }
+    var hotspotOn by remember { mutableStateOf(BharatSystemBridge.isHotspotOn()) }
+    var locationOn by remember { mutableStateOf(BharatSystemBridge.isLocationOn(context)) }
+    var powerSaverOn by remember { mutableStateOf(BharatSystemBridge.isPowerSaverOn(context)) }
+    var nfcOn by remember { mutableStateOf(BharatSystemBridge.isNfcOn(context)) }
+    var dndOn by remember(metrics.isRingerMuted) { mutableStateOf(BharatSystemBridge.isDndOn(context) || metrics.isRingerMuted) }
+    var screenRecActive by remember { mutableStateOf(false) }
+
+    // HyperOS Smart Home quick states
+    var homeLightOn by remember { mutableStateOf(true) }
+    var homeAcOn by remember { mutableStateOf(false) }
+    var homeFanOn by remember { mutableStateOf(true) }
+    var homeTvOn by remember { mutableStateOf(false) }
+
     val playing = if (liveMedia.hasActiveSession) liveMedia.isPlaying else metrics.isMusicActive
+
+    LaunchedEffect(feedbackBanner) {
+        if (feedbackBanner != null) {
+            delay(2300L)
+            feedbackBanner = null
+        }
+    }
+
+    fun showFeedback(msgBn: String, msgEn: String) {
+        if (config.hapticFeedbackEnabled) {
+            DeviceSystemHelper.vibrateHaptic(context, HybridDesignEngine.hapticMs(config.hapticStrength))
+        }
+        BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+        feedbackBanner = if (bn) msgBn else msgEn
+    }
+
+    // Dynamic Card Color & Button Shape from User Customizer
+    val cardBg = when (config.ccCardColorIdx) {
+        1 -> Color(0x9C11203B) // Ocean Navy
+        2 -> Color(0x9627170C) // Tiranga Warm Glass
+        3 -> Color(0x940D241C) // Emerald Glass
+        4 -> Color(0x661C2029) // Crystal Translucent
+        else -> Color(0x8C1C1F26) // Dark Frost
+    }
+
+    val tileShape: Shape = when (config.ccButtonShape) {
+        1 -> RoundedCornerShape(14.dp) // Rounded Square
+        2 -> RoundedCornerShape(50) // Pill
+        else -> CircleShape // Circle (for connectivity) / 24dp squircle for grid
+    }
+    val gridTileShape: Shape = when (config.ccButtonShape) {
+        1 -> RoundedCornerShape(14.dp)
+        2 -> RoundedCornerShape(38.dp)
+        else -> RoundedCornerShape(24.dp)
+    }
 
     // Silky finger-tracking Swipe-Up-to-Home from ANYWHERE inside Control Center!
     val scrollState = rememberScrollState()
@@ -101,10 +170,10 @@ fun IosControlCenterOverlay(
         animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f),
         label = "cc_swipe_up"
     )
-    val ccNestedScroll = remember(scrollState, editMode) {
+    val ccNestedScroll = remember(scrollState, editMode, inlinePopup) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (!editMode && available.y < 0f && !scrollState.canScrollForward) {
+                if (!editMode && inlinePopup == CcInlinePopup.NONE && available.y < 0f && !scrollState.canScrollForward) {
                     pullUpOffset = (pullUpOffset + available.y).coerceAtMost(0f)
                     if (pullUpOffset < -130f) {
                         pullUpOffset = 0f
@@ -116,7 +185,7 @@ fun IosControlCenterOverlay(
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (!editMode && pullUpOffset < -75f) {
+                if (!editMode && inlinePopup == CcInlinePopup.NONE && pullUpOffset < -75f) {
                     pullUpOffset = 0f
                     onDismiss()
                 } else {
@@ -127,10 +196,11 @@ fun IosControlCenterOverlay(
         }
     }
 
+    val blurFactor = (config.ccBlurDp / 28f).coerceIn(0.25f, 1f)
     val bgBrush = when (config.ccGlassStyle) {
-        1 -> Brush.verticalGradient(listOf(Color(0xB80E1219), Color(0xC80A0D13), Color(0xB811161F)))
-        2 -> Brush.verticalGradient(listOf(Color(0xEB26150B), Color(0xF00B0F17), Color(0xEB0A2116)))
-        else -> Brush.verticalGradient(listOf(Color(0xE80B0E14), Color(0xF2080A0F), Color(0xEB0E121A)))
+        1 -> Brush.verticalGradient(listOf(Color(0xFF0E1219).copy(alpha = 0.62f * blurFactor + 0.16f), Color(0xFF0A0D13).copy(alpha = 0.70f * blurFactor + 0.16f)))
+        2 -> Brush.verticalGradient(listOf(Color(0xFF26150B).copy(alpha = 0.82f), Color(0xFF0B0F17).copy(alpha = 0.88f), Color(0xFF0A2116).copy(alpha = 0.84f)))
+        else -> Brush.verticalGradient(listOf(Color(0xFF0B0E14).copy(alpha = 0.74f + 0.18f * blurFactor), Color(0xFF080A0F).copy(alpha = 0.80f + 0.15f * blurFactor)))
     }
 
     val activeShortcuts = remember(config.ccShortcutIds) {
@@ -146,7 +216,10 @@ fun IosControlCenterOverlay(
             }
             .background(bgBrush)
             .nestedScroll(ccNestedScroll)
-            .clickable { if (!editMode) onDismiss() }
+            .clickable {
+                if (inlinePopup != CcInlinePopup.NONE) inlinePopup = CcInlinePopup.NONE
+                else if (!editMode) onDismiss()
+            }
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -158,8 +231,8 @@ fun IosControlCenterOverlay(
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // iOS 18 Top Bar: "+" Customize Button (Left) | Status | Power/Lock + Settings + Close (Right)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Top Bar: Edit + Live Battery + Power/Lock + Settings + Close
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -170,7 +243,7 @@ fun IosControlCenterOverlay(
                             modifier = Modifier
                                 .height(34.dp)
                                 .clip(CircleShape)
-                                .background(if (editMode) Color.White else IosModuleBg)
+                                .background(if (editMode) Color.White else cardBg)
                                 .border(1.dp, IosModuleBorder, CircleShape)
                                 .clickable { editMode = !editMode }
                                 .padding(horizontal = 12.dp),
@@ -178,7 +251,7 @@ fun IosControlCenterOverlay(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Icon(
-                                    if (editMode) Icons.Rounded.Check else Icons.Rounded.Add,
+                                    if (editMode) Icons.Rounded.Check else Icons.Rounded.Tune,
                                     contentDescription = "Customize",
                                     tint = if (editMode) Color.Black else Color.White,
                                     modifier = Modifier.size(16.dp)
@@ -194,7 +267,7 @@ fun IosControlCenterOverlay(
 
                         Text(
                             text = "${metrics.batteryPct}%${if (metrics.isCharging) " ⚡" else ""}",
-                            color = if (metrics.isCharging) IosGreen else Color.White.copy(alpha = 0.85f),
+                            color = if (metrics.isCharging) IosGreen else Color.White.copy(alpha = 0.88f),
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.SemiBold
@@ -202,46 +275,70 @@ fun IosControlCenterOverlay(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IosTopCircleBtn(Icons.Rounded.PowerSettingsNew) {
+                        IosTopCircleBtn(Icons.Rounded.PowerSettingsNew, cardBg) {
                             onDismiss()
                             onOpenLockScreen()
                         }
-                        IosTopCircleBtn(Icons.Rounded.Settings) {
+                        IosTopCircleBtn(Icons.Rounded.Settings, cardBg) {
                             onDismiss()
                             onOpenSettings()
                         }
-                        IosTopCircleBtn(Icons.Rounded.Close) { onDismiss() }
+                        IosTopCircleBtn(Icons.Rounded.Close, cardBg) { onDismiss() }
                     }
                 }
 
-                // ================= iOS 18 INLINE CONTROL CENTER CUSTOMIZER =================
+                // Inline Direct Feedback Pill (shows instant in-place toggle outcome without leaving BharatOS!)
+                AnimatedVisibility(visible = feedbackBanner != null, enter = fadeIn(), exit = fadeOut()) {
+                    feedbackBanner?.let { msg ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xCC101828))
+                                .border(1.dp, Color(0x66FF9933), RoundedCornerShape(16.dp))
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Bolt, null, tint = Color(0xFFFF9933), modifier = Modifier.size(16.dp))
+                            Text(msg, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+
+                // ================= FULL INLINE CONTROL CENTER CUSTOMIZER =================
                 AnimatedVisibility(visible = editMode) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(26.dp))
-                            .background(Color(0xD9151923))
-                            .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(26.dp))
+                            .background(Color(0xE0131824))
+                            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(26.dp))
                             .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = if (bn) "কন্ট্রোল সেন্টার কাস্টমাইজ করুন" else "Customize Control Center",
+                            text = if (bn) "কন্ট্রোল সেন্টার স্টুডিও" else "Control Center Studio",
                             color = Color.White,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )
 
-                        // Glass Theme Selector
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            listOf("Frosted", "Crystal", "Tiranga").forEachIndexed { idx, label ->
-                                val active = config.ccGlassStyle == idx
+                        // Button Shape Selector
+                        Text(if (bn) "বাটনের আকৃতি (Shape):" else "Button Shape:", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf(
+                                0 to (if (bn) "গোল / iOS" else "Circle"),
+                                1 to (if (bn) "চারকোনা" else "Square"),
+                                2 to (if (bn) "পিল (Pill)" else "Pill")
+                            ).forEach { (shapeIdx, label) ->
+                                val active = config.ccButtonShape == shapeIdx
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(if (active) Color.White else Color.White.copy(alpha = 0.1f))
-                                        .clickable { onUpdateConfig(config.copy(ccGlassStyle = idx)) }
+                                        .background(if (active) Color(0xFFFF9933) else Color.White.copy(alpha = 0.1f))
+                                        .clickable { onUpdateConfig(config.copy(ccButtonShape = shapeIdx)) }
                                         .padding(vertical = 7.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -250,23 +347,101 @@ fun IosControlCenterOverlay(
                             }
                         }
 
+                        // Card Color Palette
+                        Text(if (bn) "কার্ডের রঙ (Card Theme):" else "Card Color Theme:", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf("Frost", "Navy", "Tiranga", "Emerald", "Crystal").forEachIndexed { idx, label ->
+                                val active = config.ccCardColorIdx == idx
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (active) Color.White else Color.White.copy(alpha = 0.1f))
+                                        .clickable { onUpdateConfig(config.copy(ccCardColorIdx = idx)) }
+                                        .padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(label, color = if (active) Color.Black else Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                            }
+                        }
+
+                        // Background Blur Strength Slider
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (bn) "ব্যাকগ্রাউন্ড ব্লার (${config.ccBlurDp}dp)" else "Backdrop Blur (${config.ccBlurDp}dp)", color = Color.White, fontSize = 11.sp)
+                        }
+                        Slider(
+                            value = config.ccBlurDp.toFloat(),
+                            onValueChange = { onUpdateConfig(config.copy(ccBlurDp = it.toInt().coerceIn(0, 28))) },
+                            valueRange = 0f..28f,
+                            colors = SliderDefaults.colors(thumbColor = Color(0xFFFF9933), activeTrackColor = Color(0xFFFF9933))
+                        )
+
                         // Module Switches
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(if (bn) "মিডিয়া প্লেয়ার কার্ড" else "Now Playing Card", color = Color.White, fontSize = 12.sp)
                             Switch(checked = config.ccShowMedia, onCheckedChange = { onUpdateConfig(config.copy(ccShowMedia = it)) })
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (bn) "HyperOS স্মার্ট হোম কন্ট্রোল" else "HyperOS Smart Home Card", color = Color.White, fontSize = 12.sp)
+                            Switch(checked = config.ccShowSmartHome, onCheckedChange = { onUpdateConfig(config.copy(ccShowSmartHome = it)) })
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(if (bn) "ব্রাইটনেস ও ভলিউম স্লাইডার" else "Brightness & Volume Sliders", color = Color.White, fontSize = 12.sp)
                             Switch(checked = config.ccShowSliders, onCheckedChange = { onUpdateConfig(config.copy(ccShowSliders = it)) })
                         }
 
+                        // Active Shortcuts Reorder Strip
                         Text(
-                            text = if (bn) "শর্টকাট বোতাম যোগ/বাদ দিন (ট্যাপ করুন):" else "Tap shortcuts to Add / Remove:",
+                            text = if (bn) "বোতামের ক্রম বদলান (← / →):" else "Reorder Active Buttons (← / →):",
                             color = Color.White.copy(alpha = 0.7f),
                             fontSize = 11.sp
                         )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            activeShortcuts.forEachIndexed { idx, sc ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.White.copy(alpha = 0.08f))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("${idx + 1}. ${if (bn) sc.labelBn else sc.labelEn}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            "↑",
+                                            color = if (idx > 0) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.2f),
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.clickable(enabled = idx > 0) {
+                                                val list = config.ccShortcutIds.toMutableList()
+                                                val item = list.removeAt(idx)
+                                                list.add(idx - 1, item)
+                                                onUpdateConfig(config.copy(ccShortcutIds = list))
+                                            }.padding(horizontal = 6.dp)
+                                        )
+                                        Text(
+                                            "↓",
+                                            color = if (idx < activeShortcuts.lastIndex) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.2f),
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.clickable(enabled = idx < activeShortcuts.lastIndex) {
+                                                val list = config.ccShortcutIds.toMutableList()
+                                                val item = list.removeAt(idx)
+                                                list.add(idx + 1, item)
+                                                onUpdateConfig(config.copy(ccShortcutIds = list))
+                                            }.padding(horizontal = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
-                        // All 12 Shortcut Toggle Chips in 3-column grid
+                        Text(
+                            text = if (bn) "সব ১৮টি শর্টকাট যোগ/বাদ দিন:" else "Add / Remove from all 18 shortcuts:",
+                            color = Color.White.copy(alpha = 0.7f),
+                            fontSize = 11.sp
+                        )
                         ControlShortcut.entries.chunked(3).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                 row.forEach { sc ->
@@ -302,55 +477,76 @@ fun IosControlCenterOverlay(
                     }
                 }
 
-                // ================= ROW 1: 2x2 Connectivity (Direct Bluetooth!) + Optional 2x2 Media =================
+                // ================= ROW 1: 2x2 DIRECT IN-PLACE CONNECTIVITY + MEDIA PLAYER =================
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .height(166.dp)
-                            .liquidGlass(config, RoundedCornerShape(30.dp))
+                            .clip(RoundedCornerShape(30.dp))
+                            .background(cardBg)
+                            .border(1.dp, IosModuleBorder, RoundedCornerShape(30.dp))
                             .padding(14.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            // Airplane Mode (1-Tap In-Place!)
                             IosCircleToggle(
                                 icon = Icons.Rounded.AirplanemodeActive,
-                                active = false,
+                                active = airplaneOn,
                                 activeColor = IosOrange,
-                                onClick = { DeviceSystemHelper.openAirplaneSettings(context) }
+                                shape = tileShape,
+                                onClick = {
+                                    val res = BharatSystemBridge.toggleAirplaneInPlace(context)
+                                    airplaneOn = res.newState
+                                    showFeedback(res.messageBn, res.messageEn)
+                                }
                             )
+                            // Mobile Data (1-Tap In-Place, Long-Press = Inline Internet Panel)
                             IosCircleToggle(
                                 icon = Icons.Rounded.CellTower,
-                                active = true,
+                                active = mobileDataOn,
                                 activeColor = IosGreen,
-                                onClick = { DeviceSystemHelper.openInternetPanel(context) },
-                                onLongClick = { DeviceSystemHelper.openMobileDataSettings(context) }
+                                shape = tileShape,
+                                onClick = {
+                                    val res = BharatSystemBridge.toggleMobileDataInPlace(context)
+                                    mobileDataOn = res.newState
+                                    showFeedback(res.messageBn, res.messageEn)
+                                },
+                                onLongClick = { inlinePopup = CcInlinePopup.WIFI }
                             )
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            // Wi-Fi (1-Tap Direct, Long-Press = Inline Wi-Fi Network Picker!)
                             IosCircleToggle(
                                 icon = Icons.Rounded.Wifi,
-                                active = metrics.isWifiOn,
+                                active = wifiOn,
                                 activeColor = IosBlue,
+                                shape = tileShape,
                                 onClick = {
-                                    DeviceSystemHelper.toggleWifiDirect(context)
+                                    val res = BharatSystemBridge.toggleWifiInPlace(context)
+                                    wifiOn = res.newState
                                     onRefreshMetrics()
+                                    showFeedback(res.messageBn, res.messageEn)
                                 },
-                                onLongClick = { DeviceSystemHelper.openInternetPanel(context) }
+                                onLongClick = { inlinePopup = CcInlinePopup.WIFI }
                             )
-                            // DIRECT BLUETOOTH TOGGLE (Tap = Direct ON/OFF, Long-Press = Bluetooth Settings)
+                            // Bluetooth (1-Tap Direct, Long-Press = Inline Paired BT Devices Picker!)
                             IosCircleToggle(
                                 icon = Icons.Rounded.Bluetooth,
-                                active = metrics.isBluetoothOn,
+                                active = btOn,
                                 activeColor = IosBlue,
+                                shape = tileShape,
                                 onClick = {
-                                    DeviceSystemHelper.toggleBluetoothDirect(context)
+                                    val res = BharatSystemBridge.toggleBluetoothInPlace(context)
+                                    btOn = res.newState
                                     onRefreshMetrics()
+                                    showFeedback(res.messageBn, res.messageEn)
                                 },
-                                onLongClick = { DeviceSystemHelper.openBluetoothSettings(context) }
+                                onLongClick = { inlinePopup = CcInlinePopup.BLUETOOTH }
                             )
                         }
                     }
@@ -360,7 +556,9 @@ fun IosControlCenterOverlay(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(166.dp)
-                                .liquidGlass(config, RoundedCornerShape(30.dp))
+                                .clip(RoundedCornerShape(30.dp))
+                                .background(cardBg)
+                                .border(1.dp, IosModuleBorder, RoundedCornerShape(30.dp))
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -448,46 +646,63 @@ fun IosControlCenterOverlay(
                     }
                 }
 
-                // ================= ROW 2: Rotation/Mono + Focus | Dual Vertical Brightness & Volume Sliders =================
+                // ================= ROW 2: Rotation/DND + Focus | Vertical Brightness (+Auto-A) & Volume Sliders =================
                 if (config.ccShowSliders) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Column(
                             modifier = Modifier.weight(1f).height(166.dp),
                             verticalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 IosSquircleTile(
                                     icon = if (rotationLocked) Icons.Rounded.ScreenLockRotation else Icons.Rounded.ScreenRotation,
                                     label = null,
                                     active = rotationLocked,
                                     activeColor = Color.White,
                                     activeIconTint = Color(0xFFFF3B30),
+                                    cardBg = cardBg,
+                                    shape = gridTileShape,
                                     modifier = Modifier.weight(1f).height(76.dp),
-                                    onClick = onToggleRotationLock
+                                    onClick = {
+                                        BharatSystemBridge.toggleAutoRotateInPlace(context)
+                                        onToggleRotationLock()
+                                        showFeedback(if (!rotationLocked) "রোটেশন লক চালু" else "অটো-রোটেট চালু", if (!rotationLocked) "Rotation Locked" else "Auto-Rotate ON")
+                                    }
                                 )
                                 IosSquircleTile(
-                                    icon = Icons.Rounded.Contrast,
+                                    icon = Icons.Rounded.DoNotDisturbOn,
                                     label = null,
-                                    active = config.nothingMonochrome,
-                                    activeColor = NothingRed,
+                                    active = dndOn,
+                                    activeColor = IosIndigo,
                                     activeIconTint = Color.White,
+                                    cardBg = cardBg,
+                                    shape = gridTileShape,
                                     modifier = Modifier.weight(1f).height(76.dp),
-                                    onClick = onToggleMono
+                                    onClick = {
+                                        val res = BharatSystemBridge.toggleDndInPlace(context)
+                                        dndOn = res.newState
+                                        onRefreshMetrics()
+                                        showFeedback(res.messageBn, res.messageEn)
+                                    }
                                 )
                             }
 
+                            // Focus / Routine Mode Pill
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(76.dp)
-                                    .clip(RoundedCornerShape(26.dp))
-                                    .background(if (config.routineMode != RoutineMode.NORMAL) Color.White else IosModuleBg)
-                                    .border(1.dp, IosModuleBorder, RoundedCornerShape(26.dp))
-                                    .clickable { onCycleFocusMode() }
-                                    .padding(horizontal = 14.dp),
+                                    .clip(gridTileShape)
+                                    .background(if (config.routineMode != RoutineMode.NORMAL) Color.White else cardBg)
+                                    .border(1.dp, IosModuleBorder, gridTileShape)
+                                    .clickable {
+                                        onCycleFocusMode()
+                                        showFeedback("ফোকাস মোড বদলানো হয়েছে", "Focus Mode Switched")
+                                    }
+                                    .padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
@@ -498,7 +713,7 @@ fun IosControlCenterOverlay(
                                         .background(if (config.routineMode != RoutineMode.NORMAL) IosIndigo else Color.White.copy(alpha = 0.14f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Rounded.DarkMode, contentDescription = "Focus", tint = Color.White, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Rounded.Bedtime, contentDescription = "Focus", tint = Color.White, modifier = Modifier.size(20.dp))
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -516,24 +731,52 @@ fun IosControlCenterOverlay(
                             }
                         }
 
+                        // Dual Sliders: Brightness (with Auto-Brightness "A" pill!) + Volume
                         Row(
                             modifier = Modifier.weight(1f).height(166.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            IosVerticalSliderPill(
-                                value = brightLevel,
-                                icon = Icons.Rounded.WbSunny,
-                                contentDescription = "Brightness",
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                                onValueChange = { v ->
-                                    brightLevel = v
-                                    onBrightnessChange(v)
+                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                IosVerticalSliderPill(
+                                    value = brightLevel,
+                                    icon = Icons.Rounded.WbSunny,
+                                    contentDescription = "Brightness",
+                                    cardBg = cardBg,
+                                    modifier = Modifier.fillMaxSize(),
+                                    onValueChange = { v ->
+                                        brightLevel = v
+                                        onBrightnessChange(v)
+                                    }
+                                )
+                                // Auto-Brightness "A" Quick Button at Top of Brightness Slider!
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .padding(top = 8.dp)
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(if (config.autoBrightnessEnabled) IosOrange else Color.Black.copy(alpha = 0.45f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                                        .clickable {
+                                            val res = BharatSystemBridge.toggleAutoBrightnessInPlace(context)
+                                            onToggleAutoBrightness()
+                                            showFeedback(res.messageBn, res.messageEn)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "A",
+                                        color = if (config.autoBrightnessEnabled) Color.Black else Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
                                 }
-                            )
+                            }
                             IosVerticalSliderPill(
                                 value = volLevel,
                                 icon = Icons.AutoMirrored.Rounded.VolumeUp,
                                 contentDescription = "Volume",
+                                cardBg = cardBg,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                 onValueChange = { v ->
                                     volLevel = v
@@ -544,28 +787,87 @@ fun IosControlCenterOverlay(
                     }
                 }
 
-                // ================= ROW 3+: DYNAMIC CUSTOMIZABLE PHONE SHORTCUT BUTTONS (4 per row) =================
+                // ================= FLASHLIGHT BRIGHTNESS SLIDER (Visible whenever Torch is ON!) =================
+                AnimatedVisibility(visible = torchOn) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(cardBg)
+                            .border(1.dp, Color(0x66FFCC00), RoundedCornerShape(22.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Rounded.FlashlightOn, null, tint = Color(0xFFFFD60A), modifier = Modifier.size(20.dp))
+                        Text(if (bn) "টর্চ আলো" else "Torch", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(1 to (if (bn) "কম" else "Low"), 2 to (if (bn) "মাঝারি" else "Mid"), 3 to (if (bn) "বেশি" else "High")).forEach { (lvl, lbl) ->
+                                val sel = config.torchBrightnessLevel == lvl
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(CircleShape)
+                                        .background(if (sel) Color(0xFFFFD60A) else Color.White.copy(alpha = 0.12f))
+                                        .clickable {
+                                            onSetTorchLevel(lvl)
+                                            showFeedback("টর্চ লেভেল: $lbl", "Torch Level: $lbl")
+                                        }
+                                        .padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(lbl, color = if (sel) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ================= ROW 3+: ALL 18 CUSTOMIZABLE UTILITY SHORTCUTS (4 per row) =================
                 activeShortcuts.chunked(4).forEach { rowItems ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         for (i in 0 until 4) {
                             val sc = rowItems.getOrNull(i)
                             if (sc == null) {
                                 Spacer(modifier = Modifier.weight(1f))
                             } else {
-                                val (icon, isActive, actBg, actTint) = shortcutVisual(sc, torchOn, metrics.isRingerMuted)
+                                val style = shortcutVisual(
+                                    sc = sc,
+                                    torchOn = torchOn,
+                                    ringerMuted = dndOn,
+                                    hotspotOn = hotspotOn,
+                                    powerSaverOn = powerSaverOn,
+                                    locationOn = locationOn,
+                                    screenRecOn = screenRecActive,
+                                    darkModeOn = config.nothingMonochrome,
+                                    eyeComfortOn = config.eyeComfortEnabled,
+                                    nfcOn = nfcOn,
+                                    gameModeOn = config.routineMode == RoutineMode.GAMING
+                                )
                                 IosSquircleTile(
-                                    icon = icon,
+                                    icon = style.icon,
                                     label = if (bn) sc.labelBn else sc.labelEn,
-                                    active = isActive,
-                                    activeColor = actBg,
-                                    activeIconTint = actTint,
+                                    active = style.active,
+                                    activeColor = style.activeColor,
+                                    activeIconTint = style.activeTint,
+                                    cardBg = cardBg,
+                                    shape = gridTileShape,
                                     modifier = Modifier.weight(1f).height(76.dp),
+                                    onLongClick = when (sc) {
+                                        ControlShortcut.TORCH -> ({ inlinePopup = CcInlinePopup.TORCH })
+                                        ControlShortcut.HOTSPOT -> ({ DeviceSystemHelper.openHotspotSettings(context) })
+                                        ControlShortcut.LOCATION -> ({ DeviceSystemHelper.openLocationSettings(context) })
+                                        else -> null
+                                    },
                                     onClick = {
                                         when (sc) {
-                                            ControlShortcut.TORCH -> onToggleTorch()
+                                            ControlShortcut.TORCH -> {
+                                                onToggleTorch()
+                                                showFeedback(if (!torchOn) "ফ্ল্যাশলাইট চালু" else "ফ্ল্যাশলাইট বন্ধ", if (!torchOn) "Flashlight ON" else "Flashlight OFF")
+                                            }
                                             ControlShortcut.TIMER -> { onDismiss(); onStartQuickTimer() }
                                             ControlShortcut.UPI -> { DeviceSystemHelper.launchUpiApp(context) }
                                             ControlShortcut.CAMERA -> {
@@ -573,23 +875,120 @@ fun IosControlCenterOverlay(
                                                 if (config.useNativeBharatApps) onOpenNativeCamera() else DeviceSystemHelper.openCamera(context)
                                             }
                                             ControlShortcut.SILENT -> {
-                                                DeviceSystemHelper.toggleRingerModeDirect(context)
+                                                val res = BharatSystemBridge.toggleDndInPlace(context)
+                                                dndOn = res.newState
                                                 onRefreshMetrics()
+                                                showFeedback(res.messageBn, res.messageEn)
                                             }
-                                            ControlShortcut.HOTSPOT -> DeviceSystemHelper.openHotspotSettings(context)
-                                            ControlShortcut.BATTERY_SAVER -> DeviceSystemHelper.openBatterySaverSettings(context)
+                                            ControlShortcut.HOTSPOT -> {
+                                                val res = BharatSystemBridge.toggleHotspotInPlace(context)
+                                                hotspotOn = res.newState
+                                                showFeedback(res.messageBn, res.messageEn)
+                                            }
+                                            ControlShortcut.BATTERY_SAVER -> {
+                                                val res = BharatSystemBridge.togglePowerSaverInPlace(context)
+                                                powerSaverOn = res.newState
+                                                showFeedback(res.messageBn, res.messageEn)
+                                            }
                                             ControlShortcut.CALCULATOR -> {
                                                 onDismiss()
                                                 if (config.useNativeBharatApps) onOpenNativeCalculator()
                                                 else if (!DeviceSystemHelper.openCalculatorApp(context)) onOpenSpotlight()
                                             }
-                                            ControlShortcut.LOCATION -> DeviceSystemHelper.openLocationSettings(context)
-                                            ControlShortcut.CAST -> DeviceSystemHelper.openCastSettings(context)
+                                            ControlShortcut.LOCATION -> {
+                                                val res = BharatSystemBridge.toggleLocationInPlace(context)
+                                                locationOn = res.newState
+                                                showFeedback(res.messageBn, res.messageEn)
+                                            }
+                                            ControlShortcut.CAST -> {
+                                                showFeedback("স্ক্রিন কাস্ট ডিসপ্লে খুঁজছে...", "Scanning wireless displays...")
+                                                DeviceSystemHelper.openCastSettings(context)
+                                            }
+                                            ControlShortcut.SCREEN_RECORDER -> {
+                                                screenRecActive = !screenRecActive
+                                                showFeedback(
+                                                    if (screenRecActive) "🔴 BharatOS রেকর্ডার চালু হচ্ছে..." else "রেকর্ডিং বন্ধ হয়েছে",
+                                                    if (screenRecActive) "🔴 Starting BharatOS Recorder..." else "Recording Stopped"
+                                                )
+                                                if (screenRecActive) {
+                                                    onDismiss()
+                                                    onOpenRecorder()
+                                                }
+                                            }
+                                            ControlShortcut.SCREENSHOT -> {
+                                                onDismiss()
+                                                onTakeScreenshot()
+                                            }
+                                            ControlShortcut.DARK_MODE -> {
+                                                onToggleMono()
+                                                showFeedback(
+                                                    if (!config.nothingMonochrome) "মনোক্রোম / ডার্ক থিম ON" else "কালার থিম ON",
+                                                    if (!config.nothingMonochrome) "Dark / Monochrome ON" else "Color Theme ON"
+                                                )
+                                            }
+                                            ControlShortcut.EYE_COMFORT -> {
+                                                val next = !config.eyeComfortEnabled
+                                                onUpdateConfig(config.copy(eyeComfortEnabled = next))
+                                                showFeedback(if (next) "আই কমফোর্ট (ব্লু-লাইট ফিল্টার) ON" else "আই কমফোর্ট OFF", if (next) "Eye Comfort ON" else "Eye Comfort OFF")
+                                            }
+                                            ControlShortcut.NFC -> {
+                                                val res = BharatSystemBridge.toggleNfcInPlace(context)
+                                                nfcOn = res.newState
+                                                showFeedback(res.messageBn, res.messageEn)
+                                            }
+                                            ControlShortcut.GAME_MODE -> {
+                                                onToggleGameMode()
+                                                showFeedback("🎮 Bharat গেম মোড টগল হয়েছে", "🎮 Bharat Game Mode Toggled")
+                                            }
                                             ControlShortcut.LOCK_SCREEN -> { onDismiss(); onOpenLockScreen() }
                                             ControlShortcut.HIDDEN_VAULT -> { onDismiss(); onOpenHiddenVault() }
                                         }
                                     }
                                 )
+                            }
+                        }
+                    }
+                }
+
+                // ================= HYPEROS SMART HOME CONTROLS CARD =================
+                if (config.ccShowSmartHome) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(cardBg)
+                            .border(1.dp, IosModuleBorder, RoundedCornerShape(26.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Rounded.Home, null, tint = Color(0xFFFF9933), modifier = Modifier.size(16.dp))
+                                Text(
+                                    if (bn) "HyperOS স্মার্ট হোম" else "HyperOS Smart Home",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text("Bharat IoT", color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SmartHomePill(Icons.Rounded.Lightbulb, if (bn) "লাইট" else "Light", homeLightOn, Color(0xFFFFD60A), Modifier.weight(1f)) {
+                                homeLightOn = !homeLightOn
+                                showFeedback(if (homeLightOn) "💡 লাইট ON" else "💡 লাইট OFF", if (homeLightOn) "💡 Smart Light ON" else "💡 Smart Light OFF")
+                            }
+                            SmartHomePill(Icons.Rounded.AcUnit, "AC 24°", homeAcOn, Color(0xFF38BDF8), Modifier.weight(1f)) {
+                                homeAcOn = !homeAcOn
+                                showFeedback(if (homeAcOn) "❄️ AC চালু (24°C)" else "❄️ AC বন্ধ", if (homeAcOn) "❄️ AC ON (24°C)" else "❄️ AC OFF")
+                            }
+                            SmartHomePill(Icons.Rounded.Air, if (bn) "ফ্যান" else "Fan", homeFanOn, Color(0xFF34D399), Modifier.weight(1f)) {
+                                homeFanOn = !homeFanOn
+                                showFeedback(if (homeFanOn) "🌀 সিলিং ফ্যান ON" else "🌀 ফ্যান OFF", if (homeFanOn) "🌀 Smart Fan ON" else "🌀 Smart Fan OFF")
+                            }
+                            SmartHomePill(Icons.Rounded.Tv, "TV", homeTvOn, IosPurple, Modifier.weight(1f)) {
+                                homeTvOn = !homeTvOn
+                                showFeedback(if (homeTvOn) "📺 স্মার্ট TV ON" else "📺 TV OFF", if (homeTvOn) "📺 Smart TV ON" else "📺 Smart TV OFF")
                             }
                         }
                     }
@@ -605,7 +1004,7 @@ fun IosControlCenterOverlay(
                             if (dragAmount < -24f) onDismiss()
                         }
                     }
-                    .padding(top = 18.dp, bottom = 6.dp),
+                    .padding(top = 16.dp, bottom = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
@@ -618,6 +1017,199 @@ fun IosControlCenterOverlay(
                 )
             }
         }
+
+        // ================= LONG-PRESS INLINE LIQUID GLASS POPUP MODALS =================
+        AnimatedVisibility(
+            visible = inlinePopup != CcInlinePopup.NONE,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.Center)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x99000000))
+                    .clickable { inlinePopup = CcInlinePopup.NONE }
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(Color(0xF0121724))
+                        .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(28.dp))
+                        .clickable(enabled = false) {}
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    when (inlinePopup) {
+                        CcInlinePopup.WIFI -> {
+                            val networks = remember { BharatSystemBridge.listNearbyWifiNetworks(context) }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Rounded.Wifi, null, tint = IosBlue)
+                                    Text(if (bn) "Wi-Fi নেটওয়ার্কসমূহ" else "Wi-Fi Networks", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Icon(Icons.Rounded.Close, null, tint = Color.White, modifier = Modifier.clickable { inlinePopup = CcInlinePopup.NONE })
+                            }
+                            networks.forEach { net ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(if (net.isConnected) Color(0x330A84FF) else Color.White.copy(alpha = 0.08f))
+                                        .clickable {
+                                            showFeedback("📶 ${net.ssid}-এ কানেক্ট হচ্ছে...", "📶 Connecting to ${net.ssid}...")
+                                            inlinePopup = CcInlinePopup.NONE
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Icon(Icons.Rounded.Wifi, null, tint = if (net.isConnected) IosBlue else Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+                                        Column {
+                                            Text(net.ssid, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                if (net.isConnected) (if (bn) "কানেক্টেড • ৫জি" else "Connected • Fast") else if (net.isSecured) "WPA2/WPA3" else "Open",
+                                                color = if (net.isConnected) IosGreen else Color.White.copy(alpha = 0.55f),
+                                                fontSize = 10.sp
+                                            )
+                                        }
+                                    }
+                                    Text("▮".repeat(net.signalLevel), color = IosBlue, fontSize = 12.sp)
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(CircleShape)
+                                    .background(IosBlue)
+                                    .clickable {
+                                        inlinePopup = CcInlinePopup.NONE
+                                        DeviceSystemHelper.openInternetPanel(context)
+                                    }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(if (bn) "সিস্টেম ইন্টারনেট শিট খুলুন" else "Open System Internet Sheet", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        CcInlinePopup.BLUETOOTH -> {
+                            val devices = remember { BharatSystemBridge.listPairedBluetoothDevices(context) }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Rounded.Bluetooth, null, tint = IosBlue)
+                                    Text(if (bn) "পেয়ার করা ব্লুটুথ ডিভাইস" else "Paired Bluetooth Devices", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Icon(Icons.Rounded.Close, null, tint = Color.White, modifier = Modifier.clickable { inlinePopup = CcInlinePopup.NONE })
+                            }
+                            if (devices.isEmpty()) {
+                                Text(
+                                    if (bn) "কোনো পেয়ার করা ব্লুটুথ ডিভাইস পাওয়া যায়নি (বা পারমিশন দিন)।" else "No paired Bluetooth devices found yet.",
+                                    color = Color.White.copy(alpha = 0.65f),
+                                    fontSize = 12.sp
+                                )
+                            } else {
+                                devices.take(6).forEach { dev ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(Color.White.copy(alpha = 0.09f))
+                                            .clickable {
+                                                showFeedback("🎧 ${dev.name} কানেক্ট করা হচ্ছে...", "🎧 Connecting ${dev.name}...")
+                                                inlinePopup = CcInlinePopup.NONE
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Icon(Icons.Rounded.Headphones, null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
+                                            Column {
+                                                Text(dev.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                                Text(dev.address, color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                            }
+                                        }
+                                        Text(if (bn) "পেয়ার্ড" else "Paired", color = IosGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(CircleShape)
+                                    .background(IosBlue)
+                                    .clickable {
+                                        inlinePopup = CcInlinePopup.NONE
+                                        DeviceSystemHelper.openBluetoothSettings(context)
+                                    }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(if (bn) "নতুন ডিভাইস পেয়ার করুন" else "Pair New Bluetooth Device", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        CcInlinePopup.TORCH -> {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (bn) "🔦 ফ্ল্যাশলাইট ব্রাইটনেস কন্ট্রোল" else "🔦 Flashlight Intensity", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                Icon(Icons.Rounded.Close, null, tint = Color.White, modifier = Modifier.clickable { inlinePopup = CcInlinePopup.NONE })
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(1 to (if (bn) "কম আলো" else "Low"), 2 to (if (bn) "মাঝারি" else "Medium"), 3 to (if (bn) "সর্বোচ্চ" else "Max High")).forEach { (lvl, lbl) ->
+                                    val sel = config.torchBrightnessLevel == lvl
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(if (sel) Color(0xFFFFD60A) else Color.White.copy(alpha = 0.12f))
+                                            .clickable {
+                                                onSetTorchLevel(lvl)
+                                                showFeedback("🔦 টর্চ: $lbl", "🔦 Torch: $lbl")
+                                                inlinePopup = CcInlinePopup.NONE
+                                            }
+                                            .padding(vertical = 14.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(lbl, color = if (sel) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+
+                        CcInlinePopup.NONE -> {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmartHomePill(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    activeColor: Color,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (active) activeColor.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f))
+            .border(1.dp, if (active) activeColor.copy(alpha = 0.65f) else Color.Transparent, RoundedCornerShape(16.dp))
+            .clickable { onClick() }
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(icon, null, tint = if (active) activeColor else Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+        Text(label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -628,7 +1220,19 @@ private data class ShortcutStyle(
     val activeTint: Color
 )
 
-private fun shortcutVisual(sc: ControlShortcut, torchOn: Boolean, ringerMuted: Boolean): ShortcutStyle {
+private fun shortcutVisual(
+    sc: ControlShortcut,
+    torchOn: Boolean,
+    ringerMuted: Boolean,
+    hotspotOn: Boolean,
+    powerSaverOn: Boolean,
+    locationOn: Boolean,
+    screenRecOn: Boolean,
+    darkModeOn: Boolean,
+    eyeComfortOn: Boolean,
+    nfcOn: Boolean,
+    gameModeOn: Boolean
+): ShortcutStyle {
     return when (sc) {
         ControlShortcut.TORCH -> ShortcutStyle(Icons.Rounded.FlashlightOn, torchOn, Color.White, IosBlue)
         ControlShortcut.TIMER -> ShortcutStyle(Icons.Rounded.Timer, false, Color.White, Color.Black)
@@ -640,23 +1244,29 @@ private fun shortcutVisual(sc: ControlShortcut, torchOn: Boolean, ringerMuted: B
             Color(0xFFFF3B30),
             Color.White
         )
-        ControlShortcut.HOTSPOT -> ShortcutStyle(Icons.Rounded.WifiTethering, false, IosGreen, Color.White)
-        ControlShortcut.BATTERY_SAVER -> ShortcutStyle(Icons.Rounded.BatterySaver, false, IosOrange, Color.Black)
+        ControlShortcut.HOTSPOT -> ShortcutStyle(Icons.Rounded.WifiTethering, hotspotOn, IosGreen, Color.White)
+        ControlShortcut.BATTERY_SAVER -> ShortcutStyle(Icons.Rounded.BatterySaver, powerSaverOn, IosOrange, Color.Black)
         ControlShortcut.CALCULATOR -> ShortcutStyle(Icons.Rounded.Calculate, false, Color.White, Color.Black)
-        ControlShortcut.LOCATION -> ShortcutStyle(Icons.Rounded.LocationOn, false, IosBlue, Color.White)
+        ControlShortcut.LOCATION -> ShortcutStyle(Icons.Rounded.LocationOn, locationOn, IosBlue, Color.White)
         ControlShortcut.CAST -> ShortcutStyle(Icons.Rounded.Cast, false, IosBlue, Color.White)
+        ControlShortcut.SCREEN_RECORDER -> ShortcutStyle(Icons.Rounded.RadioButtonChecked, screenRecOn, Color(0xFFEF4444), Color.White)
+        ControlShortcut.SCREENSHOT -> ShortcutStyle(Icons.Rounded.Screenshot, false, Color.White, Color.Black)
+        ControlShortcut.DARK_MODE -> ShortcutStyle(Icons.Rounded.DarkMode, darkModeOn, Color.White, Color.Black)
+        ControlShortcut.EYE_COMFORT -> ShortcutStyle(Icons.Rounded.RemoveRedEye, eyeComfortOn, IosOrange, Color.Black)
+        ControlShortcut.NFC -> ShortcutStyle(Icons.Rounded.Nfc, nfcOn, IosBlue, Color.White)
+        ControlShortcut.GAME_MODE -> ShortcutStyle(Icons.Rounded.SportsEsports, gameModeOn, Color(0xFF22C55E), Color.Black)
         ControlShortcut.LOCK_SCREEN -> ShortcutStyle(Icons.Rounded.Fingerprint, false, Color.White, Color.Black)
         ControlShortcut.HIDDEN_VAULT -> ShortcutStyle(Icons.Rounded.VisibilityOff, false, IosIndigo, Color.White)
     }
 }
 
 @Composable
-private fun IosTopCircleBtn(icon: ImageVector, onClick: () -> Unit) {
+private fun IosTopCircleBtn(icon: ImageVector, cardBg: Color, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(34.dp)
             .clip(CircleShape)
-            .background(IosModuleBg)
+            .background(cardBg)
             .border(1.dp, IosModuleBorder, CircleShape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
@@ -671,6 +1281,7 @@ private fun IosCircleToggle(
     icon: ImageVector,
     active: Boolean,
     activeColor: Color,
+    shape: Shape = CircleShape,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null
 ) {
@@ -686,7 +1297,7 @@ private fun IosCircleToggle(
         modifier = Modifier
             .size(58.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(CircleShape)
+            .clip(shape)
             .background(if (active) activeColor else Color.White.copy(alpha = 0.14f))
             .combinedClickable(
                 interactionSource = src,
@@ -700,6 +1311,7 @@ private fun IosCircleToggle(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun IosSquircleTile(
     icon: ImageVector,
@@ -707,7 +1319,10 @@ private fun IosSquircleTile(
     active: Boolean,
     activeColor: Color = Color.White,
     activeIconTint: Color = Color.Black,
+    cardBg: Color,
+    shape: Shape = RoundedCornerShape(24.dp),
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val src = remember { MutableInteractionSource() }
@@ -721,10 +1336,15 @@ private fun IosSquircleTile(
     Column(
         modifier = modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(24.dp))
-            .background(if (active) activeColor else IosModuleBg)
-            .border(1.dp, IosModuleBorder, RoundedCornerShape(24.dp))
-            .clickable(interactionSource = src, indication = null) { onClick() }
+            .clip(shape)
+            .background(if (active) activeColor else cardBg)
+            .border(1.dp, IosModuleBorder, shape)
+            .combinedClickable(
+                interactionSource = src,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
             .padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -733,13 +1353,13 @@ private fun IosSquircleTile(
             icon,
             contentDescription = label,
             tint = if (active) activeIconTint else Color.White,
-            modifier = Modifier.size(if (label != null) 23.dp else 27.dp)
+            modifier = Modifier.size(if (label != null) 22.dp else 26.dp)
         )
         if (label != null) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = label,
-                color = if (active) activeIconTint else Color.White.copy(alpha = 0.85f),
+                color = if (active) activeIconTint else Color.White.copy(alpha = 0.88f),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -755,6 +1375,7 @@ private fun IosVerticalSliderPill(
     value: Float,
     icon: ImageVector,
     contentDescription: String,
+    cardBg: Color,
     modifier: Modifier = Modifier,
     onValueChange: (Float) -> Unit
 ) {
@@ -764,7 +1385,7 @@ private fun IosVerticalSliderPill(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(26.dp))
-            .background(IosModuleBg)
+            .background(cardBg)
             .border(1.dp, IosModuleBorder, RoundedCornerShape(26.dp))
             .onSizeChanged { heightPx = it.height.toFloat().coerceAtLeast(1f) }
             .pointerInput(Unit) {

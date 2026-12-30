@@ -51,6 +51,9 @@ fun BharatCalculatorApp(
     var expr by remember { mutableStateOf("") }
     var resultText by remember { mutableStateOf("0") }
     var history by remember { mutableStateOf<List<String>>(emptyList()) }
+    var calcTab by remember { mutableIntStateOf(0) } // 0=Calc, 1=Currency, 2=Units
+    var convInput by remember { mutableStateOf("100") }
+    var unitKind by remember { mutableIntStateOf(0) } // 0=Length, 1=Weight, 2=Temp, 3=Data
 
     fun evaluate(raw: String): String? {
         val cleaned = raw.replace("×", "*").replace("÷", "/").replace("−", "-")
@@ -116,18 +119,115 @@ fun BharatCalculatorApp(
             modifier = Modifier.fillMaxSize().padding(16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFFFF9933)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Calculate, null, tint = Color.Black, modifier = Modifier.size(20.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFFFF9933)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Calculate, null, tint = Color.Black, modifier = Modifier.size(20.dp))
+                        }
+                        Text(if (bn) "BharatOS ক্যালকুলেটর" else "BharatOS Calculator", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text(if (bn) "BharatOS ক্যালকুলেটর" else "BharatOS Calculator", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
+                    }
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
+                Row(
+                    modifier = Modifier.fillMaxWidth().liquidGlass(config, RoundedCornerShape(16.dp)).padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(if (bn) "ক্যালক" else "Calc", if (bn) "💱 কারেন্সি" else "💱 Currency", if (bn) "📏 ইউনিট" else "📏 Units").forEachIndexed { idx, lbl ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (calcTab == idx) Color(0xFFFF9933) else Color.Transparent)
+                                .clickable { calcTab = idx }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(lbl, color = if (calcTab == idx) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
 
+            if (calcTab == 1) {
+                val amt = convInput.toDoubleOrNull() ?: 0.0
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = convInput,
+                        onValueChange = { convInput = it },
+                        label = { Text(if (bn) "পরিমাণ (Amount)" else "Enter Amount") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    listOf(
+                        "USD → INR" to String.format("₹ %.2f", amt * 84.5),
+                        "EUR → INR" to String.format("₹ %.2f", amt * 91.2),
+                        "GBP → INR" to String.format("₹ %.2f", amt * 107.4),
+                        "AED → INR" to String.format("₹ %.2f", amt * 23.0),
+                        "INR → BDT" to String.format("৳ %.2f", amt * 1.42),
+                        "INR → USD" to String.format("$ %.2f", amt / 84.5)
+                    ).forEach { (pair, out) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().liquidGlass(config, RoundedCornerShape(18.dp)).padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(pair, color = Color(0xFFFFB266), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(out, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                        }
+                    }
+                }
+            } else if (calcTab == 2) {
+                val v = convInput.toDoubleOrNull() ?: 0.0
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("km/mi", "kg/lb", "°C/°F", "GB/MB").forEachIndexed { idx, l ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (unitKind == idx) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.1f))
+                                    .clickable { unitKind = idx }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) { Text(l, color = if (unitKind == idx) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = convInput,
+                        onValueChange = { convInput = it },
+                        label = { Text(if (bn) "মান লিখুন" else "Enter Value") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    val rows = when (unitKind) {
+                        0 -> listOf("$v km → miles" to String.format("%.3f mi", v * 0.621371), "$v m → feet" to String.format("%.2f ft", v * 3.28084), "$v cm → inch" to String.format("%.2f in", v / 2.54))
+                        1 -> listOf("$v kg → lbs" to String.format("%.2f lb", v * 2.20462), "$v kg → grams" to String.format("%.0f g", v * 1000.0), "$v lb → kg" to String.format("%.2f kg", v / 2.20462))
+                        2 -> listOf("$v °C → °F" to String.format("%.1f °F", v * 9.0 / 5.0 + 32.0), "$v °F → °C" to String.format("%.1f °C", (v - 32.0) * 5.0 / 9.0), "$v °C → K" to String.format("%.1f K", v + 273.15))
+                        else -> listOf("$v GB → MB" to String.format("%.0f MB", v * 1024.0), "$v MB → KB" to String.format("%.0f KB", v * 1024.0), "$v TB → GB" to String.format("%.0f GB", v * 1024.0))
+                    }
+                    rows.forEach { (lbl, res) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().liquidGlass(config, RoundedCornerShape(18.dp)).padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(lbl, color = Color(0xFF7DD3FC), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(res, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                        }
+                    }
+                }
+            } else {
             // History + Display
             Column(
                 modifier = Modifier
@@ -220,12 +320,13 @@ fun BharatCalculatorApp(
                     Text("=", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
+            }
         }
     }
 }
 
 // =========================================================================
-// 2. BHARATOS NATIVE CLOCK (World Clock + Stopwatch + Timer)
+// 2. BHARATOS NATIVE CLOCK & DOT-MATRIX CALENDAR (World + Stopwatch + Timer + Calendar)
 // =========================================================================
 @Composable
 fun BharatClockApp(
@@ -236,7 +337,7 @@ fun BharatClockApp(
     val bn = config.language == "bn"
     BackHandler(enabled = true) { onDismiss() }
 
-    var tab by remember { mutableIntStateOf(0) } // 0=World Clock, 1=Stopwatch, 2=Timer
+    var tab by remember { mutableIntStateOf(0) } // 0=World Clock, 1=Stopwatch, 2=Timer, 3=Dot-Matrix Calendar
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     // Stopwatch
@@ -288,7 +389,7 @@ fun BharatClockApp(
                     Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF0A84FF)), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.Schedule, null, tint = Color.White, modifier = Modifier.size(20.dp))
                     }
-                    Text(if (bn) "BharatOS ঘড়ি" else "BharatOS Clock", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(if (bn) "BharatOS ঘড়ি ও ক্যালেন্ডার" else "BharatOS Clock & Calendar", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
                 IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Close", tint = Color.White) }
             }
@@ -367,7 +468,7 @@ fun BharatClockApp(
                         }
                     }
 
-                    else -> {
+                    2 -> {
                         val m = timerLeftSec / 60
                         val s = timerLeftSec % 60
                         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -407,6 +508,63 @@ fun BharatClockApp(
                             }
                         }
                     }
+
+                    else -> {
+                        // Nothing OS Dot-Matrix Live Month Calendar
+                        val cal = remember { Calendar.getInstance() }
+                        val todayDay = cal.get(Calendar.DAY_OF_MONTH)
+                        val monthTitle = remember { SimpleDateFormat("MMMM yyyy", Locale.US).format(cal.time).uppercase() }
+                        val maxDays = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+                        val firstDow = remember {
+                            (cal.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }.get(Calendar.DAY_OF_WEEK) - 1
+                        }
+                        val cells = remember(maxDays, firstDow) { List(firstDow) { 0 } + (1..maxDays).toList() }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .liquidGlass(config, RoundedCornerShape(28.dp))
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(monthTitle, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, letterSpacing = 2.sp)
+                                Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFFD71921)))
+                            }
+                            Row(Modifier.fillMaxWidth()) {
+                                listOf("S", "M", "T", "W", "T", "F", "S").forEach { d ->
+                                    Text(d, color = Color(0xFFFF9933), fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                                }
+                            }
+                            cells.chunked(7).forEach { week ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    for (i in 0 until 7) {
+                                        val day = week.getOrElse(i) { 0 }
+                                        val isToday = day == todayDay
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(vertical = 4.dp)
+                                                .height(36.dp)
+                                                .clip(CircleShape)
+                                                .background(if (isToday) Color(0xFFD71921) else Color.Transparent),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (day > 0) {
+                                                Text(
+                                                    text = "$day",
+                                                    color = if (isToday) Color.White else Color.White.copy(alpha = 0.85f),
+                                                    fontSize = 13.sp,
+                                                    fontWeight = if (isToday) FontWeight.Black else FontWeight.Medium,
+                                                    fontFamily = FontFamily.Monospace
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -415,9 +573,10 @@ fun BharatClockApp(
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 listOf(
-                    0 to (if (bn) "বিশ্ব ঘড়ি" else "World"),
-                    1 to (if (bn) "স্টপওয়াচ" else "Stopwatch"),
-                    2 to (if (bn) "টাইমার" else "Timer")
+                    0 to (if (bn) "ঘড়ি" else "World"),
+                    1 to (if (bn) "স্টপওয়াচ" else "Stop"),
+                    2 to (if (bn) "টাইমার" else "Timer"),
+                    3 to (if (bn) "ক্যালেন্ডার" else "Cal")
                 ).forEach { (idx, lbl) ->
                     val sel = tab == idx
                     Box(
@@ -429,7 +588,7 @@ fun BharatClockApp(
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(lbl, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(lbl, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -438,7 +597,7 @@ fun BharatClockApp(
 }
 
 // =========================================================================
-// 3. BHARATOS NATIVE NOTES APP (Persistent Local Storage)
+// 3. BHARATOS NATIVE NOTES & CHECKLIST APP (Persistent Local Storage)
 // =========================================================================
 data class BharatNoteItem(val id: Long, val title: String, val body: String, val updatedMs: Long)
 
@@ -477,30 +636,45 @@ fun BharatNotesApp(
         if (editingNote != null || creatingNew) {
             var titleDraft by remember(editingNote, creatingNew) { mutableStateOf(editingNote?.title ?: "") }
             var bodyDraft by remember(editingNote, creatingNew) { mutableStateOf(editingNote?.body ?: "") }
+            var checklistMode by remember(editingNote, creatingNew) {
+                mutableStateOf((editingNote?.body ?: "").contains("☐ ") || (editingNote?.body ?: "").contains("☑ "))
+            }
+            var newTaskDraft by remember { mutableStateOf("") }
+
             Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { editingNote = null; creatingNew = false }) {
                         Icon(Icons.Rounded.Close, "Cancel", tint = Color.White)
                     }
-                    Text(if (bn) "BharatOS নোট লিখুন" else "Edit Note", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Button(
-                        onClick = {
-                            if (titleDraft.isNotBlank() || bodyDraft.isNotBlank()) {
-                                val item = BharatNoteItem(
-                                    id = editingNote?.id ?: System.currentTimeMillis(),
-                                    title = titleDraft.trim().ifBlank { if (bn) "নতুন নোট" else "Untitled Note" },
-                                    body = bodyDraft.trim(),
-                                    updatedMs = System.currentTimeMillis()
-                                )
-                                persist(listOf(item) + notes.filterNot { it.id == item.id })
-                            }
-                            editingNote = null
-                            creatingNew = false
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF9933)),
-                        shape = RoundedCornerShape(50.dp)
-                    ) {
-                        Text(if (bn) "সেভ" else "Save", color = Color.Black, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (checklistMode) Color(0xFF138808) else Color.White.copy(alpha = 0.12f))
+                                .clickable { checklistMode = !checklistMode }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(if (checklistMode) "☑ Checklist" else "📝 Text", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = {
+                                if (titleDraft.isNotBlank() || bodyDraft.isNotBlank()) {
+                                    val item = BharatNoteItem(
+                                        id = editingNote?.id ?: System.currentTimeMillis(),
+                                        title = titleDraft.trim().ifBlank { if (bn) "নতুন নোট" else "Untitled Note" },
+                                        body = bodyDraft.trim(),
+                                        updatedMs = System.currentTimeMillis()
+                                    )
+                                    persist(listOf(item) + notes.filterNot { it.id == item.id })
+                                }
+                                editingNote = null
+                                creatingNew = false
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF9933)),
+                            shape = RoundedCornerShape(50.dp)
+                        ) {
+                            Text(if (bn) "সেভ" else "Save", color = Color.Black, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -512,14 +686,67 @@ fun BharatNotesApp(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = bodyDraft,
-                    onValueChange = { bodyDraft = it },
-                    placeholder = { Text(if (bn) "এখানে আপনার নোট লিখুন..." else "Write your note here...", color = Color.White.copy(alpha = 0.45f)) },
-                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth().weight(1f)
-                )
+                if (checklistMode) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = newTaskDraft,
+                            onValueChange = { newTaskDraft = it },
+                            placeholder = { Text(if (bn) "নতুন কাজ যোগ করুন..." else "Add checklist task...", color = Color.White.copy(alpha = 0.45f), fontSize = 12.sp) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                if (newTaskDraft.isNotBlank()) {
+                                    bodyDraft = (bodyDraft.trim() + "\n☐ ${newTaskDraft.trim()}").trim()
+                                    newTaskDraft = ""
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF138808)),
+                            shape = RoundedCornerShape(14.dp)
+                        ) { Text("+", color = Color.White, fontWeight = FontWeight.Black) }
+                    }
+                    val lines = bodyDraft.split("\n").filter { it.isNotBlank() }
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                        items(lines.indices.toList()) { idx ->
+                            val line = lines[idx]
+                            val done = line.startsWith("☑")
+                            val clean = line.removePrefix("☑").removePrefix("☐").trim()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .liquidGlass(config, RoundedCornerShape(16.dp))
+                                    .clickable {
+                                        val mutable = lines.toMutableList()
+                                        mutable[idx] = if (done) "☐ $clean" else "☑ $clean"
+                                        bodyDraft = mutable.joinToString("\n")
+                                    }
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    if (done) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                                    null,
+                                    tint = if (done) Color(0xFF34D399) else Color(0xFFFFB266),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(clean, color = if (done) Color.White.copy(alpha = 0.45f) else Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = bodyDraft,
+                        onValueChange = { bodyDraft = it },
+                        placeholder = { Text(if (bn) "এখানে আপনার নোট লিখুন..." else "Write your note here...", color = Color.White.copy(alpha = 0.45f)) },
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth().weight(1f)
+                    )
+                }
             }
         } else {
             Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {

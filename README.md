@@ -1,17 +1,26 @@
-# BharatOS 2.0 • Tiranga Edition (v2.5.7) 🇮🇳
+# BharatOS 2.0 • Tiranga Edition (v2.5.8) 🇮🇳
 
-**BharatOS 2.0 • Tiranga Edition** is a complete hybrid Android Home OS experience built with **Kotlin & Jetpack Compose**, fusing **iOS 26 Liquid Glass**, **Samsung One UI**, **ColorOS Aqua-Morphic**, **Nothing OS**, and **Android 17** design with its own full suite of built-in native apps and micro-detail system engines.
+**BharatOS 2.0 • Tiranga Edition** is a complete self-contained hybrid Android Home OS Suite built with **Kotlin & Jetpack Compose**, unifying the best features of **iOS 26 Liquid Glass**, **Samsung One UI**, **ColorOS / OriginOS**, **Nothing OS**, **Xiaomi HyperOS**, and **Google Pixel Material You** on Android 17 core architecture.
 
 ## 📲 Direct APK Download (Android 8.0 – Android 16/17)
 
-👉 **[Download BharatOS-v2.5.7-TirangaEdition.apk](https://github.com/subhasardar312-creator/BharatOS/raw/main/releases/BharatOS-v2.5.7-TirangaEdition.apk)**
+👉 **[Download BharatOS-v2.5.8-TirangaEdition.apk](https://github.com/subhasardar312-creator/BharatOS/raw/main/releases/BharatOS-v2.5.8-TirangaEdition.apk)**
 
-## ✨ What's New in v2.5.7 (8 Complete Flagship OS Modules)
-1. **📊 Status Bar Micro-Details, Edge Lighting & Smart Notifications:** 4 Battery Icon styles (*Horizontal, Vertical, Circle Ring, % Only*), Real-Time Internet Speed Meter (`KB/s` / `MB/s`), Status Clock Seconds, hideable VoLTE/Alarm/5G icons, Animated Perimeter **Edge Lighting** (5 palettes including Tiranga Glow), Left-Swipe **Notification Snooze (15m / 1h)** & Priority Pinning, and **Unread Count / Adaptive Dot** App Badges.
-2. **🔊 Custom Glassmorphic Volume Panel & Organic System UI Sounds:** Intercepts hardware Volume keys with a translucent iOS × ColorOS Glass Volume pill (*Right/Left side*), 1-tap Alert Slider (*Ring / Vibrate / Silent*), 3-dot expand to Media/Ring/Alarm/Call + **Per-App Volume Profiles**, plus synthesized organic PCM UI sound effects!
-3. **🃏 Multitasking Recents, Dual Apps, Floating Mini-Window & Smart Sidebar:** iOS Card-Style **Recent Apps** (pull down to Lock in RAM, 1-tap Clear All RAM Cleaner), **Dual WhatsApp & Dual Instagram** containers, Draggable Liquid Glass **Floating Mini-Window** (*Calc / Notes / Timer / Dual Apps*), and upgraded Right-Edge **Smart Sidebar** with all tools & 5 favorite apps.
-4. **📋 Smart Clipboard, Universal File Pocket & Live OCR:** Auto-floating Copy Preview card (*Share, Search, Edit, Translate, Pocket*), Clipboard History, **Universal File Pocket** drop shelf, and **Live OCR Text Extractor**.
-5. **📸 3-Finger Screenshot Studio & Multi-Level Torch:** 3-Finger Swipe-Down Full Screenshot, 3-Finger Hold Partial Crop (*Rectangle / Circle*), Long Scroll Screenshot, and Torch Brightness (*Low / Mid / High*).
-6. **⚡ Liquid Wave Charging (Real-Time Watts), Smart Charge Alerts & Phone Manager Widget:** Bottom-up rising **Liquid Ripple Wave** charging animation + real-time Charging **Watts (`W`)** in Charging Overlay & Bharat Capsule, **80% / 100% Smart Charging Health Alerts**, and One-Tap **Phone Manager Optimizer Widget**.
-7. **🛡️ Live Privacy Indicator Dot, Digital Wellbeing Timers & Bharat Game Mode:** Green Camera / Orange Mic Privacy Dot in Status Bar, Daily Per-App Timers (auto-grayscale & lock shield), Whole-Screen **Grayscale Focus Mode**, and **Bharat Game Mode** with a draggable live `Choreographer` **FPS Meter HUD**, temp monitor, mute & RAM Boost!
-8. **🇮🇳 Bharat Hub (-1 Screen), 2-Mode Drawer, Enlarged 2×2 Folders, Offline Search & `.bharatos` Backup:** Left-Swipe **Bharat Hub** (*RAM/Storage Cleaner, Steps, Screen Time, Live India Cricket & Tech Headlines, Quick Notes*), **2-Mode App Drawer** (*A–Z Grid vs. iOS Auto-Categories*), ColorOS **Enlarged 2×2 Smart Folders** (direct inner-app launch), **Offline Settings Search & Currency Converter**, Smart Long-Press Context Menu (*Rename App, Share, Quick Shortcuts*), **2-Finger Pinch-In** Home Edit, Animation Speed (`0.5x / 1.0x / 1.5x`), 4–5 Slot Floating Glass Dock, 4 Languages (`বাংলা`, `English`, `हिन्दी`, `தமிழ்`), Android 12+ Real-Time Backdrop Blur & Full **`.bharatos` Auto-Backup & Restore**!
+## ✨ What's New in v2.5.8 (Global Hybrid OS Engine & 14 Built-In Apps)
+1. **🌐 Global Hybrid Design Engine (1-Click OS Look Switcher):** Instantly switch between **Bharat Hybrid Mix**, **iOS 26 Liquid Glass**, **Samsung One UI** (*One-Handed Reachability & Smart Stack*), **ColorOS / OriginOS** (*Enlarged 2×2 Folders & Atomic Action Cards*), **Nothing OS** (*Dot-Matrix Monochrome & Retro Haptics*), **Xiaomi HyperOS** (*Super Icons, Smart Home Controls & 3D Lock*), and **Google Pixel Material You** (*real-time dynamic accent color extraction from your active wallpaper!*).
+2. **📱 14 Self-Contained Built-In Micro-Apps (Zero Stock Dependency):**
+   - **Bharat Messages (SMS):** Auto-OTP regex detection & 1-tap Copy, Smart Spam Filter, 4 Chat Bubble Themes & Compose SMS.
+   - **Bharat Files & Private Vault:** Fast storage explorer, PIN-locked Private Vault, real `Zip / Unzip` archiver & 1-tap Junk Cache Cleaner.
+   - **Bharat Voice Recorder:** Real `MediaRecorder` with Noise-Canceling (ANC) voice mode, live audio waveform & built-in playback.
+   - **Bharat Browser (Ad-Blocker):** Fast lightweight WebView with real host-level Ad-Blocker + live blocked ads counter & India Speed Dial.
+   - **Bharat Media Player:** Scans local Audio & Video with persistent **Background Audio Playback** and built-in HD Video Player.
+   - **Upgraded Bharat Dialer & Contacts:** Custom **iOS Liquid Glass** & **Nothing OS Monochrome** Call Screens, Auto Call Record toggle, Spam Alert shield & customizable keypad sounds (*Organic / Retro / DTMF*).
+   - **Upgraded Calculator, Clock/Calendar & Notes:** Offline **Currency & Unit Converter**, **Nothing Dot-Matrix Month Calendar**, **Checklist Mode**, plus Bharat Camera, Gallery, BharatStore & 288+ Wallpaper Store!
+3. **🎛️ Advanced In-Place Control Center & `BharatSystemBridge`:**
+   - **1-Tap Direct In-Place Toggles (No Stock Settings Redirect):** Wi-Fi, Mobile Data, Bluetooth, Hotspot, Airplane Mode, GPS, Auto-Rotate, DND, Power Saver, NFC, Dark Mode, Eye Comfort, Screen Recorder, Screenshot & Game Mode powered by **Accessibility Service, Write Settings, Device Admin, Notification Listener & Shizuku/ADB bridge hooks**.
+   - **Long-Press Inline Liquid Glass Popups:** Long-press **Wi-Fi** for inline scanned networks, **Bluetooth** for inline paired devices, or **Torch** for inline Flashlight Intensity (*Low / Mid / High*).
+   - **Auto-Brightness (`A`) Button**, **HyperOS Smart Home Controls**, and full **Control Center Studio** (*Button Shape: Circle/Square/Pill, 5 Card Colors, Backdrop Blur slider & Button Reordering*).
+4. **⚙️ Bharat Settings Hub & Smart Routines Automation:**
+   - **Customization Lab:** Icon Corner Roundness (`4..28dp`), Border Thickness (`0..2.5dp`), Icon 3D Shadow, 5 System Fonts, Status Bar Clock Position (*Left / Center / Right*), Corner Swipe Actions & Haptic Vibration Power.
+   - **Smart Routines Automation:** Auto-run rules like *"11 PM → Night Eye Comfort + Mute"*, *"Game Launch → Max Brightness + DND + FPS HUD"*, *"20% Battery → Power Saver"*, plus create your own custom scheduled rules!
+   - **All v2.5.7 Flagship Features Included:** Status Bar Net Speed & 4 Battery Styles, Edge Lighting, Glass Volume Panel & Per-App Volume, iOS Recents & Dual Apps, Floating Mini-Window, Smart Sidebar, 3-Finger Screenshot Studio, Bharat Hub (-1), Live FPS Game Mode, Red Dot OTA Auto-Updater & `.bharatos` Backup/Restore!

@@ -61,29 +61,33 @@ fun BharatCustomStatusBar(
     onTapRight: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    val clockStr = if (config.statusClockSeconds) "$timeText:$secondsText" else timeText
+    val statusFont = HybridDesignEngine.resolveFontFamily(config.systemFontStyle)
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 4.dp)
     ) {
-        // Left: Live Clock (+ optional seconds) + Real-Time Net Speed Meter
+        // Left slot: Clock (when Left) + Live Net Speed Meter
         Row(
             modifier = Modifier
+                .align(Alignment.CenterStart)
                 .clip(CircleShape)
                 .clickable { onTapLeft() }
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                text = if (config.statusClockSeconds) "$timeText:$secondsText" else timeText,
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
-            )
+            if (config.statusClockPosition == 0) {
+                Text(
+                    text = clockStr,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = if (config.systemFontStyle == 0) FontFamily.Monospace else statusFont
+                )
+            }
             if (config.statusShowNetSpeed) {
                 Text(
                     text = metrics.netSpeedText,
@@ -95,9 +99,26 @@ fun BharatCustomStatusBar(
             }
         }
 
-        // Right: Privacy Indicator Dot + Hideable VoLTE/Alarm/5G/Wi-Fi + 4-Style Custom Battery
+        // Center slot: Clock (when Center)
+        if (config.statusClockPosition == 1) {
+            Text(
+                text = clockStr,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = if (config.systemFontStyle == 0) FontFamily.Monospace else statusFont,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(CircleShape)
+                    .clickable { onTapLeft() }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+
+        // Right slot: Privacy Indicator Dot + Hideable VoLTE/Alarm/5G/Wi-Fi + 4-Style Custom Battery + Clock (when Right)
         Row(
             modifier = Modifier
+                .align(Alignment.CenterEnd)
                 .clip(CircleShape)
                 .clickable { onTapRight() }
                 .padding(horizontal = 6.dp, vertical = 4.dp),
@@ -149,6 +170,16 @@ fun BharatCustomStatusBar(
                 pct = metrics.batteryPct,
                 isCharging = metrics.isCharging
             )
+
+            if (config.statusClockPosition == 2) {
+                Text(
+                    text = clockStr,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = if (config.systemFontStyle == 0) FontFamily.Monospace else statusFont
+                )
+            }
         }
     }
 }

@@ -284,6 +284,16 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
         }
     }
 
+    // Pixel Material You: live wallpaper color extraction!
+    var materialYouAccent by remember { mutableStateOf<Color?>(null) }
+    LaunchedEffect(config.wallpaperId, config.customWallpaperRev, config.materialYouDynamicColor) {
+        if (config.materialYouDynamicColor) {
+            materialYouAccent = HybridDesignEngine.extractMaterialYouAccent(context, config.wallpaperId, config.customWallpaperRev)
+        }
+    }
+    val activeAccent = HybridDesignEngine.resolveActiveAccent(config, materialYouAccent)
+    val firedRoutines = remember { mutableStateListOf<String>() }
+
     LaunchedEffect(config.highRefreshRate120Hz) {
         if (config.highRefreshRate120Hz && activity != null) {
             DeviceSystemHelper.requestMaxRefreshRate(activity)
@@ -440,7 +450,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
     }
 
     fun triggerDoubleTapSleep() {
-        if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 18L)
+        if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, HybridDesignEngine.hapticMs(config.hapticStrength))
         BharatSoundEngine.playLockChime(config.uiSoundEffectsEnabled)
         showControlCenter = false
         showNotificationCenter = false
@@ -449,8 +459,8 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
         showSpotlight = false
         showRecents = false
         showLockScreen = true
-        if (config.doubleTapLockMode == 0 && BharatLockAccessibilityService.isRunning(context)) {
-            if (!BharatLockAccessibilityService.lockHardwareScreen()) {
+        if (config.doubleTapLockMode == 0) {
+            if (!BharatSystemBridge.lockScreenBestEffort(context)) {
                 showAodSleep = true
             }
         } else {
@@ -566,14 +576,26 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
         // Track in Recents & Digital Wellbeing
         recentPackages = (listOf(app.packageName) + recentPackages.filterNot { it == app.packageName }).take(14)
         DailyUsageTracker.recordAppSessionStart(context, app.packageName)
-        // Bharat Game Mode Auto-Trigger on Games
-        if (config.gameModeAutoEnabled && isKnownGamePackage(app.packageName, config)) {
-            gameModeActive = true
-            gameModeTitle = app.label
-            System.gc()
+        // Bharat Game Mode & Smart Routine Auto-Trigger on Games
+        if (isKnownGamePackage(app.packageName, config)) {
+            val gameRoutines = config.smartRoutines.filter { it.enabled && it.triggerType == "game" }
+            if (config.gameModeAutoEnabled || gameRoutines.any { it.enableGameHud }) {
+                gameModeActive = true
+                gameModeTitle = app.label
+                System.gc()
+            }
+            gameRoutines.forEach { r ->
+                if (r.enableMaxBrightness) {
+                    brightnessFraction = 1.0f
+                    DeviceSystemHelper.setWindowBrightness(context, 1.0f)
+                }
+                if (r.enableMute && !BharatSystemBridge.isDndOn(context)) {
+                    BharatSystemBridge.toggleDndInPlace(context)
+                }
+            }
             Toast.makeText(
                 context,
-                if (config.language == "bn") "🎮 ভারত গেম মোড চালু: ${app.label} (RAM বুস্ট ও FPS HUD)" else "🎮 Bharat Game Mode ON: ${app.label} (RAM Boost & FPS HUD)",
+                if (config.language == "bn") "🎮 ভারত গেম মোড ও রুটিন চালু: ${app.label}" else "🎮 Bharat Game Mode & Routine ON: ${app.label}",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -596,6 +618,9 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
     LaunchedEffect(config.language, config.use24HourClock) {
         while (true) {
             val now = Date()
+            val cal = Calendar.getInstance()
+            val curHour = cal.get(Calendar.HOUR_OF_DAY)
+            val dayOfYear = cal.get(Calendar.DAY_OF_YEAR)
             val locale = when (config.language) {
                 "bn" -> Locale("bn", "IN")
                 "hi" -> Locale("hi", "IN")
@@ -612,6 +637,43 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
             }
             val fresh = DeviceSystemHelper.readMetrics(context)
             metrics = fresh
+            // Evaluate Live Smart Routines Automation (Time-based & Low Battery rules)
+            config.smartRoutines.filter { it.enabled }.forEach { rule ->
+                when (rule.triggerType) {
+                    "time" -> {
+                        val key = "${rule.id}_d$dayOfYear"
+                        if (curHour == rule.triggerHour && key !in firedRoutines) {
+                            firedRoutines.add(key)
+                            if (rule.enableEyeComfort && !config.eyeComfortEnabled) {
+                                updateConfig(config.copy(eyeComfortEnabled = true))
+                            }
+                            if (rule.enableMute && !BharatSystemBridge.isDndOn(context)) {
+                                BharatSystemBridge.toggleDndInPlace(context)
+                            }
+                            Toast.makeText(
+                                context,
+                                "⚡ ${if (config.language == "bn") rule.nameBn else rule.nameEn}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                    "battery_low" -> {
+                        val key = "${rule.id}_bat_$dayOfYear"
+                        if (!fresh.isCharging && fresh.batteryPct <= rule.triggerBatteryPct && key !in firedRoutines) {
+                            firedRoutines.add(key)
+                            if (rule.enableEyeComfort && !config.eyeComfortEnabled) {
+                                updateConfig(config.copy(eyeComfortEnabled = true))
+                            }
+                            BharatSystemBridge.togglePowerSaverInPlace(context)
+                            Toast.makeText(
+                                context,
+                                "🔋 ${if (config.language == "bn") rule.nameBn else rule.nameEn}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
+            }
             // Smart Charging Health Alerts (80% & 100%)
             if (fresh.isCharging) {
                 if (config.smartChargeAlert80 && fresh.batteryPct == 80 && !smartAlerted80) {
@@ -663,9 +725,14 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
         val baseItems = mutableListOf<HomeItem>().apply {
             config.folders.forEach { add(HomeItem.Folder(it)) }
             if (config.useNativeBharatApps) {
-                // BharatOS's own flagship built-in apps on Home (Phone, Camera & BharatStore sit right in the Liquid Glass Dock!)
-                add(HomeItem.NativeApp(BharatNativeApp.CONTACTS))
+                // Full 14-App Self-Contained BharatOS Built-In Ecosystem (Phone, Camera & BharatStore sit right in Dock!)
+                add(HomeItem.NativeApp(BharatNativeApp.MESSAGES))
+                add(HomeItem.NativeApp(BharatNativeApp.BROWSER))
+                add(HomeItem.NativeApp(BharatNativeApp.FILES))
                 add(HomeItem.NativeApp(BharatNativeApp.GALLERY))
+                add(HomeItem.NativeApp(BharatNativeApp.MEDIA_PLAYER))
+                add(HomeItem.NativeApp(BharatNativeApp.CONTACTS))
+                add(HomeItem.NativeApp(BharatNativeApp.RECORDER))
                 add(HomeItem.NativeApp(BharatNativeApp.CALCULATOR))
                 add(HomeItem.NativeApp(BharatNativeApp.CLOCK))
                 add(HomeItem.NativeApp(BharatNativeApp.NOTES))
@@ -855,18 +922,19 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                         if (accumY < -56f) {
                             // Swipe UP anywhere -> Smooth All Apps Drawer!
                             triggered = true
-                            if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 12L)
+                            if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, HybridDesignEngine.hapticMs(config.hapticStrength))
                             BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
                             showAppDrawer = true
                         } else if (accumY > 64f) {
-                            // Swipe DOWN: Right Half -> iOS Control Center | Left Half -> Notification Center
+                            // Customizable Left / Right Corner Swipe-Down Actions!
                             triggered = true
-                            if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 12L)
+                            if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, HybridDesignEngine.hapticMs(config.hapticStrength))
                             BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
-                            if (startX >= screenWidthPx * 0.45f) {
-                                showControlCenter = true
-                            } else {
-                                showNotificationCenter = true
+                            val action = if (startX >= screenWidthPx * 0.45f) config.swipeRightDownAction else config.swipeLeftDownAction
+                            when (action) {
+                                0 -> showNotificationCenter = true
+                                2 -> showSpotlight = true
+                                else -> showControlCenter = true
                             }
                         }
                     }
@@ -879,7 +947,11 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
             showEdgePanel || showHiddenSpace || expandedFolderId != null || showRecents ||
             showFilePocket || showClipboardHistory || showLiveOcr || screenshotBitmap != null
         val backdropBlurDp by animateDpAsState(
-            targetValue = if (overlayOpen) 16.dp else 0.dp,
+            targetValue = when {
+                showControlCenter -> config.ccBlurDp.coerceIn(0, 28).dp
+                overlayOpen -> 16.dp
+                else -> 0.dp
+            },
             animationSpec = tween(durationMillis = (220 * config.animationSpeedScale).toInt().coerceIn(110, 360)),
             label = "realtime_blur"
         )
@@ -1062,7 +1134,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                         Text(Strings.get(config.language, "loading_apps"), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
                     }
                 } else {
-                    val accentCol = OS_ACCENT_COLORS.getOrElse(config.accentColorIndex) { Color(0xFFFF9933) }
+                    val accentCol = activeAccent
                     HorizontalPager(
                         state = pagerState,
                         userScrollEnabled = draggingKey == null,
@@ -1119,7 +1191,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                                                 if (!editHomeMode && config.doubleTapToLock) triggerDoubleTapSleep()
                                             },
                                             onLongPress = {
-                                                if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 18L)
+                                                if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, HybridDesignEngine.hapticMs(config.hapticStrength))
                                                 BharatSoundEngine.playFolderPop(config.uiSoundEffectsEnabled)
                                                 showHomeQuickMenu = true
                                             }
@@ -1128,6 +1200,10 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                                     .padding(horizontal = 2.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                // Samsung One UI One-Handed Reachability Spacer (pulls top icons into thumb zone!)
+                                if (config.oneHandedLayout) {
+                                    Spacer(modifier = Modifier.height(64.dp))
+                                }
                                 // Primary Home Page (homeIdx == 0) displays the Swipeable 15+ Interactive Liquid Glass Widget Deck!
                                 if (homeIdx == 0) {
                                     HomeWidgetDeck(
@@ -1385,6 +1461,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                                                                         badgeStyle = config.notifBadgeStyle,
                                                                         forceGrayscale = timerExpired,
                                                                         customLabel = config.customAppLabels[item.app.packageName],
+                                                                        isSuperIcon = item.stableKey in config.superIconKeys,
                                                                         onClick = {},
                                                                         onLongClick = {}
                                                                     )
@@ -1440,6 +1517,8 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                                                                     iconShapeMode = config.iconShapeMode,
                                                                     lang = config.language,
                                                                     config = config,
+                                                                    activeAccent = accentCol,
+                                                                    isSuperIcon = item.stableKey in config.superIconKeys,
                                                                     enableInternalClick = false,
                                                                     onClick = {}
                                                                 )
@@ -1497,10 +1576,11 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                                                     glassConfig = config,
                                                     enableInternalClick = false,
                                                     customLabel = config.customAppLabels[floatingItem.app.packageName],
+                                                    isSuperIcon = floatingItem.stableKey in config.superIconKeys,
                                                     onClick = {},
                                                     onLongClick = {}
                                                 )
-                                                is HomeItem.NativeApp -> BharatNativeAppTile(floatingItem.nativeApp, config.nothingMonochrome, config.showAppLabels, iconDp, config.iconShapeMode, config.language, config, enableInternalClick = false, onClick = {})
+                                                is HomeItem.NativeApp -> BharatNativeAppTile(floatingItem.nativeApp, config.nothingMonochrome, config.showAppLabels, iconDp, config.iconShapeMode, config.language, config, activeAccent = accentCol, enableInternalClick = false, onClick = {})
                                                 HomeItem.ExitOriginalOs -> ExitOsAppTile(config.nothingMonochrome, config.showAppLabels, iconDp, config.iconShapeMode, config.language, config, enableInternalClick = false, onClick = {})
                                             }
                                         }
@@ -1551,7 +1631,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                 // Liquid / Frosted Glass Dock (4 or 5 Apps!)
                 val dockIconDp = config.appIconSizeDp.coerceIn(42, if (config.dockSlotCount >= 5) 50 else 58).dp
                 val dockShape = resolveAppIconShape(config.iconShapeMode, config.nothingMonochrome || config.iconThemeMode == 3)
-                val dockAccent = OS_ACCENT_COLORS.getOrElse(config.accentColorIndex) { Color(0xFFFF9933) }
+                val dockAccent = activeAccent
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1814,6 +1894,19 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                 onOpenSettings = { showSettings = true },
                 onOpenNativeCamera = { activeNativeApp = BharatNativeApp.CAMERA },
                 onOpenNativeCalculator = { activeNativeApp = BharatNativeApp.CALCULATOR },
+                onTakeScreenshot = { triggerCaptureScreenshot(cropMode = false) },
+                onToggleGameMode = {
+                    gameModeActive = !gameModeActive
+                    gameModeTitle = if (config.language == "bn") "ভারত গেম স্পেস" else "Bharat Game Space"
+                },
+                onOpenRecorder = { activeNativeApp = BharatNativeApp.RECORDER },
+                onSetTorchLevel = { lvl ->
+                    updateConfig(config.copy(torchBrightnessLevel = lvl))
+                    if (torchOn) DeviceSystemHelper.setTorchWithLevel(context, true, lvl)
+                },
+                onToggleAutoBrightness = {
+                    updateConfig(config.copy(autoBrightnessEnabled = !config.autoBrightnessEnabled))
+                },
                 onUpdateConfig = { updateConfig(it) },
                 onRefreshMetrics = { metrics = DeviceSystemHelper.readMetrics(context) },
                 onDismiss = { showControlCenter = false }
@@ -2015,6 +2108,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                     BharatPhoneContactsApp(
                         config = config,
                         initialTab = 0,
+                        onUpdateConfig = { updateConfig(it) },
                         onDismiss = { activeNativeApp = null }
                     )
                 }
@@ -2022,6 +2116,39 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                     BharatPhoneContactsApp(
                         config = config,
                         initialTab = 2,
+                        onUpdateConfig = { updateConfig(it) },
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.MESSAGES -> {
+                    BharatMessagesApp(
+                        config = config,
+                        activeAccent = activeAccent,
+                        onUpdateConfig = { updateConfig(it) },
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.FILES -> {
+                    BharatFilesApp(
+                        config = config,
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.RECORDER -> {
+                    BharatRecorderApp(
+                        config = config,
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.BROWSER -> {
+                    BharatBrowserApp(
+                        config = config,
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.MEDIA_PLAYER -> {
+                    BharatMediaPlayerApp(
+                        config = config,
                         onDismiss = { activeNativeApp = null }
                     )
                 }
@@ -2212,6 +2339,8 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
         contextMenuApp?.let { selectedApp ->
             val pinned = selectedApp.packageName in config.pinnedPackages
             val locked = selectedApp.packageName in config.lockedPackages
+            val superKey = "app:${selectedApp.packageName}"
+            val isSuper = superKey in config.superIconKeys
             AppContextDialog(
                 app = selectedApp,
                 isPinned = pinned,
@@ -2219,6 +2348,11 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                 lang = config.language,
                 customLabel = config.customAppLabels[selectedApp.packageName],
                 config = config,
+                isSuperIcon = isSuper,
+                onToggleSuperIcon = {
+                    val nextSuper = if (isSuper) config.superIconKeys - superKey else config.superIconKeys + superKey
+                    updateConfig(config.copy(superIconKeys = nextSuper))
+                },
                 onRenameApp = { newName ->
                     val nextMap = config.customAppLabels.toMutableMap()
                     if (newName.isBlank() || newName == selectedApp.label) nextMap.remove(selectedApp.packageName)
@@ -2465,7 +2599,7 @@ private fun HomeQuickActionTile(
     }
 }
 
-/** Built-In Flagship BharatOS System App Tile (Phone, Camera, Contacts, Gallery, BharatStore, Calculator, Clock, Notes, Wallpapers). */
+/** Built-In Flagship BharatOS System App Tile (all 14 self-contained micro-apps!). */
 @Composable
 private fun BharatNativeAppTile(
     nativeApp: BharatNativeApp,
@@ -2475,26 +2609,43 @@ private fun BharatNativeAppTile(
     iconShapeMode: Int,
     lang: String,
     config: LauncherConfig? = null,
+    activeAccent: Color? = null,
+    isSuperIcon: Boolean = false,
     enableInternalClick: Boolean = true,
     onClick: () -> Unit
 ) {
     val mono = nothingMono || config?.iconThemeMode == 3
-    val shape = resolveAppIconShape(iconShapeMode, mono)
-    val accent = OS_ACCENT_COLORS.getOrElse(config?.accentColorIndex ?: 0) { Color(0xFFFF9933) }
+    val effectiveSize = if (isSuperIcon) (iconSize * 1.18f).coerceAtMost(78.dp) else iconSize
+    val customCorner = config?.iconCornerRadiusDp ?: 16
+    val shape = when {
+        mono || iconShapeMode == 2 -> CircleShape
+        iconShapeMode == 0 && customCorner != 16 -> RoundedCornerShape(customCorner.dp)
+        else -> resolveAppIconShape(iconShapeMode, mono)
+    }
+    val accent = activeAccent ?: OS_ACCENT_COLORS.getOrElse(config?.accentColorIndex ?: 0) { Color(0xFFFF9933) }
+    val borderW = (config?.iconBorderWidthDp ?: 1.0f).coerceIn(0f, 2.5f).dp
+    val shadowMod = if (config?.iconShadowEnabled != false) {
+        Modifier.graphicsLayer {
+            shadowElevation = if (isSuperIcon) 14f else 8f
+            this.shape = shape
+            clip = false
+        }
+    } else Modifier
+
     val boxMod = when (config?.iconThemeMode ?: 0) {
-        1 -> if (config != null) Modifier.size(iconSize).liquidGlass(config, shape, borderWidth = 1.2.dp) else Modifier.size(iconSize).clip(shape).background(Color.White.copy(alpha = 0.2f))
-        2 -> Modifier.size(iconSize).clip(shape).background(Color(0xEE11151E)).border(1.dp, nativeApp.gradStart.copy(alpha = 0.55f), shape)
-        3 -> Modifier.size(iconSize).clip(shape).background(Color(0xE816181D)).border(1.dp, Color.White.copy(alpha = 0.3f), shape)
-        4 -> Modifier.size(iconSize).clip(shape).background(accent.copy(alpha = 0.26f)).border(1.2.dp, accent, shape)
-        5 -> Modifier.size(iconSize).clip(shape).background(Color(0xCC0D121D)).border(1.8.dp, accent, shape)
-        else -> Modifier
-            .size(iconSize)
+        1 -> if (config != null) shadowMod.size(effectiveSize).liquidGlass(config, shape, borderWidth = borderW.coerceAtLeast(0.8.dp)) else shadowMod.size(effectiveSize).clip(shape).background(Color.White.copy(alpha = 0.2f))
+        2 -> shadowMod.size(effectiveSize).clip(shape).background(Color(0xEE11151E)).border(borderW, nativeApp.gradStart.copy(alpha = 0.55f), shape)
+        3 -> shadowMod.size(effectiveSize).clip(shape).background(Color(0xE816181D)).border(borderW, Color.White.copy(alpha = 0.3f), shape)
+        4 -> shadowMod.size(effectiveSize).clip(shape).background(accent.copy(alpha = 0.26f)).border(borderW.coerceAtLeast(1.dp), accent, shape)
+        5 -> shadowMod.size(effectiveSize).clip(shape).background(Color(0xCC0D121D)).border((borderW + 0.6.dp), accent, shape)
+        else -> shadowMod
+            .size(effectiveSize)
             .clip(shape)
             .background(
                 if (mono) Brush.linearGradient(listOf(Color(0xFF191B20), Color(0xFF111317)))
                 else Brush.linearGradient(listOf(nativeApp.gradStart, nativeApp.gradEnd))
             )
-            .border(1.dp, Color.White.copy(alpha = 0.28f), shape)
+            .border(if (isSuperIcon) 1.5.dp else borderW, if (isSuperIcon) accent else Color.White.copy(alpha = 0.28f), shape)
     }
 
     Column(
@@ -2512,7 +2663,7 @@ private fun BharatNativeAppTile(
                 imageVector = nativeApp.icon,
                 contentDescription = nativeApp.labelEn,
                 tint = if (config?.iconThemeMode == 2) nativeApp.gradStart else Color.White,
-                modifier = Modifier.size(iconSize * 0.50f)
+                modifier = Modifier.size(effectiveSize * 0.50f)
             )
         }
         if (showLabel) {
@@ -2520,7 +2671,9 @@ private fun BharatNativeAppTile(
             Text(
                 text = if (lang == "bn") nativeApp.labelBn else nativeApp.labelEn,
                 color = Color.White,
-                fontSize = (config?.iconLabelSizeSp ?: 11).sp,
+                fontSize = ((config?.iconLabelSizeSp ?: 11) * (config?.fontSizeScale ?: 1f)).coerceIn(9f, 16f).sp,
+                fontFamily = HybridDesignEngine.resolveFontFamily(config?.systemFontStyle ?: 0),
+                fontWeight = if (isSuperIcon) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,

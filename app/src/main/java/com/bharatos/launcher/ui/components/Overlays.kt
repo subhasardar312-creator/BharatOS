@@ -63,6 +63,7 @@ fun AppIconCell(
     badgeStyle: Int = 0,
     forceGrayscale: Boolean = false,
     customLabel: String? = null,
+    isSuperIcon: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
@@ -83,8 +84,16 @@ fun AppIconCell(
         ),
         label = "icon_bounce"
     )
-    val outerShape = resolveAppIconShape(iconShapeMode, mono)
-    val innerShape = if (mono || iconShapeMode == 2) CircleShape else RoundedCornerShape(12.dp)
+    val effectiveSize = if (isSuperIcon) (iconSize * 1.18f).coerceAtMost(78.dp) else iconSize
+    val customCorner = glassConfig?.iconCornerRadiusDp ?: 16
+    val outerShape = when {
+        mono || iconShapeMode == 2 -> CircleShape
+        iconShapeMode == 0 && customCorner != 16 -> RoundedCornerShape(customCorner.dp)
+        else -> resolveAppIconShape(iconShapeMode, mono)
+    }
+    val innerShape = if (mono || iconShapeMode == 2) CircleShape else RoundedCornerShape((customCorner - 4).coerceIn(4, 24).dp)
+    val customBorderW = (glassConfig?.iconBorderWidthDp ?: 1.0f).coerceIn(0f, 2.5f).dp
+    val showShadow = glassConfig?.iconShadowEnabled ?: true
 
     val clickMod = if (enableInternalClick) {
         Modifier.combinedClickable(
@@ -97,30 +106,38 @@ fun AppIconCell(
         Modifier
     }
 
+    val shadowMod = if (showShadow) {
+        Modifier.graphicsLayer {
+            shadowElevation = if (isSuperIcon) 14f else 8f
+            shape = outerShape
+            clip = false
+        }
+    } else Modifier
+
     val iconBoxMod = when (iconThemeMode) {
         1 -> { // Liquid Glass Icons
-            if (glassConfig != null) Modifier.size(iconSize).liquidGlass(glassConfig, outerShape, borderWidth = 1.2.dp)
-            else Modifier.size(iconSize).clip(outerShape).background(Color.White.copy(alpha = 0.22f)).border(1.2.dp, Color.White.copy(alpha = 0.55f), outerShape)
+            if (glassConfig != null) shadowMod.size(effectiveSize).liquidGlass(glassConfig, outerShape, borderWidth = customBorderW.coerceAtLeast(0.8.dp))
+            else shadowMod.size(effectiveSize).clip(outerShape).background(Color.White.copy(alpha = 0.22f)).border(customBorderW, Color.White.copy(alpha = 0.55f), outerShape)
         }
         2 -> { // Dark Mode Tinted (iOS Dark)
-            Modifier.size(iconSize).clip(outerShape).background(Color(0xEE11151E)).border(1.dp, Color.White.copy(alpha = 0.22f), outerShape)
+            shadowMod.size(effectiveSize).clip(outerShape).background(Color(0xEE11151E)).border(customBorderW, Color.White.copy(alpha = 0.24f), outerShape)
         }
         3 -> { // Nothing Monochrome
-            Modifier.size(iconSize).clip(outerShape).background(Color(0xE816181D)).border(1.dp, Color.White.copy(alpha = 0.30f), outerShape)
+            shadowMod.size(effectiveSize).clip(outerShape).background(Color(0xE816181D)).border(customBorderW, Color.White.copy(alpha = 0.30f), outerShape)
         }
-        4 -> { // Accent / Tiranga Tinted
-            Modifier.size(iconSize).clip(outerShape).background(accentColor.copy(alpha = 0.24f)).border(1.2.dp, accentColor.copy(alpha = 0.72f), outerShape)
+        4 -> { // Accent / Material You Tinted
+            shadowMod.size(effectiveSize).clip(outerShape).background(accentColor.copy(alpha = 0.24f)).border(customBorderW.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f), outerShape)
         }
         5 -> { // Neon Glow Rim
-            Modifier.size(iconSize).clip(outerShape).background(Color(0xCC0D121D)).border(1.8.dp, accentColor, outerShape)
+            shadowMod.size(effectiveSize).clip(outerShape).background(Color(0xCC0D121D)).border((customBorderW + 0.6.dp), accentColor, outerShape)
         }
         else -> { // Original Vibrant with subtle Liquid Glass backing
             if (mono) {
-                Modifier.size(iconSize).clip(outerShape).background(Color(0xE016181D)).border(1.dp, Color.White.copy(alpha = 0.24f), outerShape)
+                shadowMod.size(effectiveSize).clip(outerShape).background(Color(0xE016181D)).border(customBorderW, Color.White.copy(alpha = 0.24f), outerShape)
             } else if (glassConfig?.liquidGlassEverywhere == true) {
-                Modifier.size(iconSize).liquidGlass(glassConfig, outerShape, borderWidth = 0.8.dp, opacityBoost = -0.14f)
+                shadowMod.size(effectiveSize).liquidGlass(glassConfig, outerShape, borderWidth = if (isSuperIcon) 1.5.dp else customBorderW, opacityBoost = -0.14f)
             } else {
-                Modifier.size(iconSize).clip(outerShape).background(Color.White.copy(alpha = 0.14f)).border(1.dp, Color.White.copy(alpha = 0.18f), outerShape)
+                shadowMod.size(effectiveSize).clip(outerShape).background(Color.White.copy(alpha = 0.14f)).border(customBorderW, Color.White.copy(alpha = 0.18f), outerShape)
             }
         }
     }
@@ -132,6 +149,7 @@ fun AppIconCell(
     }
     val resolvedInnerScale = if (mono) (iconInnerScale * 0.78f).coerceIn(0.50f, 0.88f) else iconInnerScale.coerceIn(0.58f, 0.96f)
     val displayLabel = customLabel?.takeIf { it.isNotBlank() } ?: app.label
+    val fontFamily = HybridDesignEngine.resolveFontFamily(glassConfig?.systemFontStyle ?: 0)
 
     Column(
         modifier = Modifier
@@ -146,7 +164,9 @@ fun AppIconCell(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Box(
-                modifier = iconBoxMod,
+                modifier = iconBoxMod.then(
+                    if (isSuperIcon) Modifier.border(1.4.dp, accentColor.copy(alpha = 0.85f), outerShape) else Modifier
+                ),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
@@ -154,7 +174,7 @@ fun AppIconCell(
                     contentDescription = displayLabel,
                     colorFilter = appliedFilter,
                     modifier = Modifier
-                        .size(iconSize * resolvedInnerScale)
+                        .size(effectiveSize * resolvedInnerScale)
                         .clip(innerShape)
                 )
             }
@@ -186,6 +206,8 @@ fun AppIconCell(
                 text = displayLabel,
                 color = if (forceGrayscale) Color.White.copy(alpha = 0.55f) else Color.White,
                 fontSize = (labelSizeSp * (glassConfig?.fontSizeScale ?: 1f)).coerceIn(9f, 16f).sp,
+                fontFamily = fontFamily,
+                fontWeight = if (isSuperIcon) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -894,6 +916,8 @@ fun AppContextDialog(
     lang: String,
     customLabel: String? = null,
     config: LauncherConfig? = null,
+    isSuperIcon: Boolean = false,
+    onToggleSuperIcon: () -> Unit = {},
     onRenameApp: (String) -> Unit = {},
     onQuickShortcut: (String) -> Unit = {},
     onTogglePin: () -> Unit,
@@ -1013,6 +1037,12 @@ fun AppContextDialog(
                 label = Strings.get(lang, if (isPinned) "unpin_home" else "pin_home"),
                 active = isPinned,
                 onClick = { onTogglePin(); onDismiss() }
+            )
+            EdgeToolButton(
+                icon = Icons.Rounded.AspectRatio,
+                label = if (isSuperIcon) (if (bn) "HyperOS সুপার আইকন (নরমাল করুন)" else "HyperOS Super Icon (Reset)") else (if (bn) "HyperOS সুপার আইকন বড় করুন" else "Make HyperOS Super Icon"),
+                active = isSuperIcon,
+                onClick = { onToggleSuperIcon(); onDismiss() }
             )
             EdgeToolButton(
                 icon = Icons.Rounded.CreateNewFolder,

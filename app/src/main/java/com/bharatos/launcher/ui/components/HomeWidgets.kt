@@ -849,6 +849,50 @@ private fun RenderHomeWidget(
                 }
             }
         }
+
+        HomeWidgetType.ATOMIC_CARD -> {
+            // OriginOS × ColorOS Atomic Component: 1-Tap Micro-App Actions right on Home!
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(146.dp)
+                    .liquidGlass(config, shape)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (bn) "⚛️ OriginOS অ্যাটমিক কার্ড" else "⚛️ ATOMIC COMPONENTS",
+                        color = Color(0xFF38BDF8),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp
+                    )
+                    Text(
+                        if (bn) "১-ক্লিক মাইক্রো-অ্যাপ" else "1-Tap Micro-Apps",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 9.sp
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    QuickWidgetToggleBtn(Icons.Rounded.Sms, if (bn) "OTP" else "SMS/OTP", true, Color(0xFF0A84FF)) {
+                        onOpenNativeApp(BharatNativeApp.MESSAGES)
+                    }
+                    QuickWidgetToggleBtn(Icons.Rounded.Mic, if (bn) "রেকর্ড" else "Record", false, Color(0xFFEF4444)) {
+                        onOpenNativeApp(BharatNativeApp.RECORDER)
+                    }
+                    QuickWidgetToggleBtn(Icons.Rounded.Folder, if (bn) "ভল্ট" else "Files", false, Color(0xFF38BDF8)) {
+                        onOpenNativeApp(BharatNativeApp.FILES)
+                    }
+                    QuickWidgetToggleBtn(Icons.Rounded.Language, if (bn) "ব্রাউজার" else "Web", false, Color(0xFF10B981)) {
+                        onOpenNativeApp(BharatNativeApp.BROWSER)
+                    }
+                    QuickWidgetToggleBtn(Icons.Rounded.PlayCircle, if (bn) "মিডিয়া" else "Media", false, Color(0xFFA855F7)) {
+                        onOpenNativeApp(BharatNativeApp.MEDIA_PLAYER)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1202,6 +1246,7 @@ fun WidgetGalleryOverlay(
                         HomeWidgetType.UPI_PAY -> Icons.Rounded.QrCodeScanner
                         HomeWidgetType.DAILY_QUOTE -> Icons.Rounded.FormatQuote
                         HomeWidgetType.PHONE_MANAGER -> Icons.Rounded.Speed
+                        HomeWidgetType.ATOMIC_CARD -> Icons.Rounded.AutoAwesomeMosaic
                     }
                     Row(
                         modifier = Modifier

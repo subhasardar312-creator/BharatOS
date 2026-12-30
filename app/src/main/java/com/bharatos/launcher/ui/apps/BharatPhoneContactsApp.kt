@@ -41,9 +41,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.bharatos.launcher.data.LauncherConfig
+import com.bharatos.launcher.system.BharatSoundEngine
 import com.bharatos.launcher.system.DeviceSystemHelper
 import com.bharatos.launcher.ui.components.liquidGlass
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
@@ -62,11 +64,15 @@ data class CallLogEntry(val name: String, val number: String, val type: Int, val
 fun BharatPhoneContactsApp(
     config: LauncherConfig,
     initialTab: Int = 0, // 0=Keypad, 1=Recents, 2=Contacts
+    onUpdateConfig: (LauncherConfig) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val bn = config.language == "bn"
-    BackHandler(enabled = true) { onDismiss() }
+    var previewCallNumber by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = true) {
+        if (previewCallNumber != null) previewCallNumber = null else onDismiss()
+    }
 
     var activeTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     var dialedNumber by remember { mutableStateOf("") }
@@ -108,10 +114,18 @@ fun BharatPhoneContactsApp(
         }
     }
 
+    fun isSpamNumber(num: String): Boolean {
+        val clean = num.replace(" ", "").replace("-", "").removePrefix("+91")
+        return clean.startsWith("140") || clean.startsWith("160") || clean.startsWith("1800")
+    }
+
     fun placeCall(rawNumber: String) {
         val clean = rawNumber.trim()
         if (clean.isEmpty()) return
         if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 22L)
+        if (config.dialerAutoRecord) {
+            Toast.makeText(context, if (bn) "🔴 অটো কল রেকর্ডার প্রস্তুত" else "🔴 Auto Call Recorder Armed", Toast.LENGTH_SHORT).show()
+        }
         try {
             val canDirectCall = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
             val action = if (canDirectCall) Intent.ACTION_CALL else Intent.ACTION_DIAL
@@ -186,10 +200,18 @@ fun BharatPhoneContactsApp(
                             fontSize = 19.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        Text("Tiranga Telecom Suite", color = Color(0xFF34D399), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                        Text(
+                            text = "${if (config.dialerCallScreenStyle == 1) "Nothing Call UI" else "iOS Call UI"} • ${if (config.dialerAutoRecord) "Auto-Rec ON" else "Spam Shield"}",
+                            color = Color(0xFF34D399),
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(onClick = { previewCallNumber = dialedNumber.ifBlank { "+91 98300 12345" } }) {
+                        Icon(Icons.Rounded.PhoneInTalk, contentDescription = "Call Screen Preview", tint = Color(0xFF38BDF8))
+                    }
                     IconButton(onClick = { openAddContact(dialedNumber) }) {
                         Icon(Icons.Rounded.PersonAdd, contentDescription = "Add Contact", tint = Color(0xFFFF9933))
                     }
@@ -197,6 +219,57 @@ fun BharatPhoneContactsApp(
                         Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
                     }
                 }
+            }
+
+            // Dialer Micro-Controls Strip: Call UI Style (iOS/Nothing) | Auto Call Rec | Keypad Sound
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .clickable { onUpdateConfig(config.copy(dialerCallScreenStyle = if (config.dialerCallScreenStyle == 0) 1 else 0)) }
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(if (config.dialerCallScreenStyle == 1) "⚫ Nothing Call" else "💎 iOS Call", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(if (config.dialerAutoRecord) Color(0x55EF4444) else Color.White.copy(alpha = 0.10f))
+                        .clickable { onUpdateConfig(config.copy(dialerAutoRecord = !config.dialerAutoRecord)) }
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(if (config.dialerAutoRecord) "🔴 Auto-Rec ON" else "⚪ Auto-Rec", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .clickable { onUpdateConfig(config.copy(dialerToneStyle = (config.dialerToneStyle + 1) % 3)) }
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val tName = listOf("Organic", "Retro", "DTMF").getOrElse(config.dialerToneStyle) { "DTMF" }
+                    Text("🎵 $tName", color = Color(0xFFFFB266), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            if (isSpamNumber(dialedNumber)) {
+                Text(
+                    text = if (bn) "⚠️ সতর্কতা: এটি স্প্যাম / টেলিমার্কেটিং নম্বর হতে পারে!" else "⚠️ Spam Alert: Suspected Telemarketing / Spam Number!",
+                    color = Color(0xFFEF4444),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
             }
 
             // Tab Content
@@ -288,7 +361,11 @@ fun BharatPhoneContactsApp(
                                                         onClick = {
                                                             dialedNumber += digit
                                                             if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 10L)
-                                                            playDtmf(toneGen, digit)
+                                                            when (config.dialerToneStyle) {
+                                                                0 -> BharatSoundEngine.playToggleClick(true)
+                                                                1 -> BharatSoundEngine.playShutter(true)
+                                                                else -> playDtmf(toneGen, digit)
+                                                            }
                                                         },
                                                         onLongClick = {
                                                             if (digit == "0") {
@@ -329,7 +406,12 @@ fun BharatPhoneContactsApp(
                                         .size(68.dp)
                                         .clip(CircleShape)
                                         .background(Brush.linearGradient(listOf(Color(0xFF22C55E), Color(0xFF138808))))
-                                        .clickable { placeCall(dialedNumber) },
+                                        .combinedClickable(
+                                            onClick = { placeCall(dialedNumber) },
+                                            onLongClick = {
+                                                previewCallNumber = dialedNumber.ifBlank { "+91 98300 12345" }
+                                            }
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(Icons.Rounded.Call, contentDescription = "Call", tint = Color.White, modifier = Modifier.size(30.dp))
@@ -516,6 +598,229 @@ fun BharatPhoneContactsApp(
                 }
             }
         }
+
+        // Custom BharatOS Call Screen Overlay (iOS Liquid Glass or Nothing OS Monochrome)
+        previewCallNumber?.let { activeCallNum ->
+            val matchedName = contacts.firstOrNull {
+                it.number.replace(" ", "").replace("-", "").endsWith(activeCallNum.replace(" ", "").replace("-", "").takeLast(8))
+            }?.name ?: if (isSpamNumber(activeCallNum)) (if (bn) "সন্দেহজনক স্প্যাম কলার" else "Suspected Spam Caller") else activeCallNum
+            BharatCustomCallScreenOverlay(
+                config = config,
+                callerName = matchedName,
+                callerNumber = activeCallNum,
+                isSpam = isSpamNumber(activeCallNum),
+                onPlaceCarrierCall = {
+                    previewCallNumber = null
+                    placeCall(activeCallNum)
+                },
+                onEndCall = { previewCallNumber = null }
+            )
+        }
+    }
+}
+
+@Composable
+private fun BharatCustomCallScreenOverlay(
+    config: LauncherConfig,
+    callerName: String,
+    callerNumber: String,
+    isSpam: Boolean,
+    onPlaceCarrierCall: () -> Unit,
+    onEndCall: () -> Unit
+) {
+    val bn = config.language == "bn"
+    val isNothing = config.dialerCallScreenStyle == 1
+    var muted by remember { mutableStateOf(false) }
+    var speaker by remember { mutableStateOf(false) }
+    var recording by remember { mutableStateOf(config.dialerAutoRecord) }
+    var elapsedSec by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(callerNumber) {
+        while (true) {
+            delay(1000L)
+            elapsedSec++
+        }
+    }
+
+    val mins = elapsedSec / 60
+    val secs = elapsedSec % 60
+    val timerText = String.format("%02d:%02d", mins, secs)
+
+    val bgBrush = if (isNothing) {
+        Brush.verticalGradient(listOf(Color(0xFF050505), Color(0xFF111111), Color(0xFF040404)))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xFF1A1E2E), Color(0xFF0C1220), Color(0xFF121826)))
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bgBrush)
+            .clickable(enabled = false) {}
+            .padding(horizontal = 24.dp, vertical = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Top Caller Header
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 24.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (isSpam) Color(0xFFEF4444) else if (isNothing) Color(0xFFD71921) else Color.White.copy(alpha = 0.14f))
+                        .padding(horizontal = 14.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = when {
+                            isSpam -> if (bn) "⚠️ স্প্যাম অ্যালার্ট" else "⚠️ SPAM SHIELD ALERT"
+                            isNothing -> "NOTHING OS • HD VOICE"
+                            else -> "BharatOS iOS Call • HD"
+                        },
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(92.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isNothing) Brush.linearGradient(listOf(Color(0xFF222222), Color(0xFF333333)))
+                            else Brush.linearGradient(listOf(Color(0xFFFF9933), Color(0xFF0A84FF), Color(0xFF138808)))
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = callerName.take(1).uppercase(),
+                        color = Color.White,
+                        fontSize = 38.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+                    )
+                }
+
+                Text(
+                    text = callerName,
+                    color = Color.White,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = callerNumber,
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 14.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+                Text(
+                    text = if (recording) "🔴 REC • $timerText" else timerText,
+                    color = if (recording) Color(0xFFEF4444) else Color(0xFF34D399),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+
+            // Middle 2x2 Call Action Controls
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    CallCircleControl(
+                        icon = if (muted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                        label = if (bn) "মিউট" else "Mute",
+                        active = muted,
+                        isNothing = isNothing
+                    ) { muted = !muted }
+                    CallCircleControl(
+                        icon = Icons.Rounded.VolumeUp,
+                        label = if (bn) "স্পিকার" else "Speaker",
+                        active = speaker,
+                        isNothing = isNothing
+                    ) { speaker = !speaker }
+                    CallCircleControl(
+                        icon = Icons.Rounded.FiberManualRecord,
+                        label = if (bn) "রেকর্ড" else "Record",
+                        active = recording,
+                        activeColor = Color(0xFFEF4444),
+                        isNothing = isNothing
+                    ) { recording = !recording }
+                }
+
+                // Direct Carrier SIM Connect Button
+                Button(
+                    onClick = onPlaceCarrierCall,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF138808)),
+                    shape = RoundedCornerShape(50.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Icon(Icons.Rounded.Call, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (bn) "সিম (SIM) দিয়ে আসল কল কানেক্ট করুন" else "Connect Real Carrier SIM Call",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+
+            // Bottom Red End Call Button
+            Box(
+                modifier = Modifier
+                    .padding(bottom = 12.dp)
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFEF4444))
+                    .clickable { onEndCall() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.CallEnd, contentDescription = "End Call", tint = Color.White, modifier = Modifier.size(32.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CallCircleControl(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    activeColor: Color = Color.White,
+    isNothing: Boolean,
+    onClick: () -> Unit
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(if (active) activeColor else Color.White.copy(alpha = if (isNothing) 0.10f else 0.16f))
+                .clickable { onClick() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = if (active && activeColor == Color.White) Color.Black else Color.White,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+        Text(label, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
 }
 

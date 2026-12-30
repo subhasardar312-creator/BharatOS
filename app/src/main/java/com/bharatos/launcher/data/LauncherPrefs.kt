@@ -90,6 +90,74 @@ data class AppFolder(
     val enlarged: Boolean = false // ColorOS 2x2 Smart Folder — tap inner apps directly!
 )
 
+enum class OsLookPreset(
+    val id: String,
+    val nameBn: String,
+    val nameEn: String,
+    val tagBn: String,
+    val tagEn: String
+) {
+    HYBRID("hybrid", "ভারত হাইব্রিড মিক্স", "Bharat Hybrid Mix", "সব OS-এর সেরা কম্বো", "Best of All OS Mixed"),
+    IOS("ios", "iOS 26 লিকুইড গ্লাস", "iOS 26 Liquid Glass", "ফ্রস্টেড ব্লার ও ক্যাপসুল", "Frosted Blur & Capsule"),
+    ONE_UI("one_ui", "One UI (এক হাতে)", "Samsung One UI", "নিচের দিকে মেনু ও স্ট্যাক", "One-Handed Reach & Stack"),
+    COLOR_OS("color_os", "ColorOS / OriginOS", "ColorOS × OriginOS", "বড় ফোল্ডার ও অ্যাটমিক কার্ড", "Enlarged Folders & Atomic"),
+    NOTHING_OS("nothing_os", "Nothing OS (ডট-ম্যাট্রিক্স)", "Nothing OS Matrix", "মনোক্রোম ও রেট্রো ডট", "Monochrome & Dot Matrix"),
+    HYPER_OS("hyper_os", "HyperOS (সুপার আইকন)", "Xiaomi HyperOS", "সুপার আইকন ও স্মার্ট হোম", "Super Icons & Smart Home"),
+    PIXEL_UI("pixel_ui", "Pixel Material You", "Google Pixel You", "ওয়ালপেপার অটো-কালার", "Wallpaper Dynamic Color");
+
+    companion object {
+        fun fromId(id: String?): OsLookPreset = entries.firstOrNull { it.id == id } ?: HYBRID
+    }
+}
+
+data class SmartRoutineRule(
+    val id: String,
+    val nameBn: String,
+    val nameEn: String,
+    val enabled: Boolean = true,
+    val triggerType: String = "time", // "time", "game", "battery_low"
+    val triggerHour: Int = 23, // 0..23
+    val triggerBatteryPct: Int = 20,
+    val enableEyeComfort: Boolean = true,
+    val enableMute: Boolean = true,
+    val enableMaxBrightness: Boolean = false,
+    val enableGameHud: Boolean = false
+)
+
+fun defaultSmartRoutines(): List<SmartRoutineRule> = listOf(
+    SmartRoutineRule(
+        id = "night_sleep",
+        nameBn = "রাত ১১টা অটো নাইট + সাইলেন্ট",
+        nameEn = "11 PM Night Shift + Mute",
+        enabled = true,
+        triggerType = "time",
+        triggerHour = 23,
+        enableEyeComfort = true,
+        enableMute = true
+    ),
+    SmartRoutineRule(
+        id = "game_turbo",
+        nameBn = "গেম খুললেই ফুল ব্রাইটনেস + DND",
+        nameEn = "Game Launch: Max Bright + DND",
+        enabled = true,
+        triggerType = "game",
+        enableEyeComfort = false,
+        enableMute = true,
+        enableMaxBrightness = true,
+        enableGameHud = true
+    ),
+    SmartRoutineRule(
+        id = "low_battery",
+        nameBn = "২০% ব্যাটারিতে পাওয়ার সেভার",
+        nameEn = "20% Battery Smart Saver",
+        enabled = true,
+        triggerType = "battery_low",
+        triggerBatteryPct = 20,
+        enableEyeComfort = true,
+        enableMute = false
+    )
+)
+
 enum class ControlShortcut(val id: String, val labelEn: String, val labelBn: String) {
     TORCH("torch", "Torch", "টর্চ"),
     TIMER("timer", "Timer", "টাইমার"),
@@ -97,23 +165,30 @@ enum class ControlShortcut(val id: String, val labelEn: String, val labelBn: Str
     CAMERA("camera", "Camera", "ক্যামেরা"),
     SILENT("silent", "Silent/Ring", "সাইলেন্ট"),
     HOTSPOT("hotspot", "Hotspot", "হটস্পট"),
-    BATTERY_SAVER("battery_saver", "Power Saver", "ব্যাটারি সেভার"),
+    BATTERY_SAVER("battery_saver", "Power Saver", "পাওয়ার সেভার"),
     CALCULATOR("calculator", "Calculator", "ক্যালকুলেটর"),
     LOCATION("location", "Location", "লোকেশন"),
     CAST("cast", "Screen Cast", "স্ক্রিন কাস্ট"),
+    SCREEN_RECORDER("screen_rec", "Screen Rec", "স্ক্রিন রেক"),
+    SCREENSHOT("screenshot", "Screenshot", "স্ক্রিনশট"),
+    DARK_MODE("dark_mode", "Dark Mode", "ডার্ক মোড"),
+    EYE_COMFORT("eye_comfort", "Eye Comfort", "আই কমফোর্ট"),
+    NFC("nfc", "NFC", "NFC"),
+    GAME_MODE("game_mode", "Game Mode", "গেম মোড"),
     LOCK_SCREEN("lock_screen", "Lock", "লক স্ক্রিন"),
     HIDDEN_VAULT("hidden_vault", "Vault", "হাইডেন ভল্ট");
 
     companion object {
         val DEFAULT_IDS = listOf(
-            TORCH.id, TIMER.id, UPI.id, CAMERA.id,
-            SILENT.id, HOTSPOT.id, BATTERY_SAVER.id, CALCULATOR.id
+            TORCH.id, SCREENSHOT.id, SCREEN_RECORDER.id, DARK_MODE.id,
+            EYE_COMFORT.id, BATTERY_SAVER.id, HOTSPOT.id, LOCATION.id,
+            GAME_MODE.id, CALCULATOR.id, CAMERA.id, CAST.id
         )
         fun fromId(id: String): ControlShortcut? = entries.firstOrNull { it.id == id }
     }
 }
 
-/** 15 Rich Interactive Liquid Glass Home Screen Widgets! */
+/** 16 Rich Interactive Liquid Glass Home Screen Widgets! */
 enum class HomeWidgetType(
     val id: String,
     val nameBn: String,
@@ -136,7 +211,8 @@ enum class HomeWidgetType(
     WELLNESS("wellness", "ফিটনেস ও ফোকাস", "Wellness Ring", "দৈনিক স্টেপস ও ফোকাস রিং", "Daily wellness & focus ring", false),
     UPI_PAY("upi_pay", "UPI ও কুইক পে", "UPI Quick Pay", "স্ক্যান, পে ও কনট্যাক্ট শর্টকাট", "Scan, Pay & Contacts", true),
     DAILY_QUOTE("daily_quote", "আজকের বাণী", "Daily Quote", "অনুপ্রেরণামূলক তিরঙ্গা কার্ড", "Inspiring Tiranga quote card", true),
-    PHONE_MANAGER("phone_manager", "ফোন ম্যানেজার অপ্টিমাইজার", "One-Tap Optimizer", "RAM, স্টোরেজ ও তাপমাত্রা মিটার", "Live RAM, Storage & Temp optimizer", true);
+    PHONE_MANAGER("phone_manager", "ফোন ম্যানেজার অপ্টিমাইজার", "One-Tap Optimizer", "RAM, স্টোরেজ ও তাপমাত্রা মিটার", "Live RAM, Storage & Temp optimizer", true),
+    ATOMIC_CARD("atomic_card", "OriginOS অ্যাটমিক কার্ড", "Atomic Action Card", "১ ক্লিকে মিউজিক, রেকর্ডার, OTP, UPI ও ফাইল", "1-tap Music, Recorder, OTP, UPI & Files", true);
 
     companion object {
         val DEFAULT_IDS = listOf(CLOCK.id, SMART_STACK.id)
@@ -263,7 +339,31 @@ data class LauncherConfig(
     // 6. Polish: Animation Speed, Custom App Rename & Font Scale
     val animationSpeedScale: Float = 1.0f, // 0.5f=Fast, 1.0f=Balanced, 1.5f=Relaxed
     val customAppLabels: Map<String, String> = emptyMap(),
-    val fontSizeScale: Float = 1.0f // 0.85f..1.25f
+    val fontSizeScale: Float = 1.0f, // 0.85f..1.25f
+
+    // === v2.5.8 GLOBAL HYBRID DESIGN ENGINE, ADVANCED CC & SMART ROUTINES ===
+    val osLookPreset: OsLookPreset = OsLookPreset.HYBRID,
+    val materialYouDynamicColor: Boolean = false,
+    val oneHandedLayout: Boolean = false,
+    val superIconKeys: Set<String> = emptySet(), // HyperOS oversized 2x1 Super Icons
+    val iconCornerRadiusDp: Int = 16, // 4..28 dp custom corner roundness
+    val iconBorderWidthDp: Float = 1.0f, // 0f..2.5f dp
+    val iconShadowEnabled: Boolean = true,
+    val systemFontStyle: Int = 0, // 0=Sans, 1=Nothing Dot Mono, 2=Serif, 3=Rounded, 4=Bold Display
+    val statusClockPosition: Int = 0, // 0=Left, 1=Center, 2=Right
+    val ccButtonShape: Int = 0, // 0=Circle, 1=Rounded Square, 2=Pill
+    val ccBlurDp: Int = 18, // 0..28 dp Control Center backdrop blur
+    val ccCardColorIdx: Int = 0, // 0=Dark Frost, 1=Navy, 2=Tiranga, 3=Emerald, 4=Crystal
+    val ccShowSmartHome: Boolean = true,
+    val autoBrightnessEnabled: Boolean = false,
+    val hapticStrength: Int = 2, // 1=Light, 2=Medium, 3=Strong
+    val swipeLeftDownAction: Int = 0, // 0=Notif Center, 1=Control Center, 2=Spot Search
+    val swipeRightDownAction: Int = 1, // 0=Notif Center, 1=Control Center, 2=Spot Search
+    val dialerCallScreenStyle: Int = 0, // 0=iOS Glass, 1=Nothing Mono
+    val dialerAutoRecord: Boolean = false,
+    val dialerToneStyle: Int = 0, // 0=Organic, 1=Nothing Retro, 2=DTMF
+    val smsBubbleTheme: Int = 0, // 0=iOS Blue, 1=Tiranga Saffron, 2=Nothing Mono, 3=Material You
+    val smartRoutines: List<SmartRoutineRule> = defaultSmartRoutines()
 )
 
 class LauncherPrefs(context: Context) {
@@ -285,6 +385,7 @@ class LauncherPrefs(context: Context) {
         val sidebarFavs = prefs.getString("sidebar_fav_pkgs", "").orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }
         val lockedRecents = prefs.getString("locked_recent_pkgs", "").orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val gamePkgs = prefs.getString("game_mode_pkgs", "").orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val superIcons = prefs.getString("super_icon_keys", "").orEmpty().split("|").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
         return LauncherConfig(
             language = prefs.getString("lang", "bn") ?: "bn",
@@ -390,7 +491,30 @@ class LauncherPrefs(context: Context) {
             gameModePackages = gamePkgs,
             animationSpeedScale = prefs.getFloat("anim_speed_scale", 1.0f).coerceIn(0.5f, 1.5f),
             customAppLabels = decodeStringMap(prefs.getString("custom_app_labels_json", null)),
-            fontSizeScale = prefs.getFloat("font_size_scale", 1.0f).coerceIn(0.85f, 1.25f)
+            fontSizeScale = prefs.getFloat("font_size_scale", 1.0f).coerceIn(0.85f, 1.25f),
+            // v2.5.8 fields
+            osLookPreset = OsLookPreset.fromId(prefs.getString("os_look_preset", OsLookPreset.HYBRID.id)),
+            materialYouDynamicColor = prefs.getBoolean("material_you_dynamic", false),
+            oneHandedLayout = prefs.getBoolean("one_handed_layout", false),
+            superIconKeys = superIcons,
+            iconCornerRadiusDp = prefs.getInt("icon_corner_radius_dp", 16).coerceIn(4, 28),
+            iconBorderWidthDp = prefs.getFloat("icon_border_width_dp", 1.0f).coerceIn(0f, 2.5f),
+            iconShadowEnabled = prefs.getBoolean("icon_shadow_enabled", true),
+            systemFontStyle = prefs.getInt("system_font_style", 0).coerceIn(0, 4),
+            statusClockPosition = prefs.getInt("status_clock_pos", 0).coerceIn(0, 2),
+            ccButtonShape = prefs.getInt("cc_button_shape", 0).coerceIn(0, 2),
+            ccBlurDp = prefs.getInt("cc_blur_dp", 18).coerceIn(0, 28),
+            ccCardColorIdx = prefs.getInt("cc_card_color_idx", 0).coerceIn(0, 4),
+            ccShowSmartHome = prefs.getBoolean("cc_show_smart_home", true),
+            autoBrightnessEnabled = prefs.getBoolean("auto_brightness", false),
+            hapticStrength = prefs.getInt("haptic_strength", 2).coerceIn(1, 3),
+            swipeLeftDownAction = prefs.getInt("swipe_left_down", 0).coerceIn(0, 2),
+            swipeRightDownAction = prefs.getInt("swipe_right_down", 1).coerceIn(0, 2),
+            dialerCallScreenStyle = prefs.getInt("dialer_call_style", 0).coerceIn(0, 1),
+            dialerAutoRecord = prefs.getBoolean("dialer_auto_rec", false),
+            dialerToneStyle = prefs.getInt("dialer_tone_style", 0).coerceIn(0, 2),
+            smsBubbleTheme = prefs.getInt("sms_bubble_theme", 0).coerceIn(0, 3),
+            smartRoutines = decodeRoutines(prefs.getString("smart_routines_json", null))
         )
     }
 
@@ -500,6 +624,29 @@ class LauncherPrefs(context: Context) {
             .putFloat("anim_speed_scale", config.animationSpeedScale)
             .putString("custom_app_labels_json", encodeStringMap(config.customAppLabels))
             .putFloat("font_size_scale", config.fontSizeScale)
+            // v2.5.8 fields
+            .putString("os_look_preset", config.osLookPreset.id)
+            .putBoolean("material_you_dynamic", config.materialYouDynamicColor)
+            .putBoolean("one_handed_layout", config.oneHandedLayout)
+            .putString("super_icon_keys", config.superIconKeys.joinToString("|"))
+            .putInt("icon_corner_radius_dp", config.iconCornerRadiusDp)
+            .putFloat("icon_border_width_dp", config.iconBorderWidthDp)
+            .putBoolean("icon_shadow_enabled", config.iconShadowEnabled)
+            .putInt("system_font_style", config.systemFontStyle)
+            .putInt("status_clock_pos", config.statusClockPosition)
+            .putInt("cc_button_shape", config.ccButtonShape)
+            .putInt("cc_blur_dp", config.ccBlurDp)
+            .putInt("cc_card_color_idx", config.ccCardColorIdx)
+            .putBoolean("cc_show_smart_home", config.ccShowSmartHome)
+            .putBoolean("auto_brightness", config.autoBrightnessEnabled)
+            .putInt("haptic_strength", config.hapticStrength)
+            .putInt("swipe_left_down", config.swipeLeftDownAction)
+            .putInt("swipe_right_down", config.swipeRightDownAction)
+            .putInt("dialer_call_style", config.dialerCallScreenStyle)
+            .putBoolean("dialer_auto_rec", config.dialerAutoRecord)
+            .putInt("dialer_tone_style", config.dialerToneStyle)
+            .putInt("sms_bubble_theme", config.smsBubbleTheme)
+            .putString("smart_routines_json", encodeRoutines(config.smartRoutines))
             .apply()
     }
 
@@ -648,5 +795,56 @@ class LauncherPrefs(context: Context) {
             }
             res
         } catch (_: Throwable) { emptyMap() }
+    }
+
+    private fun encodeRoutines(list: List<SmartRoutineRule>): String {
+        val arr = JSONArray()
+        for (r in list) {
+            arr.put(
+                JSONObject()
+                    .put("id", r.id)
+                    .put("nameBn", r.nameBn)
+                    .put("nameEn", r.nameEn)
+                    .put("enabled", r.enabled)
+                    .put("triggerType", r.triggerType)
+                    .put("triggerHour", r.triggerHour)
+                    .put("triggerBatteryPct", r.triggerBatteryPct)
+                    .put("enableEyeComfort", r.enableEyeComfort)
+                    .put("enableMute", r.enableMute)
+                    .put("enableMaxBrightness", r.enableMaxBrightness)
+                    .put("enableGameHud", r.enableGameHud)
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decodeRoutines(raw: String?): List<SmartRoutineRule> {
+        if (raw.isNullOrBlank()) return defaultSmartRoutines()
+        return try {
+            val arr = JSONArray(raw)
+            if (arr.length() == 0) return defaultSmartRoutines()
+            val out = mutableListOf<SmartRoutineRule>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                out.add(
+                    SmartRoutineRule(
+                        id = o.optString("id", "r_$i"),
+                        nameBn = o.optString("nameBn", "রুটিন"),
+                        nameEn = o.optString("nameEn", "Routine"),
+                        enabled = o.optBoolean("enabled", true),
+                        triggerType = o.optString("triggerType", "time"),
+                        triggerHour = o.optInt("triggerHour", 23).coerceIn(0, 23),
+                        triggerBatteryPct = o.optInt("triggerBatteryPct", 20).coerceIn(5, 50),
+                        enableEyeComfort = o.optBoolean("enableEyeComfort", true),
+                        enableMute = o.optBoolean("enableMute", true),
+                        enableMaxBrightness = o.optBoolean("enableMaxBrightness", false),
+                        enableGameHud = o.optBoolean("enableGameHud", false)
+                    )
+                )
+            }
+            out
+        } catch (_: Throwable) {
+            defaultSmartRoutines()
+        }
     }
 }
