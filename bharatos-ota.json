@@ -1,7 +1,7 @@
 {
-  "versionCode": 23,
-  "versionName": "3.2.0-Kranti1857",
+  "versionCode": 24,
+  "versionName": "3.3.0-Kranti1857",
   "releaseDate": "2026-12-30",
-  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.2.0-Kranti1857.apk",
-  "changelog": "Bharat OS 3.2.0 — Kranti 1857 (Build 23 • Final V3.0 System Engineering Suite): 1) Native C++ AOSP HAL, Boot Watchdog (Safe Mode/Recovery), & A/B OTA Recovery Engine (CMake+CTest verified), 2) Dual-SIM/eSIM & 5G/4G/VoLTE Telephony Engine with Emergency Compliance, 3) Advanced Network Engine (Private DNS, Tethering, UsageStats per-app data, Connection History), 4) Bharat Diagnostics V3.0 (Chained Crash Reporter, ApplicationExitInfo ANR/Crash log, Native/JVM Heap Telemetry, Diagnostic JSON Export), 5) APK Signature SHA-256 & Permission Risk Verification in BharatStore, AES-GCM .bharatos.enc Backup Bundles, Daltonizer & Calibrated Haptic Waveforms, Input/External-Display/Desktop Connectivity, & 6) Runnable Python+SQLite Bharat Cloud Infrastructure Backend with PBKDF2-HMAC auth!"
+  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.3.0-Kranti1857.apk",
+  "changelog": "Bharat OS 3.3.0 — Kranti 1857 (Build 24 • Modules 1-130 Governance & Smartphone-First Edition): 1) Unified 1-130 Engineering Governance & Honest Status Tracker + Open-Source SBOM + DPDP Privacy Ledger, 2) Target Device OPPO Reno14 Pro 5G (CPH2739) Verified Compatibility Guard & Phase 1 Termux/AndroidIDE Smartphone Guides (documentation/), 3) Multi-Sensor Tilt-Compensated Compass & Low-Pass Fusion Engine (Module 77), 4) Safe HTML/WebView Android PrintManager Document Printing (Module 78), 5) Consolidated Privacy Permission Transparency, Storage Quota Auditor, LauncherConfig Self-Repair Validator & Emergency ICE Medical Card."
 }

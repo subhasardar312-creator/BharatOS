@@ -1,13 +1,14 @@
-# Bharat OS 3.2.0 — "Kranti 1857" (ক্রান্তি ১৮৫৭ এডিশন) 🏛️🔥
+# Bharat OS 3.3.0 — "Kranti 1857" (ক্রান্তি ১৮৫৭ এডিশন) 🏛️🔥
 
-**Bharat OS 3.2.0 • Kranti 1857** (`v3.2.0-Kranti1857`, Build 23 — **V3.0 Complete System Engineering Suite**) spans three verified pillars:
-1. **Installable Bharat OS 3.2.0 System Suite APK (`BharatOS-v3.2.0-Kranti1857.apk`)** — Shared Design System, Hardware-Backed Control Center, Dual-SIM/eSIM & 5G Telephony, Network Data Usage & Private DNS, BHARAT Diagnostics V3.0 (Crash/ANR/Heap/Sensors), APK Signature SHA-256 Verification, AES-GCM Backups, Daltonizer & Haptics, Peripheral/Desktop Connectivity, Regional i18n, 24 first-party apps & 25 Settings categories.
+**Bharat OS 3.3.0 • Kranti 1857** (`v3.3.0-Kranti1857`, Build 24 — **Modules 1–130 Governance & Smartphone-First Edition**) spans three verified pillars:
+1. **Installable Bharat OS 3.3.0 System Suite APK (`BharatOS-v3.3.0-Kranti1857.apk`)** — Shared Design System, Hardware-Backed Control Center, Dual-SIM/eSIM & 5G Telephony, Network Data Usage & Private DNS, BHARAT Diagnostics V3.0, Multi-Sensor Fusion Compass, Android PrintManager Document Printing, Emergency ICE Medical Card, Unified 1–130 Governance/SBOM/DPDP Engine, CPH2739 Compatibility Guard, & 25 Settings categories.
 2. **Modular AOSP Custom ROM & Native C++ Tree (`aosp-rom/`)** — Compiled & host-tested C++17 Hardware HAL (`libbharat_hw`), Boot/Failure Watchdog (`bharatos_bootd`), A/B Recovery Engine (`libbharat_recovery`), SELinux Enforcing policy, ZRAM/Thermal init scripts, & Kranti 1857 `bootanimation.zip`.
 3. **Runnable Bharat Cloud Infrastructure (`backend/`)** — Python 3.12 + SQLite REST Server (`bharat_cloud_server.py`) with PBKDF2-HMAC auth, tenant-isolated Encrypted Cloud Backups, Theme/App Store catalogs, OTA feed, Push queue, AI endpoint, & `/health` monitoring.
 
-## 📲 Direct Downloads & Engineering Docs
-- 👉 **[Download BharatOS-v3.2.0-Kranti1857.apk](https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.2.0-Kranti1857.apk)** *(Android 8.0 – Android 15 (SDK 26–35) • Zero-redirect direct link)*
+## 📲 Direct Downloads & Smartphone-First Engineering Docs
+- 👉 **[Download BharatOS-v3.3.0-Kranti1857.apk](https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.3.0-Kranti1857.apk)** *(Android 8.0 – Android 15 (SDK 26–35) • Zero-redirect direct link)*
 - 👉 **[Download Flashable AOSP Kranti 1857 bootanimation.zip](https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/aosp-rom/device/bharat/common/bootanimation/bootanimation.zip)** *(Glowing Metallic Gold "Bharat OS" + Golden Sparks • `ZIP_STORED`)*
+- 📱 **[Phase 1: Phone-Only Setup (Termux + AndroidIDE in Bengali)](documentation/PHASE1_PHONE_SETUP_AND_FIRST_TASK_BN.md)** • **[CPH2739 Verified vs Blocked Matrix](documentation/CPH2739_HARDWARE_AND_AOSP_COMPATIBILITY.md)** • **[Modules 1–130 Honest Status](documentation/MODULE_1_TO_130_STATUS_TRACKER.md)**
 - 📘 **[System Architecture](docs/architecture/SYSTEM_ARCHITECTURE.md)** • **[Permissions & AOSP Boundaries](docs/permissions/PERMISSIONS_AND_AOSP_BOUNDARIES.md)** • **[Layer-5 APIs](docs/api/BHARAT_SERVICES_API.md)** • **[Compatibility & CTS/VTS](docs/compatibility/COMPATIBILITY_AND_CERTIFICATION.md)** • **[Cloud Backend](backend/README-CLOUD-BACKEND.md)**
 - 📙 **[Full AOSP Custom ROM Build & Fastboot Flash Guide](aosp-rom/README-AOSP-BUILD.md)**
 

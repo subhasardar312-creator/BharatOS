@@ -503,6 +503,30 @@ internal fun DeveloperSettingsPage(
             }
             ExtActionRow("Android Developer Options", "USB debugging, HWUI, animations") { DeviceSystemHelper.openDeveloperSettings(context) }
         }
+        ExtCard {
+            val cph = com.bharatos.launcher.core.governance.BharatOsGovernanceEngine.TARGET_CPH2739
+            Text("Target Device Matrix: ${cph.marketingName} (${cph.model})", color = ExtGold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("✓ SoC: ${cph.verifiedSoc}", color = ExtGreen, fontSize = 11.sp)
+            Text("✓ Display: ${cph.verifiedDisplay}", color = ExtGreen, fontSize = 11.sp)
+            Text("✓ RAM/ROM: ${cph.verifiedRamStorage} • Battery: ${cph.verifiedBattery}", color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp)
+            Text("⚠️ Bootloader: ${cph.bootloaderUnlockStatus}", color = Color(0xFFFCA5A5), fontSize = 11.sp)
+            Text("⚠️ Kernel/DT: ${cph.kernelSourceStatus} | ${cph.deviceTreeAndVendorBlobs}", color = Color(0xFFFCA5A5), fontSize = 11.sp)
+        }
+        ExtCard {
+            val catalog = remember { com.bharatos.launcher.core.governance.BharatOsGovernanceEngine.unifiedModuleStatusCatalog() }
+            val sbom = remember { com.bharatos.launcher.core.governance.BharatOsGovernanceEngine.SBOM_ENTRIES }
+            val privacy = remember { com.bharatos.launcher.core.governance.BharatOsGovernanceEngine.dpdpPrivacySummary() }
+            Text("Modules 1–130 Governance & SBOM Audit (${sbom.size} deps)", color = ExtGold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(privacy.frameworkName, color = Color(0xFF38BDF8), fontSize = 10.sp)
+            catalog.forEach { mod ->
+                Text(
+                    text = "M${mod.idRange.first}–${mod.idRange.last}: ${mod.title} [${mod.status.label}]",
+                    color = if (mod.status == com.bharatos.launcher.core.governance.ModuleDevStatus.BLOCKED) Color(0xFFFCA5A5) else Color.White.copy(alpha = 0.82f),
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
     }
 }
 
