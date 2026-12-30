@@ -9,48 +9,76 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.hardware.biometrics.BiometricPrompt
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.net.Uri
 import android.net.wifi.WifiManager
+import android.nfc.NfcAdapter
 import android.os.BatteryManager
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.Environment
+import android.os.PowerManager
 import android.os.StatFs
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.MediaStore
 import android.provider.Settings
+import android.view.Display
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import kotlin.math.roundToInt
 
 data class DeviceMetrics(
-    val batteryPct: Int = 85,
+    val batteryPct: Int = 0,
     val isCharging: Boolean = false,
     val chargingWatts: Float = 0f,
-    val batteryTempC: Float = 32.0f,
-    val ramUsedGb: Float = 4.2f,
-    val ramTotalGb: Float = 8.0f,
-    val storageUsedGb: Float = 42.0f,
-    val storageTotalGb: Float = 128.0f,
+    val batteryTempC: Float = 0f,
+    val batteryHealthEn: String = "Unknown",
+    val batteryHealthBn: String = "অজানা",
+    val batteryVoltageMv: Int = 0,
+    val batteryTech: String = "Unavailable",
+    val batteryPlugType: String = "Battery",
+    val batteryCycleCount: Int = -1,
+    val thermalStatusLabel: String = "Unavailable",
+    val ramUsedGb: Float = 0f,
+    val ramTotalGb: Float = 0f,
+    val storageUsedGb: Float = 0f,
+    val storageTotalGb: Float = 0f,
     val volumeFraction: Float = 0.65f,
     val isMusicActive: Boolean = false,
     val isBluetoothOn: Boolean = false,
-    val isWifiOn: Boolean = true,
+    val isWifiOn: Boolean = false,
     val isRingerMuted: Boolean = false,
     val netSpeedText: String = "0 KB/s",
     val isMicInUse: Boolean = false,
     val hasNextAlarm: Boolean = false,
-    val deviceModel: String = Build.MODEL ?: "Bharat Phone",
-    val hardwareName: String = Build.HARDWARE ?: "Bharat SoC",
-    val kernelVersion: String = System.getProperty("os.version") ?: "6.12-bharat-gki"
+    val currentRefreshHz: Int = 60,
+    val maxSupportedRefreshHz: Int = 60,
+    val supportedRefreshRates: List<Int> = listOf(60),
+    val screenResolutionText: String = "Unavailable",
+    val androidRelease: String = Build.VERSION.RELEASE ?: "Android",
+    val androidSdkInt: Int = Build.VERSION.SDK_INT,
+    val securityPatch: String = Build.VERSION.SECURITY_PATCH.orEmpty().ifBlank { "Unavailable" },
+    val cpuAbi: String = Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a",
+    val cpuCores: Int = Runtime.getRuntime().availableProcessors(),
+    val hasNfcHardware: Boolean = false,
+    val hasStepSensor: Boolean = false,
+    val hasCompassSensor: Boolean = false,
+    val isPrivilegedSystemApp: Boolean = false,
+    val deviceModel: String = Build.MODEL ?: "Android Device",
+    val hardwareName: String = Build.HARDWARE ?: "Unknown SoC",
+    val kernelVersion: String = System.getProperty("os.version") ?: "Unavailable"
 )
 
 object DeviceSystemHelper {
@@ -88,10 +116,16 @@ object DeviceSystemHelper {
     }
 
     fun readMetrics(context: Context): DeviceMetrics {
-        var pct = 85
+        var pct = 0
         var charging = false
-        var tempC = 32.0f
+        var tempC = 0f
         var watts = 0f
+        var healthEn = "Unknown"
+        var healthBn = "অজানা"
+        var voltageMv = 0
+        var tech = "Unavailable"
+        var plugType = "Battery"
+        var cycleCount = -1
         try {
             val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             if (intent != null) {
@@ -101,22 +135,59 @@ object DeviceSystemHelper {
                 val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
                 charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
                     status == BatteryManager.BATTERY_STATUS_FULL
-                val rawTemp = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 320)
+                val rawTemp = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
                 tempC = rawTemp / 10f
-                val voltageMv = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 4000).coerceAtLeast(3500)
-                if (charging) {
+                voltageMv = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)
+                tech = intent.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)?.takeIf { it.isNotBlank() } ?: "Unavailable"
+                val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+                plugType = when (plugged) {
+                    BatteryManager.BATTERY_PLUGGED_AC -> "AC"
+                    BatteryManager.BATTERY_PLUGGED_USB -> "USB"
+                    BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Wireless"
+                    BatteryManager.BATTERY_PLUGGED_DOCK -> "Dock"
+                    else -> "Battery"
+                }
+                cycleCount = intent.getIntExtra("android.os.extra.CYCLE_COUNT", -1)
+                when (intent.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN)) {
+                    BatteryManager.BATTERY_HEALTH_GOOD -> { healthEn = "Good"; healthBn = "ভালো (Good)" }
+                    BatteryManager.BATTERY_HEALTH_OVERHEAT -> { healthEn = "Overheat"; healthBn = "অতিরিক্ত গরম" }
+                    BatteryManager.BATTERY_HEALTH_DEAD -> { healthEn = "Dead"; healthBn = "নষ্ট" }
+                    BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> { healthEn = "Over Voltage"; healthBn = "ওভার ভোল্টেজ" }
+                    BatteryManager.BATTERY_HEALTH_COLD -> { healthEn = "Cold"; healthBn = "অতিরিক্ত ঠান্ডা" }
+                    BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> { healthEn = "Failure"; healthBn = "ত্রুটি" }
+                    else -> { healthEn = "Unknown"; healthBn = "অজানা" }
+                }
+                if (charging && voltageMv > 0) {
                     val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
                     val rawCurrent = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
                     val absCurrent = kotlin.math.abs(rawCurrent)
                     val currentAmps = if (absCurrent > 20_000) absCurrent / 1_000_000f else absCurrent / 1_000f
                     val computedW = (voltageMv / 1000f) * currentAmps
-                    watts = if (computedW in 1.0f..180f) computedW else 18.0f
+                    watts = if (computedW in 0.5f..240f) computedW else 0f
                 }
             }
         } catch (_: Throwable) {}
 
-        var usedGb = 4.0f
-        var totalGb = 8.0f
+        val thermalLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                when (pm?.currentThermalStatus) {
+                    PowerManager.THERMAL_STATUS_NONE -> "Normal"
+                    PowerManager.THERMAL_STATUS_LIGHT -> "Light Warm"
+                    PowerManager.THERMAL_STATUS_MODERATE -> "Moderate"
+                    PowerManager.THERMAL_STATUS_SEVERE -> "Severe"
+                    PowerManager.THERMAL_STATUS_CRITICAL -> "Critical"
+                    PowerManager.THERMAL_STATUS_EMERGENCY -> "Emergency"
+                    PowerManager.THERMAL_STATUS_SHUTDOWN -> "Shutdown"
+                    else -> "Unavailable"
+                }
+            } catch (_: Throwable) { "Unavailable" }
+        } else {
+            "Unavailable (< Android 10)"
+        }
+
+        var usedGb = 0f
+        var totalGb = 0f
         try {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
             if (am != null) {
@@ -124,21 +195,21 @@ object DeviceSystemHelper {
                 am.getMemoryInfo(mi)
                 totalGb = (mi.totalMem / (1024f * 1024f * 1024f))
                 val availGb = (mi.availMem / (1024f * 1024f * 1024f))
-                usedGb = (totalGb - availGb).coerceAtLeast(0.5f)
+                usedGb = (totalGb - availGb).coerceAtLeast(0f)
             }
         } catch (_: Throwable) {}
 
-        var storageUsed = 42.0f
-        var storageTotal = 128.0f
+        var storageUsed = 0f
+        var storageTotal = 0f
         try {
             val stat = StatFs(Environment.getDataDirectory().path)
             val totalBytes = stat.blockCountLong * stat.blockSizeLong
             val availBytes = stat.availableBlocksLong * stat.blockSizeLong
             storageTotal = totalBytes / (1024f * 1024f * 1024f)
-            storageUsed = ((totalBytes - availBytes) / (1024f * 1024f * 1024f)).coerceAtLeast(1f)
+            storageUsed = ((totalBytes - availBytes) / (1024f * 1024f * 1024f)).coerceAtLeast(0f)
         } catch (_: Throwable) {}
 
-        var volFrac = 0.65f
+        var volFrac = 0f
         var musicActive = false
         var ringerMuted = false
         var micInUse = false
@@ -166,11 +237,51 @@ object DeviceSystemHelper {
             btOn = bm?.adapter?.isEnabled == true
         } catch (_: Throwable) {}
 
-        var wifiOn = true
+        var wifiOn = false
         try {
             val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
             if (wm != null) wifiOn = wm.isWifiEnabled
         } catch (_: Throwable) {}
+
+        var currentHz = 60
+        var maxHz = 60
+        var supportedRates = listOf(60)
+        var resolutionText = "Unavailable"
+        try {
+            val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+            val display: Display? = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
+                ?: if (context is Activity && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    context.display
+                } else {
+                    @Suppress("DEPRECATION")
+                    (context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager)?.defaultDisplay
+                }
+            if (display != null) {
+                val curMode = display.mode
+                currentHz = display.refreshRate.roundToInt().coerceAtLeast(1)
+                val modes = display.supportedModes.orEmpty()
+                if (modes.isNotEmpty()) {
+                    supportedRates = modes.map { it.refreshRate.roundToInt() }.filter { it > 0 }.distinct().sorted()
+                    maxHz = supportedRates.maxOrNull() ?: currentHz
+                } else {
+                    maxHz = currentHz
+                    supportedRates = listOf(currentHz)
+                }
+                val dpi = context.resources.displayMetrics.densityDpi
+                resolutionText = "${curMode.physicalWidth}×${curMode.physicalHeight} (${dpi} dpi)"
+            }
+        } catch (_: Throwable) {}
+
+        val hasNfc = try { NfcAdapter.getDefaultAdapter(context) != null } catch (_: Throwable) { false }
+        var hasStep = false
+        var hasCompass = false
+        try {
+            val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+            hasStep = sm?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null || sm?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null
+            hasCompass = sm?.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD) != null && sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
+        } catch (_: Throwable) {}
+
+        val isSystemApp = (context.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
 
         val brand = Build.MANUFACTURER?.replaceFirstChar { it.uppercase() }.orEmpty()
         val model = Build.MODEL.orEmpty()
@@ -181,6 +292,13 @@ object DeviceSystemHelper {
             isCharging = charging,
             chargingWatts = watts,
             batteryTempC = tempC,
+            batteryHealthEn = healthEn,
+            batteryHealthBn = healthBn,
+            batteryVoltageMv = voltageMv,
+            batteryTech = tech,
+            batteryPlugType = plugType,
+            batteryCycleCount = cycleCount,
+            thermalStatusLabel = thermalLabel,
             ramUsedGb = usedGb,
             ramTotalGb = totalGb,
             storageUsedGb = storageUsed,
@@ -193,9 +311,22 @@ object DeviceSystemHelper {
             netSpeedText = readLiveNetSpeed(),
             isMicInUse = micInUse,
             hasNextAlarm = hasAlarm,
-            deviceModel = fullModel.ifBlank { "BharatOS Flagship" },
-            hardwareName = Build.HARDWARE ?: "Bharat SoC",
-            kernelVersion = (System.getProperty("os.version") ?: "6.12-bharat-gki").take(26)
+            currentRefreshHz = currentHz,
+            maxSupportedRefreshHz = maxHz,
+            supportedRefreshRates = supportedRates,
+            screenResolutionText = resolutionText,
+            androidRelease = Build.VERSION.RELEASE ?: "Android",
+            androidSdkInt = Build.VERSION.SDK_INT,
+            securityPatch = Build.VERSION.SECURITY_PATCH.orEmpty().ifBlank { "Unavailable" },
+            cpuAbi = Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a",
+            cpuCores = Runtime.getRuntime().availableProcessors(),
+            hasNfcHardware = hasNfc,
+            hasStepSensor = hasStep,
+            hasCompassSensor = hasCompass,
+            isPrivilegedSystemApp = isSystemApp,
+            deviceModel = fullModel.ifBlank { "Android Device" },
+            hardwareName = Build.HARDWARE ?: "Unknown SoC",
+            kernelVersion = (System.getProperty("os.version") ?: "Unavailable").take(32)
         )
     }
 
@@ -308,19 +439,45 @@ object DeviceSystemHelper {
         }
     }
 
-    /** Request the phone's highest supported display refresh rate (90Hz / 120Hz / 144Hz) for ultra-silky animations. */
+    /** Request the phone's highest supported display refresh rate (only if hardware supports it). */
     fun requestMaxRefreshRate(activity: Activity) {
+        applyPreferredRefreshRate(activity, -1)
+    }
+
+    /**
+     * Applies user's chosen display refresh rate on the window using real Display.supportedModes:
+     * preferredHz == 0 -> Adaptive system default (modeId 0)
+     * preferredHz == -1 -> Highest supported mode on this hardware panel
+     * preferredHz > 0 -> Exact matching supported mode (or closest supported rate)
+     */
+    fun applyPreferredRefreshRate(activity: Activity, preferredHz: Int) {
         try {
+            val lp = activity.window.attributes
+            if (preferredHz == 0) {
+                if (lp.preferredDisplayModeId != 0) {
+                    lp.preferredDisplayModeId = 0
+                    activity.window.attributes = lp
+                }
+                return
+            }
             val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 activity.display
             } else {
                 @Suppress("DEPRECATION")
                 activity.windowManager.defaultDisplay
             } ?: return
-            val bestMode = display.supportedModes.maxByOrNull { it.refreshRate } ?: return
-            val lp = activity.window.attributes
-            if (lp.preferredDisplayModeId != bestMode.modeId) {
-                lp.preferredDisplayModeId = bestMode.modeId
+            val modes = display.supportedModes.orEmpty()
+            if (modes.isEmpty()) return
+            val curW = display.mode.physicalWidth
+            val curH = display.mode.physicalHeight
+            val sameRes = modes.filter { it.physicalWidth == curW && it.physicalHeight == curH }.ifEmpty { modes.toList() }
+            val targetMode = if (preferredHz < 0) {
+                sameRes.maxByOrNull { it.refreshRate }
+            } else {
+                sameRes.minByOrNull { kotlin.math.abs(it.refreshRate - preferredHz) }
+            } ?: return
+            if (lp.preferredDisplayModeId != targetMode.modeId) {
+                lp.preferredDisplayModeId = targetMode.modeId
                 activity.window.attributes = lp
             }
         } catch (_: Throwable) {}
@@ -604,6 +761,51 @@ object DeviceSystemHelper {
 
     fun openDeveloperSettings(context: Context) {
         launchSystemIntent(context, Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, Settings.ACTION_DEVICE_INFO_SETTINGS)
+    }
+
+    fun openPrivateDnsSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_WIRELESS_SETTINGS, Settings.ACTION_SETTINGS)
+    }
+
+    fun openNfcSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            launchSystemIntent(context, Settings.Panel.ACTION_NFC, Settings.ACTION_NFC_SETTINGS)
+        } else {
+            launchSystemIntent(context, Settings.ACTION_NFC_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
+        }
+    }
+
+    fun openAccessibilitySystemSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_ACCESSIBILITY_SETTINGS, Settings.ACTION_SETTINGS)
+    }
+
+    fun openCaptionSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_CAPTIONING_SETTINGS, Settings.ACTION_ACCESSIBILITY_SETTINGS)
+    }
+
+    fun openLocaleSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_LOCALE_SETTINGS, Settings.ACTION_SETTINGS)
+    }
+
+    fun openUsageAccessSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_USAGE_ACCESS_SETTINGS, Settings.ACTION_SETTINGS)
+    }
+
+    fun openNearbyShare(context: Context) {
+        try {
+            val intent = Intent("com.google.android.gms.nearby.sharing.ACTION_SETTINGS").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Throwable) {
+            try {
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, "Shared from Bharat OS 3.0.1 — Kranti 1857")
+                }
+                context.startActivity(Intent.createChooser(share, "Share Nearby").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Throwable) {}
+        }
     }
 
     fun launchUpiApp(context: Context): Boolean {

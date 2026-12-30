@@ -185,26 +185,66 @@ fun BharatNotificationCenterOverlay(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
+                val historyList by LiveMediaAndNotifBus.notificationHistory.collectAsState()
+                var showHistory by remember { mutableStateOf(false) }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(if (bn) "নোটিফিকেশন সেন্টার" else "Notification Center", color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    if (!listenerActive) {
-                        Text(
-                            text = if (bn) "চালু করুন ›" else "Enable ›",
-                            color = Color(0xFFFF9933),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clickable { LiveMediaAndNotifBus.openListenerSettings(context) }
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (listenerActive && !showHistory && notifications.isNotEmpty()) {
+                            Text(
+                                text = if (bn) "সব মুছুন" else "Clear All",
+                                color = Color(0xFFEF4444),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable { LiveMediaAndNotifBus.clearAllActive() }
+                            )
+                        } else if (showHistory && historyList.isNotEmpty()) {
+                            Text(
+                                text = if (bn) "হিস্ট্রি মুছুন" else "Wipe",
+                                color = Color(0xFFEF4444),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable { LiveMediaAndNotifBus.clearHistory(context) }
+                            )
+                        }
+                        if (!listenerActive) {
+                            Text(
+                                text = if (bn) "চালু করুন ›" else "Enable ›",
+                                color = Color(0xFFFF9933),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable { LiveMediaAndNotifBus.openListenerSettings(context) }
+                            )
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(false to "${if (bn) "সক্রিয়" else "Active"} (${notifications.size})", true to "${if (bn) "হিস্ট্রি" else "History"} (${historyList.size})").forEach { (isHist, lbl) ->
+                        val active = showHistory == isHist
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (active) Color(0xFFFF9933) else Color.White.copy(alpha = 0.1f))
+                                .clickable { showHistory = isHist }
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                        ) {
+                            Text(lbl, color = if (active) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
 
-                if (!listenerActive) {
+                Spacer(modifier = Modifier.height(10.dp))
+
+                val displayedSource = if (showHistory) historyList else notifications
+
+                if (!listenerActive && !showHistory) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -223,18 +263,19 @@ fun BharatNotificationCenterOverlay(
                             textAlign = TextAlign.Center
                         )
                     }
-                } else if (notifications.isEmpty()) {
+                } else if (displayedSource.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(if (bn) "কোনো নতুন নোটিফিকেশন নেই" else "No new notifications", color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
+                        Text(if (showHistory) (if (bn) "হিস্ট্রি খালি আছে" else "Notification history is empty") else (if (bn) "কোনো নতুন নোটিফিকেশন নেই" else "No new notifications"), color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
                     }
                 } else {
                     var snoozedUntil by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
                     var pinnedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+                    var expandedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
                     var snoozeMenuKey by remember { mutableStateOf<String?>(null) }
                     val nowMs = System.currentTimeMillis()
-                    val visibleNotifs = remember(notifications, snoozedUntil, pinnedKeys, nowMs) {
-                        notifications
-                            .filter { (snoozedUntil[it.key] ?: 0L) <= nowMs }
+                    val visibleNotifs = remember(displayedSource, snoozedUntil, pinnedKeys, nowMs, showHistory, config.mutedNotifPackages) {
+                        displayedSource
+                            .filter { showHistory || ((snoozedUntil[it.key] ?: 0L) <= nowMs && it.packageName !in config.mutedNotifPackages) }
                             .sortedByDescending { it.key in pinnedKeys }
                     }
                     LazyColumn(
@@ -242,9 +283,10 @@ fun BharatNotificationCenterOverlay(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(visibleNotifs, key = { it.key }) { item ->
+                        items(visibleNotifs, key = { "${it.key}_${it.postTime}" }) { item ->
                             val timeStr = SimpleDateFormat("HH:mm", Locale.US).format(Date(item.postTime))
                             val isPinned = item.key in pinnedKeys
+                            val isExpanded = item.key in expandedKeys
                             val showSnooze = snoozeMenuKey == item.key
                             Column(
                                 modifier = Modifier
@@ -262,10 +304,14 @@ fun BharatNotificationCenterOverlay(
                                         )
                                     }
                                     .clickable {
-                                        val intent = context.packageManager.getLaunchIntentForPackage(item.packageName)
-                                        if (intent != null) {
-                                            onDismiss()
-                                            context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                                        if (isExpanded) {
+                                            val intent = context.packageManager.getLaunchIntentForPackage(item.packageName)
+                                            if (intent != null) {
+                                                onDismiss()
+                                                context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                                            }
+                                        } else {
+                                            expandedKeys = expandedKeys + item.key
                                         }
                                     }
                                     .padding(14.dp)
@@ -279,22 +325,32 @@ fun BharatNotificationCenterOverlay(
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text(timeStr, color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                                        Icon(
-                                            Icons.Rounded.Snooze,
-                                            contentDescription = "Snooze",
-                                            tint = Color.White.copy(alpha = 0.55f),
-                                            modifier = Modifier.size(15.dp).clickable {
-                                                snoozeMenuKey = if (showSnooze) null else item.key
-                                            }
-                                        )
+                                        if (!showHistory) {
+                                            Icon(
+                                                Icons.Rounded.Snooze,
+                                                contentDescription = "Snooze",
+                                                tint = Color.White.copy(alpha = 0.55f),
+                                                modifier = Modifier.size(15.dp).clickable {
+                                                    snoozeMenuKey = if (showSnooze) null else item.key
+                                                }
+                                            )
+                                            Icon(
+                                                Icons.Rounded.Close,
+                                                contentDescription = "Dismiss",
+                                                tint = Color.White.copy(alpha = 0.6f),
+                                                modifier = Modifier.size(15.dp).clickable {
+                                                    LiveMediaAndNotifBus.dismissNotification(item.key)
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(3.dp))
-                                Text(item.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(item.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = if (isExpanded) 4 else 1, overflow = TextOverflow.Ellipsis)
                                 if (item.text.isNotEmpty()) {
-                                    Text(item.text, color = Color.White.copy(alpha = 0.80f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(item.text, color = Color.White.copy(alpha = 0.80f), fontSize = 12.sp, maxLines = if (isExpanded) 12 else 2, overflow = TextOverflow.Ellipsis)
                                 }
-                                if (showSnooze) {
+                                if (showSnooze && !showHistory) {
                                     Spacer(Modifier.height(8.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Box(
@@ -307,7 +363,7 @@ fun BharatNotificationCenterOverlay(
                                                 }
                                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                                         ) {
-                                            Text(if (bn) "⏰ ১৫ মি. স্নুজ" else "⏰ Snooze 15m", color = Color(0xFFFFB266), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text(if (bn) "⏰ ১৫ মি." else "⏰ 15m", color = Color(0xFFFFB266), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                         }
                                         Box(
                                             modifier = Modifier
@@ -319,7 +375,7 @@ fun BharatNotificationCenterOverlay(
                                                 }
                                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                                         ) {
-                                            Text(if (bn) "⏰ ১ ঘণ্টা" else "⏰ Snooze 1h", color = Color(0xFF7DD3FC), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text(if (bn) "⏰ ১ ঘণ্টা" else "⏰ 1h", color = Color(0xFF7DD3FC), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                         }
                                         Box(
                                             modifier = Modifier

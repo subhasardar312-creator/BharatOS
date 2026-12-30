@@ -55,8 +55,18 @@ object LiveMediaAndNotifBus {
     private val _liveActivity = MutableStateFlow<LiveActivityBanner?>(null)
     val liveActivity: StateFlow<LiveActivityBanner?> = _liveActivity
 
+    private val _notificationHistory = MutableStateFlow<List<LiveNotificationItem>>(emptyList())
+    val notificationHistory: StateFlow<List<LiveNotificationItem>> = _notificationHistory
+
     @Volatile
     private var activeController: MediaController? = null
+
+    @Volatile
+    private var serviceRef: java.lang.ref.WeakReference<BharatNotificationListenerService>? = null
+
+    fun attachService(service: BharatNotificationListenerService?) {
+        serviceRef = if (service != null) java.lang.ref.WeakReference(service) else null
+    }
 
     fun updateMedia(controller: MediaController?, state: LiveMediaState) {
         activeController = controller
@@ -65,6 +75,80 @@ object LiveMediaAndNotifBus {
 
     fun updateNotifications(items: List<LiveNotificationItem>) {
         _notifications.value = items
+    }
+
+    fun recordHistoryItem(context: Context, item: LiveNotificationItem) {
+        val current = _notificationHistory.value.filterNot { it.key == item.key && it.postTime == item.postTime }
+        val updated = (listOf(item) + current).take(40)
+        _notificationHistory.value = updated
+        runCatching {
+            val arr = org.json.JSONArray()
+            updated.forEach { n ->
+                arr.put(
+                    org.json.JSONObject()
+                        .put("key", n.key)
+                        .put("pkg", n.packageName)
+                        .put("app", n.appName)
+                        .put("title", n.title)
+                        .put("text", n.text)
+                        .put("time", n.postTime)
+                )
+            }
+            context.getSharedPreferences("bharatos_notif_history", Context.MODE_PRIVATE)
+                .edit()
+                .putString("history_json", arr.toString())
+                .apply()
+        }
+    }
+
+    fun loadHistoryIfNeeded(context: Context) {
+        if (_notificationHistory.value.isNotEmpty()) return
+        runCatching {
+            val raw = context.getSharedPreferences("bharatos_notif_history", Context.MODE_PRIVATE)
+                .getString("history_json", null) ?: return
+            val arr = org.json.JSONArray(raw)
+            val list = (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                LiveNotificationItem(
+                    key = o.optString("key"),
+                    packageName = o.optString("pkg"),
+                    appName = o.optString("app"),
+                    title = o.optString("title"),
+                    text = o.optString("text"),
+                    postTime = o.optLong("time")
+                )
+            }
+            _notificationHistory.value = list
+        }
+    }
+
+    fun clearHistory(context: Context) {
+        _notificationHistory.value = emptyList()
+        context.getSharedPreferences("bharatos_notif_history", Context.MODE_PRIVATE)
+            .edit()
+            .remove("history_json")
+            .apply()
+    }
+
+    fun dismissNotification(key: String): Boolean {
+        return try {
+            serviceRef?.get()?.cancelNotification(key)
+            _notifications.value = _notifications.value.filterNot { it.key == key }
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun clearAllActive(): Boolean {
+        return try {
+            val svc = serviceRef?.get() ?: return false
+            svc.cancelAllNotifications()
+            _notifications.value = emptyList()
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     fun updateLiveActivity(banner: LiveActivityBanner?) {
@@ -141,6 +225,8 @@ class BharatNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        LiveMediaAndNotifBus.attachService(this)
+        LiveMediaAndNotifBus.loadHistoryIfNeeded(applicationContext)
         try {
             sessionManager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
             val comp = ComponentName(this, BharatNotificationListenerService::class.java)
@@ -152,6 +238,7 @@ class BharatNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
+        LiveMediaAndNotifBus.attachService(null)
         try {
             sessionManager?.removeOnActiveSessionsChangedListener(sessionsListener)
         } catch (_: Throwable) {}
@@ -159,6 +246,30 @@ class BharatNotificationListenerService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         super.onNotificationPosted(sbn)
+        if (sbn != null && sbn.packageName != packageName && !sbn.isOngoing) {
+            runCatching {
+                val extras = sbn.notification?.extras ?: return@runCatching
+                val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+                val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+                if (title.isNotEmpty() || text.isNotEmpty()) {
+                    val pm = packageManager
+                    val appLabel = try {
+                        pm.getApplicationLabel(pm.getApplicationInfo(sbn.packageName, 0)).toString()
+                    } catch (_: Throwable) { sbn.packageName.substringAfterLast('.') }
+                    LiveMediaAndNotifBus.recordHistoryItem(
+                        applicationContext,
+                        LiveNotificationItem(
+                            key = sbn.key,
+                            packageName = sbn.packageName,
+                            appName = appLabel,
+                            title = title.ifEmpty { appLabel },
+                            text = text,
+                            postTime = sbn.postTime
+                        )
+                    )
+                }
+            }
+        }
         refreshActiveNotifications()
         refreshMedia()
     }

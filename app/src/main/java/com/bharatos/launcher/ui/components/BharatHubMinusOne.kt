@@ -56,7 +56,7 @@ private val CRICKET_HEADLINES = listOf(
 private val NEWS_HEADLINES = listOf(
     HubHeadline("INDIA", "ISRO Gaganyaan Orbital Milestones", "ইসরো গগনযান মিশনে নতুন সাফল্য", "Indigenous crew module tests complete", "https://www.isro.gov.in"),
     HubHeadline("TECH", "UPI Crosses 18 Billion Monthly Txns", "ইউপিআই-তে মাসে ১৮ বিলিয়ন লেনদেন", "Instant offline UPI Lite X expanding nationwide", "https://www.npci.org.in"),
-    HubHeadline("AI", "Made-in-India Mobile OS Innovation", "মেড-ইন-ইন্ডিয়া মোবাইল ওএস বিপ্লব", "BharatOS 2.0 Tiranga Edition • Android 17 Ready", "https://news.google.com/topstories?hl=en-IN&gl=IN&ceid=IN:en")
+    HubHeadline("AI", "Made-in-India Mobile OS Innovation", "মেড-ইন-ইন্ডিয়া মোবাইল ওএস বিপ্লব", "Bharat OS 3.0.1 Kranti 1857 • Android SDK 26–35", "https://news.google.com/topstories?hl=en-IN&gl=IN&ceid=IN:en")
 )
 
 /**

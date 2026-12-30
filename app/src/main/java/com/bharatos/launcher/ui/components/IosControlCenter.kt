@@ -96,6 +96,7 @@ fun IosControlCenterOverlay(
     onOpenRecorder: () -> Unit = {},
     onSetTorchLevel: (Int) -> Unit = {},
     onToggleAutoBrightness: () -> Unit = {},
+    onOpenAiAssistant: () -> Unit = {},
     onUpdateConfig: (LauncherConfig) -> Unit,
     onRefreshMetrics: () -> Unit,
     onDismiss: () -> Unit
@@ -108,23 +109,17 @@ fun IosControlCenterOverlay(
     var inlinePopup by remember { mutableStateOf(CcInlinePopup.NONE) }
     var feedbackBanner by remember { mutableStateOf<String?>(null) }
 
-    // Live hardware states (stay reactive in-place without leaving Control Center!)
+    // Live hardware states (100% real reads — no fake virtual overrides!)
     var wifiOn by remember(metrics.isWifiOn) { mutableStateOf(metrics.isWifiOn) }
     var btOn by remember(metrics.isBluetoothOn) { mutableStateOf(metrics.isBluetoothOn) }
     var mobileDataOn by remember { mutableStateOf(BharatSystemBridge.isMobileDataOn(context)) }
     var airplaneOn by remember { mutableStateOf(BharatSystemBridge.isAirplaneOn(context)) }
-    var hotspotOn by remember { mutableStateOf(BharatSystemBridge.isHotspotOn()) }
+    var hotspotOn by remember { mutableStateOf(BharatSystemBridge.isHotspotOn(context)) }
     var locationOn by remember { mutableStateOf(BharatSystemBridge.isLocationOn(context)) }
     var powerSaverOn by remember { mutableStateOf(BharatSystemBridge.isPowerSaverOn(context)) }
     var nfcOn by remember { mutableStateOf(BharatSystemBridge.isNfcOn(context)) }
     var dndOn by remember(metrics.isRingerMuted) { mutableStateOf(BharatSystemBridge.isDndOn(context) || metrics.isRingerMuted) }
     var screenRecActive by remember { mutableStateOf(false) }
-
-    // HyperOS Smart Home quick states
-    var homeLightOn by remember { mutableStateOf(true) }
-    var homeAcOn by remember { mutableStateOf(false) }
-    var homeFanOn by remember { mutableStateOf(true) }
-    var homeTvOn by remember { mutableStateOf(false) }
 
     val playing = if (liveMedia.hasActiveSession) liveMedia.isPlaying else metrics.isMusicActive
 
@@ -384,7 +379,7 @@ fun IosControlCenterOverlay(
                             Switch(checked = config.ccShowMedia, onCheckedChange = { onUpdateConfig(config.copy(ccShowMedia = it)) })
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (bn) "HyperOS স্মার্ট হোম কন্ট্রোল" else "HyperOS Smart Home Card", color = Color.White, fontSize = 12.sp)
+                            Text(if (bn) "কানেক্টেড ডিভাইস ও কাস্ট কার্ড" else "Connected Devices & Cast Card", color = Color.White, fontSize = 12.sp)
                             Switch(checked = config.ccShowSmartHome, onCheckedChange = { onUpdateConfig(config.copy(ccShowSmartHome = it)) })
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -973,20 +968,54 @@ fun IosControlCenterOverlay(
                                                 onOpenNativeCamera()
                                             }
                                             ControlShortcut.BATTERY_SHARE -> {
-                                                val next = !config.batteryShareEnabled
-                                                onUpdateConfig(config.copy(batteryShareEnabled = next))
                                                 showFeedback(
-                                                    if (next) "⚡ ব্যাটারি শেয়ার (রিভার্স চার্জিং) প্রস্তুত" else "ব্যাটারি শেয়ার বন্ধ হয়েছে",
-                                                    if (next) "⚡ Wireless Battery Share Ready" else "Battery Share OFF"
+                                                    "ব্যাটারি শেয়ার আনঅ্যাভেইলেবল (OEM হার্ডওয়্যার ও প্রিভিলেজড HAL প্রয়োজন)",
+                                                    "Wireless Battery Share unavailable on this device"
                                                 )
                                             }
                                             ControlShortcut.RAM_CLEANER -> {
                                                 val freedKb = BharatSystemBridge.cleanJunkCacheKb(context)
                                                 onRefreshMetrics()
                                                 showFeedback(
-                                                    "🚀 RAM বুস্ট ও ${freedKb} KB ক্যাশ ক্লিন হয়েছে!",
-                                                    "🚀 RAM Boosted & ${freedKb} KB Freed!"
+                                                    if (freedKb > 0) "🚀 ${freedKb} KB ক্যাশ ক্লিন হয়েছে!" else "🚀 ক্যাশ পরিষ্কার আছে (0 KB)",
+                                                    if (freedKb > 0) "🚀 Freed ${freedKb} KB cache!" else "🚀 Cache already clean (0 KB)"
                                                 )
+                                            }
+                                            ControlShortcut.VPN -> {
+                                                onDismiss()
+                                                DeviceSystemHelper.openVpnSettings(context)
+                                            }
+                                            ControlShortcut.PRIVATE_DNS -> {
+                                                onDismiss()
+                                                DeviceSystemHelper.openPrivateDnsSettings(context)
+                                            }
+                                            ControlShortcut.READING_MODE -> {
+                                                val next = if (config.displayColorProfile == 2) 0 else 2
+                                                onUpdateConfig(config.copy(displayColorProfile = next))
+                                                showFeedback(
+                                                    if (next == 2) "📖 রিডিং মোড চালু" else "রিডিং মোড বন্ধ",
+                                                    if (next == 2) "📖 Reading Mode ON" else "Reading Mode OFF"
+                                                )
+                                            }
+                                            ControlShortcut.REFRESH_RATE -> {
+                                                val rates = (listOf(0) + metrics.supportedRefreshRates).distinct()
+                                                val curIdx = rates.indexOf(config.preferredRefreshRateHz).takeIf { it >= 0 } ?: 0
+                                                val nextHz = rates[(curIdx + 1) % rates.size]
+                                                onUpdateConfig(config.copy(preferredRefreshRateHz = nextHz))
+                                                val label = if (nextHz == 0) "Adaptive" else "${nextHz}Hz"
+                                                showFeedback("⚡ ডিসপ্লে: $label", "⚡ Display: $label")
+                                            }
+                                            ControlShortcut.ACCESSIBILITY -> {
+                                                onDismiss()
+                                                DeviceSystemHelper.openAccessibilitySystemSettings(context)
+                                            }
+                                            ControlShortcut.NEARBY_SHARE -> {
+                                                onDismiss()
+                                                DeviceSystemHelper.openNearbyShare(context)
+                                            }
+                                            ControlShortcut.AI_ASSISTANT -> {
+                                                onDismiss()
+                                                onOpenAiAssistant()
                                             }
                                             ControlShortcut.LOCK_SCREEN -> { onDismiss(); onOpenLockScreen() }
                                             ControlShortcut.HIDDEN_VAULT -> { onDismiss(); onOpenHiddenVault() }
@@ -998,7 +1027,7 @@ fun IosControlCenterOverlay(
                     }
                 }
 
-                // ================= HYPEROS SMART HOME CONTROLS CARD =================
+                // ================= REAL CONNECTED DEVICES, CAST & MEDIA ROUTING CARD =================
                 if (config.ccShowSmartHome) {
                     Column(
                         modifier = Modifier
@@ -1011,32 +1040,35 @@ fun IosControlCenterOverlay(
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Rounded.Home, null, tint = Color(0xFFFF9933), modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.DevicesOther, null, tint = Color(0xFFFF9933), modifier = Modifier.size(16.dp))
                                 Text(
-                                    if (bn) "HyperOS স্মার্ট হোম" else "HyperOS Smart Home",
+                                    if (bn) "কানেক্টেড ডিভাইস ও কাস্ট" else "Connected Devices & Cast",
                                     color = Color.White,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                            Text("Bharat IoT", color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                            Text("System API", color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SmartHomePill(Icons.Rounded.Lightbulb, if (bn) "লাইট" else "Light", homeLightOn, Color(0xFFFFD60A), Modifier.weight(1f)) {
-                                homeLightOn = !homeLightOn
-                                showFeedback(if (homeLightOn) "💡 লাইট ON" else "💡 লাইট OFF", if (homeLightOn) "💡 Smart Light ON" else "💡 Smart Light OFF")
+                            SmartHomePill(Icons.AutoMirrored.Rounded.VolumeUp, if (bn) "আউটপুট" else "Audio Out", true, Color(0xFF34D399), Modifier.weight(1f)) {
+                                onDismiss(); DeviceSystemHelper.openVolumePanel(context)
                             }
-                            SmartHomePill(Icons.Rounded.AcUnit, "AC 24°", homeAcOn, Color(0xFF38BDF8), Modifier.weight(1f)) {
-                                homeAcOn = !homeAcOn
-                                showFeedback(if (homeAcOn) "❄️ AC চালু (24°C)" else "❄️ AC বন্ধ", if (homeAcOn) "❄️ AC ON (24°C)" else "❄️ AC OFF")
+                            SmartHomePill(Icons.Rounded.Cast, if (bn) "কাস্ট" else "Cast", false, Color(0xFF38BDF8), Modifier.weight(1f)) {
+                                onDismiss(); DeviceSystemHelper.openCastSettings(context)
                             }
-                            SmartHomePill(Icons.Rounded.Air, if (bn) "ফ্যান" else "Fan", homeFanOn, Color(0xFF34D399), Modifier.weight(1f)) {
-                                homeFanOn = !homeFanOn
-                                showFeedback(if (homeFanOn) "🌀 সিলিং ফ্যান ON" else "🌀 ফ্যান OFF", if (homeFanOn) "🌀 Smart Fan ON" else "🌀 Smart Fan OFF")
+                            SmartHomePill(Icons.Rounded.Share, if (bn) "শেয়ার" else "Nearby", false, Color(0xFFFFD60A), Modifier.weight(1f)) {
+                                onDismiss(); DeviceSystemHelper.openNearbyShare(context)
                             }
-                            SmartHomePill(Icons.Rounded.Tv, "TV", homeTvOn, IosPurple, Modifier.weight(1f)) {
-                                homeTvOn = !homeTvOn
-                                showFeedback(if (homeTvOn) "📺 স্মার্ট TV ON" else "📺 TV OFF", if (homeTvOn) "📺 Smart TV ON" else "📺 Smart TV OFF")
+                            SmartHomePill(Icons.Rounded.Home, "IoT App", false, IosPurple, Modifier.weight(1f)) {
+                                val iotPkgs = listOf("com.google.android.apps.chromecast.app", "com.samsung.android.oneconnect", "com.xiaomi.smarthome")
+                                val launch = iotPkgs.firstNotNullOfOrNull { context.packageManager.getLaunchIntentForPackage(it) }
+                                if (launch != null) {
+                                    onDismiss()
+                                    context.startActivity(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                                } else {
+                                    showFeedback("কোনো স্মার্ট হোম অ্যাপ ইনস্টল নেই (Unavailable)", "No Smart Home provider installed (Unavailable)")
+                                }
                             }
                         }
                     }
@@ -1101,32 +1133,47 @@ fun IosControlCenterOverlay(
                                 }
                                 Icon(Icons.Rounded.Close, null, tint = Color.White, modifier = Modifier.clickable { inlinePopup = CcInlinePopup.NONE })
                             }
-                            networks.forEach { net ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(if (net.isConnected) Color(0x330A84FF) else Color.White.copy(alpha = 0.08f))
-                                        .clickable {
-                                            showFeedback("📶 ${net.ssid}-এ কানেক্ট হচ্ছে...", "📶 Connecting to ${net.ssid}...")
-                                            inlinePopup = CcInlinePopup.NONE
+                            if (networks.isEmpty()) {
+                                val hasLoc = BharatSystemBridge.hasFineLocationPermission(context)
+                                Text(
+                                    text = if (!hasLoc) {
+                                        if (bn) "আশেপাশের Wi-Fi স্ক্যান করতে Location পারমিশন প্রয়োজন। নিচে সিস্টেম Wi-Fi শিট খুলুন।"
+                                        else "Location permission is required by Android to scan nearby Wi-Fi SSIDs. Use the System Internet Sheet below."
+                                    } else {
+                                        if (bn) "কোনো Wi-Fi নেটওয়ার্ক পাওয়া যায়নি (বা Wi-Fi বন্ধ আছে)।"
+                                        else "No Wi-Fi networks detected (Wi-Fi may be off)."
+                                    },
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    fontSize = 12.sp
+                                )
+                            } else {
+                                networks.forEach { net ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(if (net.isConnected) Color(0x330A84FF) else Color.White.copy(alpha = 0.08f))
+                                            .clickable {
+                                                inlinePopup = CcInlinePopup.NONE
+                                                DeviceSystemHelper.openInternetPanel(context)
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Icon(Icons.Rounded.Wifi, null, tint = if (net.isConnected) IosBlue else Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+                                            Column {
+                                                Text(net.ssid, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    if (net.isConnected) (if (bn) "কানেক্টেড" else "Connected") else if (net.isSecured) "WPA/WPA2/WPA3" else "Open",
+                                                    color = if (net.isConnected) IosGreen else Color.White.copy(alpha = 0.55f),
+                                                    fontSize = 10.sp
+                                                )
+                                            }
                                         }
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Icon(Icons.Rounded.Wifi, null, tint = if (net.isConnected) IosBlue else Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
-                                        Column {
-                                            Text(net.ssid, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                            Text(
-                                                if (net.isConnected) (if (bn) "কানেক্টেড • ৫জি" else "Connected • Fast") else if (net.isSecured) "WPA2/WPA3" else "Open",
-                                                color = if (net.isConnected) IosGreen else Color.White.copy(alpha = 0.55f),
-                                                fontSize = 10.sp
-                                            )
-                                        }
+                                        Text("▮".repeat(net.signalLevel), color = IosBlue, fontSize = 12.sp)
                                     }
-                                    Text("▮".repeat(net.signalLevel), color = IosBlue, fontSize = 12.sp)
                                 }
                             }
                             Box(
@@ -1150,13 +1197,13 @@ fun IosControlCenterOverlay(
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Icon(Icons.Rounded.Bluetooth, null, tint = IosBlue)
-                                    Text(if (bn) "পেয়ার করা ব্লুটুথ ডিভাইস" else "Paired Bluetooth Devices", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                    Text(if (bn) "পেয়ার করা ব্লুটুথ ডিভাইস" else "Paired Bluetooth Devices", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Icon(Icons.Rounded.Close, null, tint = Color.White, modifier = Modifier.clickable { inlinePopup = CcInlinePopup.NONE })
                             }
                             if (devices.isEmpty()) {
                                 Text(
-                                    if (bn) "কোনো পেয়ার করা ব্লুটুথ ডিভাইস পাওয়া যায়নি (বা পারমিশন দিন)।" else "No paired Bluetooth devices found yet.",
+                                    if (bn) "কোনো পেয়ার করা ব্লুটুথ ডিভাইস পাওয়া যায়নি (বা পারমিশন দিন)।" else "No paired Bluetooth devices found yet.",
                                     color = Color.White.copy(alpha = 0.65f),
                                     fontSize = 12.sp
                                 )
@@ -1168,8 +1215,8 @@ fun IosControlCenterOverlay(
                                             .clip(RoundedCornerShape(16.dp))
                                             .background(Color.White.copy(alpha = 0.09f))
                                             .clickable {
-                                                showFeedback("🎧 ${dev.name} কানেক্ট করা হচ্ছে...", "🎧 Connecting ${dev.name}...")
                                                 inlinePopup = CcInlinePopup.NONE
+                                                DeviceSystemHelper.openBluetoothSettings(context)
                                             }
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1182,7 +1229,7 @@ fun IosControlCenterOverlay(
                                                 Text(dev.address, color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                                             }
                                         }
-                                        Text(if (bn) "পেয়ার্ড" else "Paired", color = IosGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        Text(if (bn) "পেয়ার্ড" else "Paired", color = IosGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -1198,7 +1245,7 @@ fun IosControlCenterOverlay(
                                     .padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(if (bn) "নতুন ডিভাইস পেয়ার করুন" else "Pair New Bluetooth Device", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(if (bn) "নতুন ডিভাইস পেয়ার করুন" else "Pair New Bluetooth Device", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
 
@@ -1307,10 +1354,17 @@ private fun shortcutVisual(
         ControlShortcut.NFC -> ShortcutStyle(Icons.Rounded.Nfc, nfcOn, IosBlue, Color.White)
         ControlShortcut.GAME_MODE -> ShortcutStyle(Icons.Rounded.SportsEsports, gameModeOn, Color(0xFF22C55E), Color.Black)
         ControlShortcut.QR_SCANNER -> ShortcutStyle(Icons.Rounded.QrCodeScanner, false, Color(0xFFD4AF37), Color.Black)
-        ControlShortcut.BATTERY_SHARE -> ShortcutStyle(Icons.Rounded.BatteryChargingFull, batteryShareOn, Color(0xFF10B981), Color.Black)
+        ControlShortcut.BATTERY_SHARE -> ShortcutStyle(Icons.Rounded.BatteryChargingFull, false, Color(0xFF64748B), Color.White)
         ControlShortcut.RAM_CLEANER -> ShortcutStyle(Icons.Rounded.CleaningServices, false, Color(0xFF38BDF8), Color.Black)
         ControlShortcut.LOCK_SCREEN -> ShortcutStyle(Icons.Rounded.Fingerprint, false, Color.White, Color.Black)
         ControlShortcut.HIDDEN_VAULT -> ShortcutStyle(Icons.Rounded.VisibilityOff, false, IosIndigo, Color.White)
+        ControlShortcut.VPN -> ShortcutStyle(Icons.Rounded.VpnKey, false, Color(0xFF8B5CF6), Color.White)
+        ControlShortcut.PRIVATE_DNS -> ShortcutStyle(Icons.Rounded.Dns, false, Color(0xFF06B6D4), Color.Black)
+        ControlShortcut.READING_MODE -> ShortcutStyle(Icons.Rounded.MenuBook, false, IosOrange, Color.Black)
+        ControlShortcut.REFRESH_RATE -> ShortcutStyle(Icons.Rounded.Speed, false, Color(0xFF34D399), Color.Black)
+        ControlShortcut.ACCESSIBILITY -> ShortcutStyle(Icons.Rounded.AccessibilityNew, false, Color(0xFF10B981), Color.Black)
+        ControlShortcut.NEARBY_SHARE -> ShortcutStyle(Icons.Rounded.Share, false, Color(0xFFFFD60A), Color.Black)
+        ControlShortcut.AI_ASSISTANT -> ShortcutStyle(Icons.Rounded.AutoAwesome, false, Color(0xFFFF9933), Color.Black)
     }
 }
 

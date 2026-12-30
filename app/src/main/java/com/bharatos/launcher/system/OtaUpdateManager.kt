@@ -129,15 +129,15 @@ object OtaUpdateManager {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode.toInt()
             else @Suppress("DEPRECATION") pi.versionCode
         } catch (_: Throwable) {
-            19
+            20
         }
     }
 
     fun currentVersionName(context: Context): String {
         return try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "3.0-Kranti1857"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "3.0.1-Kranti1857"
         } catch (_: Throwable) {
-            "3.0-Kranti1857"
+            "3.0.1-Kranti1857"
         }
     }
 
@@ -149,7 +149,7 @@ object OtaUpdateManager {
                 readTimeout = readTimeoutMs
                 requestMethod = "GET"
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "BharatOS-OTA/3.0-Kranti1857")
+                setRequestProperty("User-Agent", "BharatOS-OTA/3.0.1-Kranti1857")
                 setRequestProperty("Cache-Control", "no-cache")
             }
             val code = conn.responseCode
@@ -172,7 +172,7 @@ object OtaUpdateManager {
                 OtaReleaseInfo(
                     versionCode = currentCode,
                     versionName = currentVersionName(context),
-                    changelog = "Bharat OS 3.0 • Kranti 1857 Edition — All system modules up to date.",
+                    changelog = "Bharat OS 3.0.1 • Kranti 1857 Edition — All system modules up to date.",
                     apkUrl = "",
                     releaseDate = "Dec 2026",
                     isUpdateAvailable = false

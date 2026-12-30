@@ -68,6 +68,7 @@ object BharatBackgroundAudioEngine {
                 start()
                 setOnCompletionListener { BharatBackgroundAudioEngine.isPlaying = false }
             }
+            com.bharatos.launcher.system.BharatAudioEffectsEngine.attachToSession(context, mp.audioSessionId)
             player = mp
             currentTrack = track
             durationMs = mp.duration.toLong().coerceAtLeast(1L)
@@ -261,6 +262,32 @@ fun BharatMediaPlayerApp(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(fmtDur(BharatBackgroundAudioEngine.positionMs), color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                     Text(fmtDur(BharatBackgroundAudioEngine.durationMs), color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                }
+                var eqPresetLbl by remember {
+                    mutableStateOf(
+                        com.bharatos.launcher.system.BharatAudioEffectsEngine.getPresetNames()
+                            .getOrElse(com.bharatos.launcher.system.BharatAudioEffectsEngine.getSelectedPresetIndex(context)) { "Normal" }
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (com.bharatos.launcher.system.BharatAudioEffectsEngine.isAttached) "EQ: $eqPresetLbl (DSP Active)" else com.bharatos.launcher.system.BharatAudioEffectsEngine.statusMessage,
+                        color = Color(0xFFD4AF37),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = if (bn) "প্রিসেট বদলান ›" else "Next EQ ›",
+                        color = Color(0xFF38BDF8),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            eqPresetLbl = com.bharatos.launcher.system.BharatAudioEffectsEngine.cyclePreset(context)
+                        }.padding(start = 8.dp)
+                    )
                 }
             }
         }

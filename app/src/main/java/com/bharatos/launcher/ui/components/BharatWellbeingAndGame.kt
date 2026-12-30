@@ -96,7 +96,17 @@ object DailyUsageTracker {
 
     fun getTotalScreenMinutes(context: Context): Int {
         ensureToday(context)
-        return prefs(context).getInt("total_screen_min", 14)
+        val local = prefs(context).getInt("total_screen_min", 0)
+        if (local > 0) return local
+        return runCatching {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? android.app.usage.UsageStatsManager ?: return@runCatching 0
+            val cal = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0)
+            }
+            val stats = usm.queryUsageStats(android.app.usage.UsageStatsManager.INTERVAL_DAILY, cal.timeInMillis, System.currentTimeMillis())
+            val totalMs = stats.orEmpty().sumOf { it.totalTimeInForeground }
+            (totalMs / 60_000L).toInt()
+        }.getOrDefault(0)
     }
 
     fun getBonusMinutes(context: Context, packageName: String): Int {
@@ -131,13 +141,13 @@ object DailyUsageTracker {
 
     fun getSteps(context: Context): Int {
         ensureToday(context)
-        return prefs(context).getInt("daily_steps", 2480)
+        return prefs(context).getInt("daily_steps", 0)
     }
 
     fun addSteps(context: Context, delta: Int) {
         ensureToday(context)
         val p = prefs(context)
-        p.edit().putInt("daily_steps", (p.getInt("daily_steps", 2480) + delta).coerceAtLeast(0)).apply()
+        p.edit().putInt("daily_steps", (p.getInt("daily_steps", 0) + delta).coerceAtLeast(0)).apply()
     }
 }
 
@@ -296,6 +306,18 @@ fun BharatGameModeHud(
     var liveFps by remember { mutableIntStateOf(60) }
     var offsetX by remember { mutableFloatStateOf(24f) }
     var offsetY by remember { mutableFloatStateOf(160f) }
+    var livePingMs by remember { mutableIntStateOf(-2) }
+    var activeEqPreset by remember { mutableStateOf(com.bharatos.launcher.system.BharatAudioEffectsEngine.getPresetNames().getOrElse(com.bharatos.launcher.system.BharatAudioEffectsEngine.getSelectedPresetIndex(context)) { "Normal" }) }
+    val bypassSupported = remember { com.bharatos.launcher.system.BharatSystemBridge.isBypassChargingSupported() }
+
+    LaunchedEffect(active) {
+        if (active) {
+            while (true) {
+                livePingMs = com.bharatos.launcher.system.BharatAudioEffectsEngine.measureNetworkLatencyMs()
+                kotlinx.coroutines.delay(5000L)
+            }
+        }
+    }
 
     // Live Choreographer FPS monitor while Game Mode is active
     DisposableEffect(active) {
@@ -331,8 +353,6 @@ fun BharatGameModeHud(
             else -> Color(0xFFFF9933)
         }
         val ramPct = ((metrics.ramUsedGb / metrics.ramTotalGb.coerceAtLeast(1f)) * 100).roundToInt()
-        val voiceLabels = listOf("Off", "Deep", "Robot", "Anime", "Squad")
-        val curVoice = voiceLabels.getOrElse(config.gameVoiceChangerIdx) { "Off" }
 
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -375,12 +395,22 @@ fun BharatGameModeHud(
                         fontFamily = FontFamily.Monospace
                     )
                     Text(
+                        text = when (livePingMs) {
+                            -2 -> "..."
+                            -1 -> "Off"
+                            else -> "${livePingMs}ms"
+                        },
+                        color = if (livePingMs in 1..60) Color(0xFF34D399) else if (livePingMs > 60) Color(0xFFFF9933) else Color(0xFF94A3B8),
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
                         text = String.format("%.1f°C", metrics.batteryTempC),
                         color = if (metrics.batteryTempC >= 40f) Color(0xFFEF4444) else Color.White.copy(alpha = 0.8f),
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
                     )
-                    if (config.gameBypassCharging) {
+                    if (bypassSupported && config.gameBypassCharging) {
                         Text("⚡BP", color = Color(0xFF34D399), fontSize = 10.sp, fontWeight = FontWeight.Black)
                     }
                     Icon(
@@ -394,7 +424,7 @@ fun BharatGameModeHud(
                 if (expanded) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "${if (bn) "XOS প্রো গেম স্পেস" else "Pro Game Assistant"} • ${gameTitle.ifBlank { "Turbo" }} • RAM $ramPct%",
+                        text = "${if (bn) "ভারত গেম স্পেস" else "Bharat Game Space"} • ${gameTitle.ifBlank { "Monitor" }} • RAM $ramPct%",
                         color = Color.White.copy(alpha = 0.72f),
                         fontSize = 10.sp
                     )
@@ -421,34 +451,35 @@ fun BharatGameModeHud(
                             System.gc()
                             BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
                             onRamBoost()
-                            Toast.makeText(context, if (bn) "গেম RAM বুস্ট ও ক্যাশ ক্লিয়ার হয়েছে" else "Game RAM Boosted & Cache Cleared", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, if (bn) "গেম RAM বুস্ট ও ক্যাশ ক্লিয়ার হয়েছে" else "Game RAM Boosted & Cache Cleared", Toast.LENGTH_SHORT).show()
                         }
                         GameHudBtn(
-                            icon = Icons.Rounded.RecordVoiceOver,
-                            label = if (bn) "ভয়েস:$curVoice" else "Voice:$curVoice",
-                            active = config.gameVoiceChangerIdx > 0,
+                            icon = Icons.Rounded.GraphicEq,
+                            label = "EQ:${activeEqPreset.take(4)}",
+                            active = com.bharatos.launcher.system.BharatAudioEffectsEngine.isEnabled(context),
                             activeColor = Color(0xFFA855F7)
                         ) {
-                            val next = (config.gameVoiceChangerIdx + 1) % voiceLabels.size
-                            onUpdateConfig(config.copy(gameVoiceChangerIdx = next))
+                            activeEqPreset = com.bharatos.launcher.system.BharatAudioEffectsEngine.cyclePreset(context)
                             BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
-                            Toast.makeText(context, if (bn) "🎙️ গেম ভয়েস চেঞ্জার: ${voiceLabels[next]}" else "🎙️ Game Voice Changer: ${voiceLabels[next]}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "🎧 Audio EQ Preset: $activeEqPreset", Toast.LENGTH_SHORT).show()
                         }
                         GameHudBtn(
                             icon = Icons.Rounded.ElectricBolt,
                             label = if (bn) "বাইপাস" else "Bypass",
-                            active = config.gameBypassCharging,
+                            active = bypassSupported && config.gameBypassCharging,
                             activeColor = Color(0xFF38BDF8)
                         ) {
-                            val next = !config.gameBypassCharging
-                            onUpdateConfig(config.copy(gameBypassCharging = next))
-                            BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
-                            Toast.makeText(
-                                context,
-                                if (next) (if (bn) "⚡ বাইপাস চার্জিং থার্মাল গার্ড ON (ব্যাটারি হিট কমাবে)" else "⚡ Bypass Charging Thermal Guard ON")
-                                else (if (bn) "বাইপাস চার্জিং OFF" else "Bypass Charging OFF"),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            if (!bypassSupported) {
+                                Toast.makeText(
+                                    context,
+                                    if (bn) "বাইপাস চার্জিং আনঅ্যাভেইলেবল (প্রিভিলেজড কার্নেল HAL প্রয়োজন)" else "Bypass Charging unavailable (requires privileged kernel HAL)",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            } else {
+                                val next = !config.gameBypassCharging
+                                onUpdateConfig(config.copy(gameBypassCharging = next))
+                                BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                            }
                         }
                         GameHudBtn(
                             icon = Icons.Rounded.Screenshot,

@@ -396,18 +396,30 @@ private data class OfflineSettingMatch(
 )
 
 private val OFFLINE_SETTINGS_INDEX = listOf(
-    OfflineSettingMatch("Wi-Fi & Hotspot", "ওয়াইফাই ও হটস্পট", listOf("wifi", "hotspot", "network", "internet", "bluetooth", "5g"), "wifi", Icons.Rounded.Wifi),
-    OfflineSettingMatch("Display & Dark Mode", "ডিসপ্লে, ১২0Hz ও ডার্ক মোড", listOf("dark", "display", "120hz", "eye", "brightness", "font", "speed", "animation"), "display", Icons.Rounded.DarkMode),
-    OfflineSettingMatch("Liquid Glass Studio", "লিকুইড গ্লাস ও থিম", listOf("glass", "liquid", "blur", "opacity", "theme", "accent"), "liquid_glass", Icons.Rounded.AutoAwesome),
-    OfflineSettingMatch("App Icon Studio", "অ্যাপ আইকন ও শেপ", listOf("icon", "shape", "size", "grid", "monochrome", "nothing"), "icons", Icons.Rounded.Apps),
-    OfflineSettingMatch("Wallpaper Studio", "ওয়ালপেপার গ্যালারি", listOf("wallpaper", "photo", "flower", "nature", "depth"), "wallpaper", Icons.Rounded.Wallpaper),
-    OfflineSettingMatch("Lock Screen & AOD", "লক স্ক্রিন ও AOD", listOf("lock", "aod", "fingerprint", "clock", "double tap"), "lockscreen", Icons.Rounded.Lock),
-    OfflineSettingMatch("Status Bar & Edge Light", "স্ট্যাটাস বার ও এজ লাইট", listOf("status", "edge", "badge", "speed", "notification", "control"), "notifications", Icons.Rounded.NotificationsActive),
-    OfflineSettingMatch("Sound & Glass Volume", "সাউন্ড ও ভলিউম প্যানেল", listOf("volume", "sound", "audio", "haptic", "vibration", "silent", "ring"), "sound", Icons.Rounded.VolumeUp),
-    OfflineSettingMatch("Battery & Charging", "ব্যাটারি ও সুপার চার্জিং", listOf("battery", "charge", "charging", "watts", "ram", "storage", "clean"), "battery", Icons.Rounded.BatteryChargingFull),
-    OfflineSettingMatch("Wellbeing, Timers & Game Mode", "ওয়েলবিয়িং, টাইমার ও গেম মোড", listOf("game", "fps", "timer", "focus", "grayscale", "wellbeing", "privacy"), "modes", Icons.Rounded.SportsEsports),
-    OfflineSettingMatch("Backup (.bharatos) & Language", "ব্যাকআপ (.bharatos) ও ভাষা", listOf("backup", "restore", "export", "import", "language", "bengali", "hindi", "tamil"), "system", Icons.Rounded.Backup),
-    OfflineSettingMatch("BharatOS Software Update", "সফটওয়্যার আপডেট (OTA)", listOf("update", "ota", "version", "about", "bharatos"), "update", Icons.Rounded.SystemUpdate)
+    OfflineSettingMatch("Wi-Fi & Internet", "ওয়াইফাই ও ইন্টারনেট", listOf("wifi", "hotspot", "network", "internet", "5g", "vpn", "dns"), "wifi", Icons.Rounded.Wifi),
+    OfflineSettingMatch("Connected Devices & Bluetooth", "কানেক্টেড ডিভাইস ও ব্লুটুথ", listOf("bluetooth", "nfc", "cast", "nearby", "devices", "headphones"), "devices", Icons.Rounded.DevicesOther),
+    OfflineSettingMatch("Display, Refresh Rate & Dark Mode", "ডিসপ্লে ও ডার্ক/AMOLED মোড", listOf("dark", "light", "amoled", "display", "hz", "refresh", "eye", "brightness", "color"), "display", Icons.Rounded.DarkMode),
+    OfflineSettingMatch("Liquid Glass & Theme Studio", "লিকুইড গ্লাস ও থিম স্টুডিও", listOf("glass", "liquid", "blur", "opacity", "theme", "accent", "wallpaper", "icon"), "liquid_glass", Icons.Rounded.AutoAwesome),
+    OfflineSettingMatch("Home Screen, Clock & Widgets", "হোম স্ক্রিন, ক্লক ও উইজেট", listOf("home", "clock", "widget", "grid", "dock", "gesture"), "home", Icons.Rounded.Widgets),
+    OfflineSettingMatch("Lock Screen & AOD", "লক স্ক্রিন ও AOD", listOf("lock", "aod", "fingerprint", "double tap"), "lockscreen", Icons.Rounded.Lock),
+    OfflineSettingMatch("Notifications & Control Center", "নোটিফিকেশন ও কন্ট্রোল সেন্টার", listOf("status", "edge", "badge", "speed", "notification", "control"), "notifications", Icons.Rounded.NotificationsActive),
+    OfflineSettingMatch("Sound, Volume & Equalizer", "সাউন্ড, ভলিউম ও ইকুয়ালাইজার", listOf("volume", "sound", "audio", "eq", "equalizer", "bass", "haptic", "silent", "ring"), "sound", Icons.Rounded.VolumeUp),
+    OfflineSettingMatch("Privacy Dashboard", "প্রাইভেসি ড্যাশবোর্ড", listOf("privacy", "dot", "mic", "camera", "permission"), "privacy", Icons.Rounded.PrivacyTip),
+    OfflineSettingMatch("Security & App Lock", "সিকিউরিটি ও অ্যাপ লক", listOf("security", "app lock", "pin", "biometric", "vault"), "security", Icons.Rounded.Security),
+    OfflineSettingMatch("Passwords & Accounts", "পাসওয়ার্ড ও অ্যাকাউন্টস", listOf("password", "passwords", "account", "accounts", "vault", "sync"), "passwords", Icons.Rounded.VpnKey),
+    OfflineSettingMatch("Applications Manager", "অ্যাপ্লিকেশন ম্যানেজার", listOf("apps", "applications", "uninstall", "default"), "apps", Icons.Rounded.Apps),
+    OfflineSettingMatch("Battery & Charging", "ব্যাটারি ও চার্জিং", listOf("battery", "charge", "charging", "watts", "health", "saver"), "battery", Icons.Rounded.BatteryChargingFull),
+    OfflineSettingMatch("Storage & Cache", "স্টোরেজ ও ক্যাশ", listOf("storage", "space", "clean", "files"), "storage", Icons.Rounded.Storage),
+    OfflineSettingMatch("Memory (RAM)", "মেমোরি (RAM)", listOf("memory", "ram", "trim"), "memory", Icons.Rounded.Memory),
+    OfflineSettingMatch("Performance & Thermal", "পারফরম্যান্স ও থার্মাল", listOf("performance", "thermal", "fps", "motion"), "performance", Icons.Rounded.Speed),
+    OfflineSettingMatch("Bharat Gaming Center", "গেমিং সেন্টার", listOf("game", "gaming", "fps", "ping", "hud"), "gaming", Icons.Rounded.SportsEsports),
+    OfflineSettingMatch("Accessibility", "অ্যাক্সেসিবিলিটি", listOf("accessibility", "talkback", "zoom", "contrast", "reduced motion"), "accessibility", Icons.Rounded.AccessibilityNew),
+    OfflineSettingMatch("Location & GPS", "লোকেশন ও GPS", listOf("location", "gps"), "location", Icons.Rounded.LocationOn),
+    OfflineSettingMatch("Language & Region (12)", "ভাষা ও অঞ্চল (১২টি)", listOf("language", "bengali", "hindi", "tamil", "telugu", "urdu", "marathi"), "language", Icons.Rounded.Language),
+    OfflineSettingMatch("Digital Wellbeing & Modes", "ওয়েলবিয়িং, টাইমার ও মোডস", listOf("timer", "focus", "grayscale", "wellbeing", "routine"), "modes", Icons.Rounded.SelfImprovement),
+    OfflineSettingMatch("Backup (.bharatos) & Restore", "ব্যাকআপ (.bharatos) ও রিস্টোর", listOf("backup", "restore", "export", "import", "reset"), "backup", Icons.Rounded.Backup),
+    OfflineSettingMatch("Developer Options", "ডেভেলপার অপশনস", listOf("developer", "debug", "usb", "boot", "fps"), "developer", Icons.Rounded.Code),
+    OfflineSettingMatch("BharatOS Software Update & About", "সিস্টেম আপডেট ও অ্যাবাউট", listOf("update", "ota", "version", "about", "bharatos", "1857"), "update", Icons.Rounded.SystemUpdate)
 )
 
 @Composable

@@ -185,7 +185,14 @@ enum class ControlShortcut(val id: String, val labelEn: String, val labelBn: Str
     RAM_CLEANER("ram_cleaner", "RAM Boost", "RAM ক্লিনার"),
     UPI("upi", "UPI Pay", "UPI পে"),
     LOCK_SCREEN("lock_screen", "Lock", "লক স্ক্রিন"),
-    HIDDEN_VAULT("hidden_vault", "Vault", "হাইডেন ভল্ট");
+    HIDDEN_VAULT("hidden_vault", "Vault", "হাইডেন ভল্ট"),
+    VPN("vpn", "VPN", "VPN"),
+    PRIVATE_DNS("private_dns", "Private DNS", "প্রাইভেট DNS"),
+    READING_MODE("reading_mode", "Reading", "রিডিং মোড"),
+    REFRESH_RATE("refresh_rate", "Hz Mode", "রিফ্রেশ রেট"),
+    ACCESSIBILITY("accessibility", "Access.", "অ্যাক্সেসিবিলিটি"),
+    NEARBY_SHARE("nearby_share", "Nearby", "নিয়ারবাই শেয়ার"),
+    AI_ASSISTANT("ai_assistant", "Bharat AI", "ভারত AI");
 
     companion object {
         val DEFAULT_IDS = listOf(
@@ -193,7 +200,7 @@ enum class ControlShortcut(val id: String, val labelEn: String, val labelBn: Str
             BATTERY_SAVER.id, TORCH.id, NFC.id, CAST.id,
             SILENT.id, EXTRA_DIM.id, SCREEN_RECORDER.id, SCREENSHOT.id,
             GAME_MODE.id, CALCULATOR.id, QR_SCANNER.id, TIMER.id,
-            CAMERA.id, BATTERY_SHARE.id, RAM_CLEANER.id, LOCK_SCREEN.id
+            CAMERA.id, AI_ASSISTANT.id, RAM_CLEANER.id, LOCK_SCREEN.id
         )
         fun fromId(id: String): ControlShortcut? = entries.firstOrNull { it.id == id }
     }
@@ -366,7 +373,7 @@ data class LauncherConfig(
     val ccButtonShape: Int = 0, // 0=Circle, 1=Rounded Square, 2=Pill
     val ccBlurDp: Int = 18, // 0..28 dp Control Center backdrop blur
     val ccCardColorIdx: Int = 0, // 0=Dark Frost, 1=Navy, 2=Tiranga, 3=Emerald, 4=Crystal
-    val ccShowSmartHome: Boolean = true,
+    val ccShowSmartHome: Boolean = false,
     val autoBrightnessEnabled: Boolean = false,
     val hapticStrength: Int = 2, // 1=Light, 2=Medium, 3=Strong
     val swipeLeftDownAction: Int = 0, // 0=Notif Center, 1=Control Center, 2=Spot Search
@@ -380,12 +387,20 @@ data class LauncherConfig(
     val showBootAnimationOnStart: Boolean = true,
     val gameVoiceChangerIdx: Int = 0, // 0=Off, 1=Deep, 2=Robot, 3=Anime, 4=Squad
     val gameBypassCharging: Boolean = false,
-    // === v3.0 "1857 SEPOY MUTINY EDITION" ONBOARDING, POST-UPDATE & EXPANDED CC ===
+    // === v3.0 "KRANTI 1857 EDITION" ONBOARDING, POST-UPDATE & EXPANDED CC ===
     val firstLaunchCompleted: Boolean = false,
     val lastSeenVersionCode: Int = 0,
     val extraDimEnabled: Boolean = false,
     val batteryShareEnabled: Boolean = false,
-    val heritageLightMode: Boolean = false
+    val heritageLightMode: Boolean = false,
+    // === v3.0.1 MASTER SPEC UPGRADE (HONEST DISPLAY, ACCESSIBILITY, THEME, NOTIFS) ===
+    val preferredRefreshRateHz: Int = 0, // 0=Adaptive/Auto, 60/90/120/144, -1=Max Supported
+    val themeColorSchemeMode: Int = 0, // 0=Dark Glass, 1=Light/Parchment, 2=AMOLED Pitch Black
+    val displayColorProfile: Int = 0, // 0=Natural, 1=Vivid, 2=Reading Warm
+    val reducedMotionEnabled: Boolean = false,
+    val highContrastBorders: Boolean = false,
+    val showLiveFpsOverlay: Boolean = false,
+    val mutedNotifPackages: Set<String> = emptySet()
 )
 
 class LauncherPrefs(context: Context) {
@@ -528,7 +543,7 @@ class LauncherPrefs(context: Context) {
             ccButtonShape = prefs.getInt("cc_button_shape", 0).coerceIn(0, 2),
             ccBlurDp = prefs.getInt("cc_blur_dp", 18).coerceIn(0, 28),
             ccCardColorIdx = prefs.getInt("cc_card_color_idx", 0).coerceIn(0, 4),
-            ccShowSmartHome = prefs.getBoolean("cc_show_smart_home", true),
+            ccShowSmartHome = prefs.getBoolean("cc_show_smart_home", false),
             autoBrightnessEnabled = prefs.getBoolean("auto_brightness", false),
             hapticStrength = prefs.getInt("haptic_strength", 2).coerceIn(1, 3),
             swipeLeftDownAction = prefs.getInt("swipe_left_down", 0).coerceIn(0, 2),
@@ -545,7 +560,14 @@ class LauncherPrefs(context: Context) {
             lastSeenVersionCode = prefs.getInt("last_seen_ver_code", if (hasExistingPrefs) 17 else 0),
             extraDimEnabled = prefs.getBoolean("extra_dim_enabled", false),
             batteryShareEnabled = prefs.getBoolean("battery_share_enabled", false),
-            heritageLightMode = prefs.getBoolean("heritage_light_mode", false)
+            heritageLightMode = prefs.getBoolean("heritage_light_mode", false),
+            preferredRefreshRateHz = prefs.getInt("preferred_refresh_hz", 0),
+            themeColorSchemeMode = prefs.getInt("theme_color_scheme_mode", 0).coerceIn(0, 2),
+            displayColorProfile = prefs.getInt("display_color_profile", 0).coerceIn(0, 2),
+            reducedMotionEnabled = prefs.getBoolean("reduced_motion_enabled", false),
+            highContrastBorders = prefs.getBoolean("high_contrast_borders", false),
+            showLiveFpsOverlay = prefs.getBoolean("show_live_fps_overlay", false),
+            mutedNotifPackages = prefs.getString("muted_notif_pkgs", "").orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         )
     }
 
@@ -688,6 +710,14 @@ class LauncherPrefs(context: Context) {
             .putBoolean("extra_dim_enabled", config.extraDimEnabled)
             .putBoolean("battery_share_enabled", config.batteryShareEnabled)
             .putBoolean("heritage_light_mode", config.heritageLightMode)
+            // v3.0.1 fields
+            .putInt("preferred_refresh_hz", config.preferredRefreshRateHz)
+            .putInt("theme_color_scheme_mode", config.themeColorSchemeMode)
+            .putInt("display_color_profile", config.displayColorProfile)
+            .putBoolean("reduced_motion_enabled", config.reducedMotionEnabled)
+            .putBoolean("high_contrast_borders", config.highContrastBorders)
+            .putBoolean("show_live_fps_overlay", config.showLiveFpsOverlay)
+            .putString("muted_notif_pkgs", config.mutedNotifPackages.joinToString(","))
             .apply()
     }
 

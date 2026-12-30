@@ -1,7 +1,7 @@
 {
-  "versionCode": 19,
-  "versionName": "3.0-Kranti1857",
+  "versionCode": 20,
+  "versionName": "3.0.1-Kranti1857",
   "releaseDate": "2026-12-30",
-  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.0-Kranti1857.apk",
-  "changelog": "Bharat OS 3.0 — Kranti 1857 (ক্রান্তি ১৮৫৭ এডিশন): 1) Upgraded reliable OTA engine (multi-hop redirect follower, 60s timeout, APK integrity verification & Android 14/15/16 safe PackageInstaller commit), 2) Official Kranti 1857 branding across First-Time Welcome & 6-Step Setup Wizard, automatic Post-Update Celebration, Minimal Dark Glowing Gold Restart Boot Sequence (+ flashable AOSP bootanimation.zip!), 3) Redesigned Settings > About Bharat OS 3.0 with cinematic 1857 banner, animated golden sparks/smoke, Metallic Gold 'Bharat OS' & '3.0' badge (7-Tap Kranti 1857 Interactive Timeline Easter Egg!) & Vintage Bronze real-time RAM/Storage spec cards, 4) Antique Gold, Royal Maroon, Bronze & Parchment Cream Theme + 7th Icon Pack (1857 Heritage Bronze Squircle) + Vintage Roman Lock Clock, 5) Kranti 1857 Heritage Hub (-1 Screen) & Daily 1857 Quote Widget, and 6) Super-Expanded Control Center (Extra Dim, QR Code Scanner, Battery Share, One-Tap RAM Cleaner & 22+ Direct Tools)!"
+  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.0.1-Kranti1857.apk",
+  "changelog": "Bharat OS 3.0.1 — Kranti 1857 (Build 20): 1) All 24 First-Party Bharat System Apps completed (Calendar, Weather, Compass, Video, Security, Theme Studio, Cloud, AI Assistant with confirmation gate, AndroidKeyStore AES-256-GCM Password Manager & Device Manager), 2) Complete 25-category Bharat Settings Hub with offline universal search, live hardware display mode probe & Android Equalizer/BassBoost DSP engine, 3) Honest Hardware & Privileged API Guardrails (removed simulated toggles, fake Wi-Fi SSIDs, hardcoded 120Hz/wattage claims & added explicit Unavailable indicators), 4) 12-Language Localization (EN, BN, HI, TA, TE, ML, KN, MR, GU, PA, UR, ES), 5) Notification History, Clear All & Per-App Mute, and 6) Expanded Control Center with VPN, Private DNS, Reading Mode, Display Refresh, Accessibility, Nearby Share & AI Assistant shortcuts."
 }

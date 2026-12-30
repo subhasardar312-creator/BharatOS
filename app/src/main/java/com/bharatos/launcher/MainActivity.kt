@@ -116,8 +116,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // Request highest available display refresh rate (90Hz/120Hz/144Hz)
-        DeviceSystemHelper.requestMaxRefreshRate(this)
+        val bootPrefs = LauncherPrefs(this).load()
+        val bootTargetHz = if (bootPrefs.preferredRefreshRateHz == 0 && bootPrefs.highRefreshRate120Hz) -1 else bootPrefs.preferredRefreshRateHz
+        DeviceSystemHelper.applyPreferredRefreshRate(this, bootTargetHz)
 
         // Allow BharatOS Depth Lock Screen to render seamlessly on screen wake
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -195,8 +196,10 @@ class MainActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            DeviceSystemHelper.requestMaxRefreshRate(this)
-            applyImmersiveMode(this, LauncherPrefs(this).load().immersiveStatusBar)
+            val loaded = LauncherPrefs(this).load()
+            val targetHz = if (loaded.preferredRefreshRateHz == 0 && loaded.highRefreshRate120Hz) -1 else loaded.preferredRefreshRateHz
+            DeviceSystemHelper.applyPreferredRefreshRate(this, targetHz)
+            applyImmersiveMode(this, loaded.immersiveStatusBar)
         }
     }
 
@@ -294,9 +297,11 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
     val activeAccent = HybridDesignEngine.resolveActiveAccent(config, materialYouAccent)
     val firedRoutines = remember { mutableStateListOf<String>() }
 
-    LaunchedEffect(config.highRefreshRate120Hz) {
-        if (config.highRefreshRate120Hz && activity != null) {
-            DeviceSystemHelper.requestMaxRefreshRate(activity)
+    LaunchedEffect(config.highRefreshRate120Hz, config.preferredRefreshRateHz) {
+        if (activity != null) {
+            val targetHz = if (config.preferredRefreshRateHz == 0 && config.highRefreshRate120Hz) -1 else config.preferredRefreshRateHz
+            DeviceSystemHelper.applyPreferredRefreshRate(activity, targetHz)
+            metrics = DeviceSystemHelper.readMetrics(context)
         }
     }
 
@@ -632,6 +637,14 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                 "bn" -> Locale("bn", "IN")
                 "hi" -> Locale("hi", "IN")
                 "ta" -> Locale("ta", "IN")
+                "te" -> Locale("te", "IN")
+                "ml" -> Locale("ml", "IN")
+                "kn" -> Locale("kn", "IN")
+                "mr" -> Locale("mr", "IN")
+                "gu" -> Locale("gu", "IN")
+                "pa" -> Locale("pa", "IN")
+                "ur" -> Locale("ur", "IN")
+                "es" -> Locale("es", "ES")
                 else -> Locale("en", "IN")
             }
             val timeFmt = if (config.use24HourClock) "HH:mm" else "hh:mm"
@@ -732,18 +745,28 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
         val baseItems = mutableListOf<HomeItem>().apply {
             config.folders.forEach { add(HomeItem.Folder(it)) }
             if (config.useNativeBharatApps) {
-                // Full 14-App Self-Contained BharatOS Built-In Ecosystem (Phone, Camera & BharatStore sit right in Dock!)
+                // Full 24-App Self-Contained BharatOS Built-In Ecosystem (Phone, Camera & BharatStore sit right in Dock!)
                 add(HomeItem.NativeApp(BharatNativeApp.MESSAGES))
                 add(HomeItem.NativeApp(BharatNativeApp.BROWSER))
                 add(HomeItem.NativeApp(BharatNativeApp.FILES))
                 add(HomeItem.NativeApp(BharatNativeApp.GALLERY))
+                add(HomeItem.NativeApp(BharatNativeApp.VIDEO))
                 add(HomeItem.NativeApp(BharatNativeApp.MEDIA_PLAYER))
                 add(HomeItem.NativeApp(BharatNativeApp.CONTACTS))
                 add(HomeItem.NativeApp(BharatNativeApp.RECORDER))
                 add(HomeItem.NativeApp(BharatNativeApp.CALCULATOR))
                 add(HomeItem.NativeApp(BharatNativeApp.CLOCK))
+                add(HomeItem.NativeApp(BharatNativeApp.CALENDAR))
+                add(HomeItem.NativeApp(BharatNativeApp.WEATHER))
                 add(HomeItem.NativeApp(BharatNativeApp.NOTES))
+                add(HomeItem.NativeApp(BharatNativeApp.COMPASS))
+                add(HomeItem.NativeApp(BharatNativeApp.AI_ASSISTANT))
+                add(HomeItem.NativeApp(BharatNativeApp.THEMES))
                 add(HomeItem.NativeApp(BharatNativeApp.WALLPAPERS))
+                add(HomeItem.NativeApp(BharatNativeApp.SECURITY))
+                add(HomeItem.NativeApp(BharatNativeApp.PASSWORD_MANAGER))
+                add(HomeItem.NativeApp(BharatNativeApp.DEVICE_MANAGER))
+                add(HomeItem.NativeApp(BharatNativeApp.CLOUD))
             } else {
                 add(HomeItem.NativeApp(BharatNativeApp.STORE))
                 add(HomeItem.NativeApp(BharatNativeApp.WALLPAPERS))
@@ -847,7 +870,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
         }
     }
 
-    val animStiffness = (340f / config.animationSpeedScale.coerceIn(0.5f, 1.5f)).coerceIn(180f, 720f)
+    val animStiffness = if (config.reducedMotionEnabled) 1800f else (340f / config.animationSpeedScale.coerceIn(0.5f, 1.5f)).coerceIn(180f, 720f)
     val silkySpring = spring<Float>(
         dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = animStiffness
@@ -1924,6 +1947,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                 onToggleAutoBrightness = {
                     updateConfig(config.copy(autoBrightnessEnabled = !config.autoBrightnessEnabled))
                 },
+                onOpenAiAssistant = { activeNativeApp = BharatNativeApp.AI_ASSISTANT },
                 onUpdateConfig = { updateConfig(it) },
                 onRefreshMetrics = { metrics = DeviceSystemHelper.readMetrics(context) },
                 onDismiss = { showControlCenter = false }
@@ -1998,6 +2022,9 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                 onOpenWallpaperGallery = { showWallpaperGallery = true },
                 onOpenWidgetGallery = { showWidgetGallery = true },
                 onOpenBharatStore = { activeNativeApp = BharatNativeApp.STORE },
+                onOpenThemeStudio = { activeNativeApp = BharatNativeApp.THEMES },
+                onOpenPasswordVault = { activeNativeApp = BharatNativeApp.PASSWORD_MANAGER },
+                onRefreshMetrics = { metrics = DeviceSystemHelper.readMetrics(context) },
                 onEnterHomeEditMode = { editHomeMode = true },
                 onPreviewEdgeLighting = { edgeLightActive = true },
                 initialPageKey = settingsStartPage,
@@ -2210,6 +2237,87 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                 BharatNativeApp.NOTES -> {
                     BharatNotesApp(
                         config = config,
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.VIDEO -> {
+                    BharatVideoApp(
+                        config = config,
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.CALENDAR -> {
+                    BharatCalendarApp(
+                        config = config,
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.WEATHER -> {
+                    BharatWeatherApp(
+                        config = config,
+                        onUpdateConfig = { updateConfig(it) },
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.COMPASS -> {
+                    BharatCompassApp(
+                        config = config,
+                        metrics = metrics,
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.SECURITY -> {
+                    BharatSecurityApp(
+                        config = config,
+                        allApps = allApps,
+                        onOpenHiddenVault = { activeNativeApp = null; pendingAuth = PendingAuthAction.OpenHiddenSpace },
+                        onOpenPasswordVault = { activeNativeApp = BharatNativeApp.PASSWORD_MANAGER },
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.THEMES -> {
+                    BharatThemesApp(
+                        config = config,
+                        onUpdateConfig = { updateConfig(it) },
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.CLOUD -> {
+                    BharatCloudApp(
+                        config = config,
+                        onUpdateConfig = { updateConfig(it) },
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.AI_ASSISTANT -> {
+                    BharatAiAssistantApp(
+                        config = config,
+                        metrics = metrics,
+                        allApps = allApps,
+                        onOpenSettingsPage = { key ->
+                            settingsStartPage = key.takeIf { it != "root" }
+                            showSettings = true
+                        },
+                        onToggleTorch = {
+                            val next = !torchOn
+                            if (DeviceSystemHelper.setTorchWithLevel(context, next, config.torchBrightnessLevel)) torchOn = next
+                        },
+                        onLockScreen = { showLockScreen = true },
+                        onUpdateConfig = { updateConfig(it) },
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.PASSWORD_MANAGER -> {
+                    BharatPasswordManagerApp(
+                        config = config,
+                        onDismiss = { activeNativeApp = null }
+                    )
+                }
+                BharatNativeApp.DEVICE_MANAGER -> {
+                    BharatDeviceManagerApp(
+                        config = config,
+                        metrics = metrics,
+                        onRefreshMetrics = { metrics = DeviceSystemHelper.readMetrics(context) },
                         onDismiss = { activeNativeApp = null }
                     )
                 }
@@ -2634,6 +2742,15 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
             )
         }
 
+        // System-Wide Reading Mode Warm Paper Filter (non-interactive)
+        if (config.displayColorProfile == 2 && !showAodSleep) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFFDFB982).copy(alpha = 0.20f))
+            )
+        }
+
         // System-Wide Eye Comfort / Night Shift Warm Filter Overlay (non-interactive)
         if (config.eyeComfortEnabled && !showAodSleep) {
             Box(
@@ -2650,6 +2767,49 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.44f))
             )
+        }
+
+        // Developer Options: Live Choreographer FPS + Panel Mode Pill
+        if (config.showLiveFpsOverlay && !showAodSleep) {
+            var devLiveFps by remember { mutableIntStateOf(metrics.currentRefreshHz) }
+            DisposableEffect(Unit) {
+                var frames = 0
+                var startNs = 0L
+                val ch = android.view.Choreographer.getInstance()
+                val cb = object : android.view.Choreographer.FrameCallback {
+                    override fun doFrame(frameTimeNanos: Long) {
+                        if (startNs == 0L) startNs = frameTimeNanos
+                        frames++
+                        val ms = (frameTimeNanos - startNs) / 1_000_000L
+                        if (ms >= 500L) {
+                            devLiveFps = ((frames * 1000f) / ms).toInt().coerceIn(1, 240)
+                            frames = 0
+                            startNs = frameTimeNanos
+                        }
+                        ch.postFrameCallback(this)
+                    }
+                }
+                ch.postFrameCallback(cb)
+                onDispose { ch.removeFrameCallback(cb) }
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = 34.dp, end = 12.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xCC0A0F18))
+                    .border(1.dp, Color(0xFF34D399), CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "$devLiveFps FPS / ${metrics.currentRefreshHz}Hz",
+                    color = Color(0xFF34D399),
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }

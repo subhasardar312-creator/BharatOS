@@ -1,6 +1,31 @@
 package com.bharatos.launcher.ui
 
+data class BharatLanguageOption(
+    val code: String,
+    val nativeLabel: String,
+    val englishLabel: String,
+    val region: String
+)
+
 object Strings {
+    val SUPPORTED_LANGUAGES = listOf(
+        BharatLanguageOption("en", "English", "English", "IN"),
+        BharatLanguageOption("bn", "বাংলা", "Bengali", "IN"),
+        BharatLanguageOption("hi", "हिन्दी", "Hindi", "IN"),
+        BharatLanguageOption("ta", "தமிழ்", "Tamil", "IN"),
+        BharatLanguageOption("te", "తెలుగు", "Telugu", "IN"),
+        BharatLanguageOption("ml", "മലയാളം", "Malayalam", "IN"),
+        BharatLanguageOption("kn", "ಕನ್ನಡ", "Kannada", "IN"),
+        BharatLanguageOption("mr", "मराठी", "Marathi", "IN"),
+        BharatLanguageOption("gu", "ગુજરાતી", "Gujarati", "IN"),
+        BharatLanguageOption("pa", "ਪੰਜਾਬੀ", "Punjabi", "IN"),
+        BharatLanguageOption("ur", "اردو", "Urdu", "IN"),
+        BharatLanguageOption("es", "Español", "Spanish", "ES")
+    )
+
+    fun languageDisplayName(code: String): String =
+        SUPPORTED_LANGUAGES.firstOrNull { it.code == code }?.nativeLabel ?: "English"
+
     fun get(lang: String, key: String): String {
         return when (lang) {
             "bn" -> when (key) {
@@ -30,10 +55,10 @@ object Strings {
                 "timer_label" -> "ডাইনামিক টাইমার"
                 "charging" -> "চার্জিং"
                 "grid_cols" -> "হোম গ্রিড কলাম"
-                "lang_label" -> "ভাষা (বাংলা / हिन्दी / தமிழ் / English)"
-                "about_os" -> "BharatOS 2.0 • Tiranga Edition"
+                "lang_label" -> "ভাষা (১২টি ভাষা সাপোর্ট)"
+                "about_os" -> "Bharat OS 3.0.1 • Kranti 1857"
                 "loading_apps" -> "আপনার ফোনের অ্যাপ লোড হচ্ছে..."
-                else -> key
+                else -> getEn(key)
             }
             "hi" -> when (key) {
                 "search_hint" -> "ऐप्स, सेटिंग्स, गणित (24*7) या करेंसी (100 usd)..."
@@ -42,95 +67,146 @@ object Strings {
                 "control_center" -> "कंट्रोल सेंटर"
                 "edge_panel" -> "स्मार्ट साइडबार"
                 "settings_title" -> "सेटिंग्स"
-                "nothing_mono" -> "Nothing मोनोक्रोम आइकन"
                 "set_default_home" -> "डिफ़ॉल्ट होम सेट करें"
-                "torch" -> "टॉर्च"
-                "internet" -> "इंटरनेट"
-                "bluetooth" -> "ब्लूटूथ"
-                "volume" -> "वॉल्यूम"
-                "display" -> "डिस्प्ले"
-                "upi_pay" -> "UPI पे"
-                "system_settings" -> "सिस्टम"
-                "modes_title" -> "मोड्स और रूटीन"
-                "wallpaper_title" -> "वॉलपेपर स्टाइल"
-                "quick_note_title" -> "क्विक नोट्स"
-                "pin_home" -> "होम पर पिन करें"
-                "unpin_home" -> "होम से हटाएं"
-                "app_info" -> "ऐप जानकारी"
-                "uninstall" -> "अनइंस्टॉल"
                 "close" -> "बंद करें"
-                "timer_label" -> "टाइमर"
-                "charging" -> "चार्जिंग"
-                "grid_cols" -> "होम ग्रिड कॉलम"
-                "lang_label" -> "भाषा (हिन्दी / বাংলা / தமிழ் / English)"
-                "about_os" -> "BharatOS 2.0 • तिरंगा एडिशन"
+                "lang_label" -> "भाषा (12 भाषाएँ)"
+                "about_os" -> "Bharat OS 3.0.1 • क्रांति 1857"
                 "loading_apps" -> "ऐप्स लोड हो रहे हैं..."
-                else -> key
+                else -> getEn(key)
             }
             "ta" -> when (key) {
                 "search_hint" -> "ஆப்ஸ், அமைப்புகள், கணக்கு (24*7)..."
                 "all_apps" -> "ஆப்ஸ் நூலகம்"
                 "home_label" -> "முகப்பு"
                 "control_center" -> "கட்டுப்பாட்டு மையம்"
-                "edge_panel" -> "ஸ்மார்ட் பக்கப்பட்டி"
                 "settings_title" -> "அமைப்புகள்"
-                "nothing_mono" -> "Nothing மோனோக்ரோம்"
-                "set_default_home" -> "இயல்புநிலை முகப்பு"
-                "torch" -> "டார்ச்"
-                "internet" -> "இணையம்"
-                "bluetooth" -> "புளூடூத்"
-                "volume" -> "ஒலி அளவு"
-                "display" -> "திரை"
-                "upi_pay" -> "UPI பே"
-                "system_settings" -> "கணினி"
-                "modes_title" -> "முறைகள்"
-                "wallpaper_title" -> "வால்பேப்பர்"
-                "quick_note_title" -> "குறிப்புகள்"
-                "pin_home" -> "முகப்பில் சேர்"
-                "unpin_home" -> "முகப்பிலிருந்து நீக்கு"
-                "app_info" -> "ஆப் தகவல்"
-                "uninstall" -> "நீக்கு"
                 "close" -> "மூடு"
-                "timer_label" -> "டைமர்"
-                "charging" -> "சார்ஜிங்"
-                "grid_cols" -> "கட்டம்"
-                "lang_label" -> "மொழி (தமிழ் / বাংলা / हिन्दी / English)"
-                "about_os" -> "BharatOS 2.0 • Tiranga Edition"
+                "about_os" -> "Bharat OS 3.0.1 • Kranti 1857"
                 "loading_apps" -> "ஆப்ஸ் ஏற்றப்படுகிறது..."
-                else -> key
+                else -> getEn(key)
             }
-            else -> when (key) {
-                "search_hint" -> "Search apps, settings, math (24*7) or currency (100 usd)..."
-                "all_apps" -> "App Library"
-                "home_label" -> "Home"
-                "control_center" -> "Control Center"
-                "edge_panel" -> "Smart Sidebar"
-                "settings_title" -> "Settings"
-                "nothing_mono" -> "Nothing Monochrome Icons"
-                "set_default_home" -> "Set as Default System Home"
-                "torch" -> "Torch"
-                "internet" -> "Internet"
-                "bluetooth" -> "Bluetooth"
-                "volume" -> "Volume"
-                "display" -> "Display"
-                "upi_pay" -> "UPI Pay"
-                "system_settings" -> "System"
-                "modes_title" -> "Modes & Routines"
-                "wallpaper_title" -> "Wallpaper Backdrop"
-                "quick_note_title" -> "Essential Notes"
-                "pin_home" -> "Pin to Home"
-                "unpin_home" -> "Unpin from Home"
-                "app_info" -> "App Info"
-                "uninstall" -> "Uninstall"
-                "close" -> "Close"
-                "timer_label" -> "Dynamic Timer"
-                "charging" -> "Charging"
-                "grid_cols" -> "Home Grid Columns"
-                "lang_label" -> "Language (English / বাংলা / हिन्दी / தமிழ்)"
-                "about_os" -> "BharatOS 2.0 • Tiranga Edition"
-                "loading_apps" -> "Loading installed apps..."
-                else -> key
+            "te" -> when (key) {
+                "search_hint" -> "యాప్స్, సెట్టింగ్స్, గణితం (24*7)..."
+                "all_apps" -> "యాప్ లైబ్రరీ"
+                "home_label" -> "హోమ్"
+                "control_center" -> "కంట్రోల్ సెంటర్"
+                "settings_title" -> "సెట్టింగ్స్"
+                "close" -> "మూసివేయి"
+                "about_os" -> "Bharat OS 3.0.1 • Kranti 1857"
+                "loading_apps" -> "యాప్స్ లోడ్ అవుతున్నాయి..."
+                else -> getEn(key)
             }
+            "ml" -> when (key) {
+                "search_hint" -> "ആപ്പുകൾ, ക്രമീകരണങ്ങൾ തിരയുക..."
+                "all_apps" -> "ആപ്പ് ലൈബ്രറി"
+                "home_label" -> "ഹോം"
+                "control_center" -> "കൺട്രോൾ സെന്റർ"
+                "settings_title" -> "ക്രമീകരണങ്ങൾ"
+                "close" -> "അടയ്ക്കുക"
+                "about_os" -> "Bharat OS 3.0.1 • Kranti 1857"
+                "loading_apps" -> "ആപ്പുകൾ ലോഡ് ചെയ്യുന്നു..."
+                else -> getEn(key)
+            }
+            "kn" -> when (key) {
+                "search_hint" -> "ಆ್ಯಪ್ಸ್, ಸೆಟ್ಟಿಂಗ್ಸ್ ಹುಡುಕಿ..."
+                "all_apps" -> "ಆ್ಯಪ್ ಲೈಬ್ರರಿ"
+                "home_label" -> "ಹೋಮ್"
+                "control_center" -> "ಕಂಟ್ರೋಲ್ ಸೆಂಟರ್"
+                "settings_title" -> "ಸೆಟ್ಟಿಂಗ್ಸ್"
+                "close" -> "ಮುಚ್ಚಿ"
+                "about_os" -> "Bharat OS 3.0.1 • Kranti 1857"
+                "loading_apps" -> "ಆ್ಯಪ್ಸ್ ಲೋಡ್ ಆಗುತ್ತಿವೆ..."
+                else -> getEn(key)
+            }
+            "mr" -> when (key) {
+                "search_hint" -> "ॲप्स, सेटिंग्ज, गणित (24*7)..."
+                "all_apps" -> "ॲप लायब्ररी"
+                "home_label" -> "होम"
+                "control_center" -> "कंट्रोल सेंटर"
+                "settings_title" -> "सेटिंग्ज"
+                "close" -> "बंद करा"
+                "about_os" -> "Bharat OS 3.0.1 • क्रांती 1857"
+                "loading_apps" -> "ॲप्स लोड होत आहेत..."
+                else -> getEn(key)
+            }
+            "gu" -> when (key) {
+                "search_hint" -> "એપ્સ, સેટિંગ્સ શોધો..."
+                "all_apps" -> "એપ લાઇબ્રેરી"
+                "home_label" -> "હોમ"
+                "control_center" -> "કંટ્રોલ સેન્ટર"
+                "settings_title" -> "સેટિંગ્સ"
+                "close" -> "બંધ કરો"
+                "about_os" -> "Bharat OS 3.0.1 • Kranti 1857"
+                "loading_apps" -> "એપ્સ લોડ થઈ રહી છે..."
+                else -> getEn(key)
+            }
+            "pa" -> when (key) {
+                "search_hint" -> "ਐਪਸ, ਸੈਟਿੰਗਾਂ ਖੋਜੋ..."
+                "all_apps" -> "ਐਪ ਲਾਇਬ੍ਰੇਰੀ"
+                "home_label" -> "ਹੋਮ"
+                "control_center" -> "ਕੰਟਰੋਲ ਸੈਂਟਰ"
+                "settings_title" -> "ਸੈਟਿੰਗਾਂ"
+                "close" -> "ਬੰਦ ਕਰੋ"
+                "about_os" -> "Bharat OS 3.0.1 • Kranti 1857"
+                "loading_apps" -> "ਐਪਸ ਲੋਡ ਹੋ ਰਹੀਆਂ ਹਨ..."
+                else -> getEn(key)
+            }
+            "ur" -> when (key) {
+                "search_hint" -> "ایپس اور سیٹنگز تلاش کریں..."
+                "all_apps" -> "ایپ لائبریری"
+                "home_label" -> "ہوم"
+                "control_center" -> "کنٹرول سینٹر"
+                "settings_title" -> "سیٹنگز"
+                "close" -> "بند کریں"
+                "about_os" -> "Bharat OS 3.0.1 • Kranti 1857"
+                "loading_apps" -> "ایپس لوڈ ہو رہی ہیں..."
+                else -> getEn(key)
+            }
+            "es" -> when (key) {
+                "search_hint" -> "Buscar apps, ajustes o cálculos (24*7)..."
+                "all_apps" -> "Biblioteca de Apps"
+                "home_label" -> "Inicio"
+                "control_center" -> "Centro de Control"
+                "settings_title" -> "Ajustes"
+                "close" -> "Cerrar"
+                "about_os" -> "Bharat OS 3.0.1 • Kranti 1857"
+                "loading_apps" -> "Cargando aplicaciones..."
+                else -> getEn(key)
+            }
+            else -> getEn(key)
         }
+    }
+
+    private fun getEn(key: String): String = when (key) {
+        "search_hint" -> "Search apps, settings, math (24*7) or currency (100 usd)..."
+        "all_apps" -> "App Library"
+        "home_label" -> "Home"
+        "control_center" -> "Control Center"
+        "edge_panel" -> "Smart Sidebar"
+        "settings_title" -> "Settings"
+        "nothing_mono" -> "Nothing Monochrome Icons"
+        "set_default_home" -> "Set as Default System Home"
+        "torch" -> "Torch"
+        "internet" -> "Internet"
+        "bluetooth" -> "Bluetooth"
+        "volume" -> "Volume"
+        "display" -> "Display"
+        "upi_pay" -> "UPI Pay"
+        "system_settings" -> "System"
+        "modes_title" -> "Modes & Routines"
+        "wallpaper_title" -> "Wallpaper Backdrop"
+        "quick_note_title" -> "Essential Notes"
+        "pin_home" -> "Pin to Home"
+        "unpin_home" -> "Unpin from Home"
+        "app_info" -> "App Info"
+        "uninstall" -> "Uninstall"
+        "close" -> "Close"
+        "timer_label" -> "Dynamic Timer"
+        "charging" -> "Charging"
+        "grid_cols" -> "Home Grid Columns"
+        "lang_label" -> "Language (12 Supported Languages)"
+        "about_os" -> "Bharat OS 3.0.1 • Kranti 1857"
+        "loading_apps" -> "Loading installed apps..."
+        else -> key
     }
 }

@@ -1,14 +1,14 @@
 {
-  "romName": "Bharat OS 3.0 • Kranti 1857 (AOSP ARM64)",
-  "version": "3.0-Kranti1857",
-  "buildNumber": 19,
-  "androidVersion": "15/16/17 Mainline",
+  "romName": "Bharat OS 3.0.1 • Kranti 1857 (AOSP ARM64)",
+  "version": "3.0.1-Kranti1857",
+  "buildNumber": 20,
+  "androidVersion": "15 AOSP Target (SDK 26-35 Compatible Suite)",
   "securityPatch": "2026-12-30",
   "architecture": "arm64-v8a",
   "partitionScheme": "A/B Seamless Dynamic Partitions (EROFS + F2FS)",
   "selinuxMode": "Enforcing",
   "bootAnimationUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/aosp-rom/device/bharat/common/bootanimation/bootanimation.zip",
-  "systemSuiteApkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.0-Kranti1857.apk",
+  "systemSuiteApkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.0.1-Kranti1857.apk",
   "buildGuideUrl": "https://github.com/subhasardar312-creator/BharatOS/blob/main/aosp-rom/README-AOSP-BUILD.md",
-  "changelog": "Bharat OS 3.0 — Kranti 1857 Edition: Minimal dark metallic-gold 'Bharat OS' + golden sparks flashable AOSP bootanimation.zip, First-Time Kranti 1857 Setup Wizard, Post-Update Celebration, Redesigned About 3.0 Banner with 7-tap Easter Egg timeline, Heritage Bronze Squircle Icon Pack, Kranti 1857 Heritage Hub (-1 Screen), Daily History Quote Widget, Upgraded OTA Engine & Super-Expanded Control Center!"
+  "changelog": "Bharat OS 3.0.1 — Kranti 1857 (Build 20): All 24 Bharat System Apps, 25-Category Settings Hub, Theme Studio, AndroidKeyStore AES-256-GCM Password Vault, Real Android Equalizer/BassBoost DSP, 12 Languages, Notification History, Honest Hardware Telemetry & Camera2/Display Probes alongside AOSP Kranti 1857 ROM Tree & bootanimation.zip."
 }

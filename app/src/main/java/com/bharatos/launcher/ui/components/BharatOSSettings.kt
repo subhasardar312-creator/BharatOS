@@ -1,6 +1,7 @@
 package com.bharatos.launcher.ui.components
 
 import android.media.AudioManager
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.bharatos.launcher.R
 import com.bharatos.launcher.data.*
 import com.bharatos.launcher.system.*
+import com.bharatos.launcher.ui.Strings
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
@@ -63,16 +65,28 @@ import kotlin.math.sin
 private enum class SettingsPage {
     ROOT,
     CONNECTIONS,
+    CONNECTED_DEVICES,
     WALLPAPER_THEME,
     HOME_GESTURES,
     LOCK_AOD,
     DISPLAY_EYE,
     SOUND_VIBRATION,
     NOTIFICATIONS_CC,
+    PRIVACY_DASHBOARD,
     SECURITY_PRIVACY,
+    PASSWORDS_ACCOUNTS,
     APPS_MANAGER,
     MODES_WELLBEING,
     DEVICE_CARE,
+    STORAGE_PAGE,
+    MEMORY_PAGE,
+    PERFORMANCE_PAGE,
+    GAMING_PAGE,
+    ACCESSIBILITY_PAGE,
+    LOCATION_PAGE,
+    LANGUAGE_PAGE,
+    BACKUP_RESTORE_PAGE,
+    DEVELOPER_PAGE,
     SYSTEM_GENERAL,
     SYSTEM_UPDATE,
     ABOUT_PHONE
@@ -120,6 +134,9 @@ fun BharatOSSettingsScreen(
     onOpenWallpaperGallery: () -> Unit,
     onOpenWidgetGallery: () -> Unit = {},
     onOpenBharatStore: () -> Unit = {},
+    onOpenThemeStudio: () -> Unit = {},
+    onOpenPasswordVault: () -> Unit = {},
+    onRefreshMetrics: () -> Unit = {},
     onEnterHomeEditMode: () -> Unit = {},
     onPreviewEdgeLighting: () -> Unit = {},
     initialPageKey: String? = null,
@@ -140,17 +157,29 @@ fun BharatOSSettingsScreen(
     val startPage = remember(initialPageKey) {
         when (initialPageKey) {
             "wifi", "connections", "hotspot" -> SettingsPage.CONNECTIONS
+            "devices", "bluetooth", "cast" -> SettingsPage.CONNECTED_DEVICES
             "theme", "icons", "glass", "liquid_glass", "wallpaper" -> SettingsPage.WALLPAPER_THEME
             "home", "clock" -> SettingsPage.HOME_GESTURES
             "lock", "lockscreen" -> SettingsPage.LOCK_AOD
             "display" -> SettingsPage.DISPLAY_EYE
             "sound", "volume" -> SettingsPage.SOUND_VIBRATION
             "notifications", "status" -> SettingsPage.NOTIFICATIONS_CC
-            "security", "privacy" -> SettingsPage.SECURITY_PRIVACY
+            "privacy" -> SettingsPage.PRIVACY_DASHBOARD
+            "security" -> SettingsPage.SECURITY_PRIVACY
+            "passwords", "accounts" -> SettingsPage.PASSWORDS_ACCOUNTS
             "battery", "care" -> SettingsPage.DEVICE_CARE
+            "storage" -> SettingsPage.STORAGE_PAGE
+            "memory", "ram" -> SettingsPage.MEMORY_PAGE
+            "performance" -> SettingsPage.PERFORMANCE_PAGE
+            "game", "gaming" -> SettingsPage.GAMING_PAGE
+            "accessibility" -> SettingsPage.ACCESSIBILITY_PAGE
+            "location", "gps" -> SettingsPage.LOCATION_PAGE
+            "language" -> SettingsPage.LANGUAGE_PAGE
             "apps" -> SettingsPage.APPS_MANAGER
-            "modes", "game", "wellbeing" -> SettingsPage.MODES_WELLBEING
-            "system", "backup", "language" -> SettingsPage.SYSTEM_GENERAL
+            "modes", "wellbeing" -> SettingsPage.MODES_WELLBEING
+            "backup" -> SettingsPage.BACKUP_RESTORE_PAGE
+            "developer" -> SettingsPage.DEVELOPER_PAGE
+            "system" -> SettingsPage.SYSTEM_GENERAL
             "update" -> SettingsPage.SYSTEM_UPDATE
             "about" -> SettingsPage.ABOUT_PHONE
             else -> SettingsPage.ROOT
@@ -164,104 +193,51 @@ fun BharatOSSettingsScreen(
         currentPage = SettingsPage.ROOT
     }
 
-    val entries = remember(config, metrics) {
+    val entries = remember(config, metrics, allApps.size) {
         listOf(
-            // Group 1: Connectivity & Personalization
-            SettingsEntryMeta(
-                SettingsPage.CONNECTIONS, 1, Icons.Rounded.Wifi, Color(0xFF0A84FF),
-                "নেটওয়ার্ক ও ইন্টারনেট", "Network & Internet",
-                "Wi-Fi, ব্লুটুথ, 5G ডেটা, হটস্পট, VPN, এয়ারপ্লেন", "Wi-Fi, Bluetooth, 5G, Hotspot, VPN, Airplane",
-                "wifi bluetooth hotspot 5g sim network internet vpn airplane নেটওয়ার্ক ওয়াইফাই ব্লুটুথ হটস্পট"
-            ),
-            SettingsEntryMeta(
-                SettingsPage.WALLPAPER_THEME, 1, Icons.Rounded.AutoAwesome, Saffron,
-                "লিকুইড গ্লাস, অ্যাপ আইকন ও HD ওয়ালপেপার", "Liquid Glass, App Icons & HD Wallpapers",
-                "সব জায়গায় লিকুইড গ্লাস, ৬টি আইকন থিম/শেপ/সাইজ, নেচার ও ফুলের HD ওয়ালপেপার", "Global Liquid Glass, 6 Icon Packs/Shapes/Size, Real Nature & Flower Wallpapers",
-                "wallpaper theme liquid frosted glass blur icon size shape pack pack color photo gallery weather ওয়ালপেপার লিকুইড ফ্রস্টেড গ্লাস আইকন কাস্টমাইজ ছোট বড় ছবি ফুল নেচার"
-            ),
-            SettingsEntryMeta(
-                SettingsPage.HOME_GESTURES, 1, Icons.Rounded.Widgets, Color(0xFFEC4899),
-                "হোম স্ক্রিন, ক্লক, ১৪+ উইজেট ও জেসচার", "Home Screen, Clock, 14+ Widgets & Gestures",
-                "হোম ক্লক কাস্টমাইজ, ১৪+ উইজেট, ড্র্যাগ-অ্যান্ড-ড্রপ, ডাবল ট্যাপ লক/ওয়েক", "Home Clock Studio, 14+ Widgets, Drag & Drop, Double-Tap Lock/Wake",
-                "home clock widget gesture double tap lock wake grid dock native camera phone drag uninstall store হোম ক্লক উইজেট ডাবল ট্যাপ জেসচার"
-            ),
-            SettingsEntryMeta(
-                SettingsPage.LOCK_AOD, 1, Icons.Rounded.PhonelinkLock, Color(0xFF8B5CF6),
-                "লক স্ক্রিন কাস্টমাইজ ও অলওয়েজ-অন", "Lock Screen Studio & Always-On Display",
-                "৬টি ঘড়ি স্টাইল, সাইজ/কালার, লক উইজেট, কর্নার শর্টকাট ও ফিঙ্গারপ্রিন্ট", "6 Clock Styles, Size/Colors, Lock Widgets, Shortcuts, Depth & Fingerprint",
-                "lock screen customize aod always on fingerprint depth clock pin owner widget shortcut লক স্ক্রিন কাস্টমাইজ ফিঙ্গারপ্রিন্ট ঘড়ি"
-            ),
-            // Group 2: Display, Sound & Notifications
-            SettingsEntryMeta(
-                SettingsPage.DISPLAY_EYE, 2, Icons.Rounded.WbSunny, Color(0xFFFF9F0A),
-                "ডিসপ্লে, 120Hz ও আই কমফোর্ট", "Display, 120Hz & Eye Comfort",
-                "ব্রাইটনেস, নাইট শিল্ড, 120Hz স্মুথ ডিসপ্লে, টাইমআউট", "Brightness, Eye Comfort Shield, 120Hz, Screen Timeout",
-                "display brightness eye comfort night 120hz refresh timeout ডিসপ্লে ব্রাইটনেস আই কমফোর্ট"
-            ),
-            SettingsEntryMeta(
-                SettingsPage.SOUND_VIBRATION, 2, Icons.AutoMirrored.Rounded.VolumeUp, Color(0xFFFF375F),
-                "সাউন্ড, ভাইব্রেশন ও DND", "Sound, Vibration & DND",
-                "মিডিয়া/রিং/অ্যালার্ম ভলিউম, সাইলেন্ট, হ্যাপটিক ভাইব্রেশন", "Media/Ring/Alarm volume, Silent, Haptics, Ringtone",
-                "sound volume ring silent vibrate dnd haptic audio সাউন্ড ভলিউম রিংটোন সাইলেন্ট ভাইব্রেশন"
-            ),
-            SettingsEntryMeta(
-                SettingsPage.NOTIFICATIONS_CC, 2, Icons.Rounded.NotificationsActive, Color(0xFF06B6D4),
-                "নোটিফিকেশন ও কন্ট্রোল সেন্টার", "Notifications & Control Center",
-                "iOS কন্ট্রোল সেন্টার বাটন, গ্লাস স্টাইল ও মিউজিক লিসেনার", "iOS Control Center buttons, glass style & live media",
-                "notification control center shortcut music zomato swiggy নোটিফিকেশন কন্ট্রোল সেন্টার"
-            ),
-            // Group 3: Security, Apps, Modes & Battery
-            SettingsEntryMeta(
-                SettingsPage.SECURITY_PRIVACY, 3, Icons.Rounded.Security, Color(0xFF14B8A6),
-                "সিকিউরিটি, প্রাইভেসি ও অ্যাপ লক", "Security, Privacy & App Lock",
-                "লকড (${config.lockedPackages.size}) • হাইড ভল্ট (${config.hiddenPackages.size}) • পাসকোড ও বায়োমেট্রিক", "Locked (${config.lockedPackages.size}) • Hidden (${config.hiddenPackages.size}) • PIN & Biometrics",
-                "security privacy app lock hide vault pin password fingerprint সিকিউরিটি অ্যাপ লক হাইড পিন"
-            ),
-            SettingsEntryMeta(
-                SettingsPage.DEVICE_CARE, 3, Icons.Rounded.BatteryChargingFull, Color(0xFF30D158),
-                "ব্যাটারি, চার্জিং ও ডিভাইস কেয়ার", "Battery, Charging & Storage",
-                "${metrics.batteryPct}% • RAM ${String.format("%.1f/%.0f GB", metrics.ramUsedGb, metrics.ramTotalGb)} • টার্বো চার্জিং", "${metrics.batteryPct}% • RAM & Storage Boost • Charging Animation",
-                "battery charging ram storage clean boost care ব্যাটারি চার্জিং র‍্যাম স্টোরেজ"
-            ),
-            SettingsEntryMeta(
-                SettingsPage.APPS_MANAGER, 3, Icons.Rounded.Apps, Color(0xFF5E5CE6),
-                "অ্যাপ ম্যানেজার (${allApps.size})", "Apps & Default OS (${allApps.size})",
-                "সব অ্যাপ খুঁজুন, লক/হাইড, আনইনস্টল ও ডিফল্ট হোম", "Manage all apps, lock/hide, uninstall & default home",
-                "apps uninstall permission default launcher অ্যাপ আনইনস্টল"
-            ),
-            SettingsEntryMeta(
-                SettingsPage.MODES_WELLBEING, 3, Icons.Rounded.SelfImprovement, Color(0xFFF59E0B),
-                "মোডস, ফোকাস ও ওয়েলবিয়িং", "Modes, Routines & Focus",
-                "বর্তমান মোড: ${config.routineMode.label} • কুইক নোট", "Active Mode: ${config.routineMode.label} • Quick Note",
-                "mode routine focus gaming work sleep wellbeing মোড গেমিং স্লিপ ফোকাস"
-            ),
-            // Group 4: System, OTA Update & About Phone
-            SettingsEntryMeta(
-                SettingsPage.SYSTEM_GENERAL, 4, Icons.Rounded.Language, Color(0xFF64748B),
-                "সিস্টেম, ভাষা, সময় ও রিসেট", "System, Language, Time & Reset",
-                "${if (config.language == "bn") "বাংলা" else "English"} • ${if (config.use24HourClock) "24-ঘণ্টা" else "12-ঘণ্টা"} ঘড়ি • ব্যাকআপ ও রিসেট", "Language, 12/24h Clock, Date/Time, Developer, Reset",
-                "system language bangla english time date clock developer reset সিস্টেম ভাষা বাংলা সময় ঘড়ি রিসেট"
-            ),
-            SettingsEntryMeta(
-                SettingsPage.SYSTEM_UPDATE, 4, Icons.Rounded.SystemUpdate, IndiaGreen,
-                "সিস্টেম আপডেট (অটো OTA)", "System Update (Auto OTA)",
-                "BharatOS ${OtaUpdateManager.currentVersionName(context)} • অটো-আপডেট ও Red Dot", "BharatOS ${OtaUpdateManager.currentVersionName(context)} • Auto-Update & Red Dot",
-                "update ota software version upgrade auto আপডেট সিস্টেম"
-            ),
-            SettingsEntryMeta(
-                SettingsPage.ABOUT_PHONE, 4, Icons.Rounded.PhoneAndroid, HeritageRoyalMaroon,
-                "ফোন সম্পর্কে (About Bharat OS 3.0)", "About Bharat OS 3.0",
-                "Bharat OS 3.0 • Kranti 1857 (ক্রান্তি ১৮৫৭) • Android 17", "Bharat OS 3.0 • Kranti 1857 Edition • Android 17",
-                "about phone bharatos 3.0 1857 kranti sepoy mutiny heritage android 17 model ram kernel ফোন সম্পর্কে ভারত ক্রান্তি"
-            )
+            // Group 1: Network & Connectivity
+            SettingsEntryMeta(SettingsPage.CONNECTIONS, 1, Icons.Rounded.Wifi, Color(0xFF0A84FF), "নেটওয়ার্ক ও ইন্টারনেট", "Network & Internet", "Wi-Fi, 5G ডেটা, হটস্পট, VPN, Private DNS, এয়ারপ্লেন", "Wi-Fi, Mobile Data, Hotspot, VPN, Private DNS, Airplane", "wifi hotspot 5g sim network internet vpn dns airplane"),
+            SettingsEntryMeta(SettingsPage.CONNECTED_DEVICES, 1, Icons.Rounded.DevicesOther, Color(0xFF2563EB), "কানেক্টেড ডিভাইস", "Connected Devices", "ব্লুটুথ (${if (metrics.isBluetoothOn) "ON" else "OFF"}), NFC, কাস্ট, নিয়ারবাই শেয়ার", "Bluetooth, NFC, Cast, Nearby Share, Audio Output", "bluetooth nfc cast nearby share headphones earbuds"),
+            // Group 2: Display, Personalization & Audio
+            SettingsEntryMeta(SettingsPage.DISPLAY_EYE, 2, Icons.Rounded.WbSunny, Color(0xFFFF9F0A), "ডিসপ্লে (${metrics.currentRefreshHz}Hz)", "Display (${metrics.currentRefreshHz}Hz)", "ম্যাক্স ${metrics.maxSupportedRefreshHz}Hz • ব্রাইটনেস, কালার প্রোফাইল, থিম মোড", "Hardware Max ${metrics.maxSupportedRefreshHz}Hz • Brightness, Color, Theme Mode", "display brightness refresh hz eye comfort amoled dark light"),
+            SettingsEntryMeta(SettingsPage.HOME_GESTURES, 2, Icons.Rounded.Widgets, Color(0xFFEC4899), "হোম স্ক্রিন, ক্লক ও উইজেট", "Home Screen", "গ্রিড, ডক, ক্লক, ১৭+ উইজেট ও জেসচার", "Grid, Dock, Clock Studio, 17+ Widgets & Gestures", "home clock widget gesture double tap grid dock"),
+            SettingsEntryMeta(SettingsPage.WALLPAPER_THEME, 2, Icons.Rounded.AutoAwesome, Saffron, "ওয়ালপেপার ও থিম স্টুডিও", "Wallpaper & Style", "লিকুইড গ্লাস, ৭টি আইকন প্যাক, থিম স্টুডিও ও ২৮৮+ HD ছবি", "Liquid Glass, 7 Icon Packs, Theme Studio & HD Wallpapers", "wallpaper theme liquid glass icon shape pack font studio"),
+            SettingsEntryMeta(SettingsPage.SOUND_VIBRATION, 2, Icons.AutoMirrored.Rounded.VolumeUp, Color(0xFFFF375F), "সাউন্ড, ভলিউম ও ইকুয়ালাইজার", "Sound & Vibration", "মাল্টি-স্ট্রিম ভলিউম, বাস বুস্ট, EQ ও হ্যাপটিক", "Multi-Stream Volume, Equalizer, Bass Boost & Haptics", "sound volume eq equalizer bass ring silent vibrate dnd"),
+            SettingsEntryMeta(SettingsPage.NOTIFICATIONS_CC, 2, Icons.Rounded.NotificationsActive, Color(0xFF06B6D4), "নোটিফিকেশন ও কন্ট্রোল সেন্টার", "Notifications", "স্ট্যাটাস বার, এজ লাইট, হিস্ট্রি ও কন্ট্রোল সেন্টার", "Status Bar, Edge Light, History & Control Center", "notification control center status edge badge history"),
+            SettingsEntryMeta(SettingsPage.LOCK_AOD, 2, Icons.Rounded.PhonelinkLock, Color(0xFF8B5CF6), "লক স্ক্রিন ও AOD", "Lock Screen", "৭টি ঘড়ি স্টাইল, ডেপথ, শর্টকাট ও ফিঙ্গারপ্রিন্ট", "7 Clock Styles, Depth, Shortcuts & Fingerprint", "lock screen aod fingerprint depth clock pin owner"),
+            // Group 3: Privacy, Security, Passwords, Apps & Resources
+            SettingsEntryMeta(SettingsPage.PRIVACY_DASHBOARD, 3, Icons.Rounded.PrivacyTip, Color(0xFF0D9488), "প্রাইভেসি", "Privacy", "ক্যামেরা/মাইক ডট, প্রিভিউ মাস্ক ও পারমিশন অডিট", "Camera/Mic Dot, Lock Previews & Permissions", "privacy dot mic camera permission dashboard"),
+            SettingsEntryMeta(SettingsPage.SECURITY_PRIVACY, 3, Icons.Rounded.Security, Color(0xFF14B8A6), "সিকিউরিটি ও অ্যাপ লক", "Security", "লকড (${config.lockedPackages.size}) • ভল্ট (${config.hiddenPackages.size}) • পিন ও বায়োমেট্রিক", "App Lock (${config.lockedPackages.size}) • Vault • Biometrics", "security app lock hide vault pin biometric"),
+            SettingsEntryMeta(SettingsPage.PASSWORDS_ACCOUNTS, 3, Icons.Rounded.VpnKey, Color(0xFF6366F1), "পাসওয়ার্ড ও অ্যাকাউন্টস", "Passwords and accounts", "AndroidKeyStore AES-256 পাসওয়ার্ড ভল্ট ও সিঙ্ক অ্যাকাউন্ট", "AES-256 Password Vault & System Accounts", "password passwords account accounts vault sync"),
+            SettingsEntryMeta(SettingsPage.APPS_MANAGER, 3, Icons.Rounded.Apps, Color(0xFF5E5CE6), "অ্যাপ্লিকেশন (${allApps.size})", "Applications (${allApps.size})", "সব অ্যাপ খুঁজুন, লক/হাইড, আনইনস্টল ও ডিফল্ট হোম", "Manage Apps, Permissions, Uninstall & Default Home", "apps applications uninstall permission default"),
+            SettingsEntryMeta(SettingsPage.DEVICE_CARE, 3, Icons.Rounded.BatteryChargingFull, Color(0xFF30D158), "ব্যাটারি (${metrics.batteryPct}%)", "Battery (${metrics.batteryPct}%)", "${metrics.batteryHealthBn} • ${String.format("%.1f°C", metrics.batteryTempC)} • ${metrics.batteryPlugType}", "${metrics.batteryHealthEn} • ${String.format("%.1f°C", metrics.batteryTempC)} • ${metrics.batteryPlugType}", "battery health charging temp watts saver"),
+            SettingsEntryMeta(SettingsPage.STORAGE_PAGE, 3, Icons.Rounded.Storage, Color(0xFFF59E0B), "স্টোরেজ", "Storage", String.format("%.1f / %.0f GB ব্যবহৃত", metrics.storageUsedGb, metrics.storageTotalGb), String.format("%.1f / %.0f GB used", metrics.storageUsedGb, metrics.storageTotalGb), "storage space clean cache files"),
+            SettingsEntryMeta(SettingsPage.MEMORY_PAGE, 3, Icons.Rounded.Memory, Color(0xFF3B82F6), "মেমোরি (RAM)", "Memory", String.format("%.1f / %.1f GB ব্যবহৃত", metrics.ramUsedGb, metrics.ramTotalGb), String.format("%.1f / %.1f GB used", metrics.ramUsedGb, metrics.ramTotalGb), "memory ram boost trim"),
+            SettingsEntryMeta(SettingsPage.PERFORMANCE_PAGE, 3, Icons.Rounded.Speed, Color(0xFF10B981), "পারফরম্যান্স ও থার্মাল", "Performance", "থার্মাল: ${metrics.thermalStatusLabel} • রিডিউসড মোশন", "Thermal: ${metrics.thermalStatusLabel} • Motion & FPS", "performance thermal fps motion gpu cpu"),
+            SettingsEntryMeta(SettingsPage.GAMING_PAGE, 3, Icons.Rounded.SportsEsports, Color(0xFFA855F7), "গেমিং সেন্টার", "Gaming", "গেম স্পেস HUD, লাইভ FPS/Ping ও গেম লাইব্রেরি", "Game Space HUD, Live FPS/Ping & Game Library", "game gaming fps ping hud bypass"),
+            // Group 4: Accessibility, System, OTA & About
+            SettingsEntryMeta(SettingsPage.ACCESSIBILITY_PAGE, 4, Icons.Rounded.AccessibilityNew, Color(0xFF22C55E), "অ্যাক্সেসিবিলিটি", "Accessibility", "রিডিউসড মোশন, হাই-কনট্রাস্ট, বড় ফন্ট ও TalkBack", "Reduced Motion, Contrast, Font Scale & Services", "accessibility talkback zoom contrast caption motion"),
+            SettingsEntryMeta(SettingsPage.LOCATION_PAGE, 4, Icons.Rounded.LocationOn, Color(0xFF06B6D4), "লোকেশন (GPS)", "Location", "সিস্টেম GPS ও Wi-Fi স্ক্যান পারমিশন", "System GPS & Wi-Fi Scan Permission", "location gps fine"),
+            SettingsEntryMeta(SettingsPage.LANGUAGE_PAGE, 4, Icons.Rounded.Language, Color(0xFF64748B), "ভাষা ও অঞ্চল (১২টি)", "Language (12)", "${Strings.languageDisplayName(config.language)} • ১২টি ভারতীয় ও আন্তর্জাতিক ভাষা", "${Strings.languageDisplayName(config.language)} • 12 Indian & Global Languages", "language bangla hindi tamil telugu malayalam kannada marathi gujarati punjabi urdu"),
+            SettingsEntryMeta(SettingsPage.MODES_WELLBEING, 4, Icons.Rounded.SelfImprovement, Color(0xFFEAB308), "ডিজিটাল ওয়েলবিয়িং", "Digital Wellbeing", "ফোকাস মোড: ${config.routineMode.label} • অ্যাপ টাইমার ও রুটিন", "Focus Mode: ${config.routineMode.label} • App Timers & Routines", "wellbeing digital timer focus mode routine grayscale"),
+            SettingsEntryMeta(SettingsPage.SYSTEM_UPDATE, 4, Icons.Rounded.SystemUpdate, IndiaGreen, "সিস্টেম আপডেট (OTA)", "System Updates", "Bharat OS ${OtaUpdateManager.currentVersionName(context)} • অটো-আপডেট", "Bharat OS ${OtaUpdateManager.currentVersionName(context)} • Auto-Update", "update ota software version patch"),
+            SettingsEntryMeta(SettingsPage.BACKUP_RESTORE_PAGE, 4, Icons.Rounded.Backup, Color(0xFF0EA5E9), "ব্যাকআপ ও রিস্টোর", "Backup and Restore", ".bharatos ফাইল এক্সপোর্ট, ইমপোর্ট ও রিসেট", ".bharatos Export, Import & Factory Reset", "backup restore export import reset bharatos"),
+            SettingsEntryMeta(SettingsPage.DEVELOPER_PAGE, 4, Icons.Rounded.Code, Color(0xFF6366F1), "ডেভেলপার অপশনস", "Developer Options", "বুট অ্যানিমেশন, FPS ওভারলে ও ডায়াগনস্টিকস", "Boot Sequence, FPS Overlay & Diagnostics", "developer debug fps boot animation usb"),
+            SettingsEntryMeta(SettingsPage.ABOUT_PHONE, 4, Icons.Rounded.PhoneAndroid, HeritageRoyalMaroon, "Bharat OS 3.0 সম্পর্কে", "About BHARAT OS", "Kranti 1857 • Android ${metrics.androidRelease} • ${metrics.currentRefreshHz}Hz", "Kranti 1857 • Android ${metrics.androidRelease} • ${metrics.currentRefreshHz}Hz", "about phone bharatos 3.0 kranti 1857 android model ram kernel")
         )
+    }
+
+    val screenBg = when (config.themeColorSchemeMode) {
+        2 -> Color(0xFF000000)
+        1 -> Color(0xE81C1714)
+        else -> if (config.liquidGlassEverywhere) Color(0xAD060911) else SettingsBg
     }
 
     CompositionLocalProvider(LocalSettingsGlassConfig provides config) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (config.liquidGlassEverywhere) Color(0xAD060911) else SettingsBg)
+            .background(screenBg)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -385,7 +361,7 @@ fun BharatOSSettingsScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Bharat OS 3.0", color = Color(0xFFFFE599), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Serif)
                                     Text(
-                                        text = if (bn) "Kranti 1857 • ক্রান্তি ১৮৫৭ (Android 17)" else "Kranti 1857 Edition • Android 17",
+                                        text = if (bn) "Kranti 1857 • Android ${metrics.androidRelease} • ${metrics.currentRefreshHz}Hz" else "Kranti 1857 Edition • Android ${metrics.androidRelease} • ${metrics.currentRefreshHz}Hz",
                                         color = HeritageParchment.copy(alpha = 0.85f),
                                         fontSize = 12.sp
                                     )
@@ -604,6 +580,16 @@ fun BharatOSSettingsScreen(
                                 checked = config.materialYouDynamicColor,
                                 onCheckedChange = { onUpdateConfig(config.copy(materialYouDynamicColor = it)) }
                             )
+                            SettingsDivider()
+                            SettingsRowItem(
+                                icon = Icons.Rounded.Palette,
+                                iconBg = Color(0xFFA855F7),
+                                title = if (bn) "Bharat থিম স্টুডিও (সেভ / এক্সপোর্ট .json)" else "Custom Theme Studio (Save / Export / Import)",
+                                subtitle = if (bn) "নিজের থিম তৈরি, সেভ, শেয়ার ও ইমপোর্ট করুন" else "Create, save, export & import custom .bharattheme.json"
+                            ) {
+                                onDismiss()
+                                onOpenThemeStudio()
+                            }
                         }
 
                         // Hero Launch Card -> 288+ Wallpaper Store
@@ -1757,10 +1743,10 @@ fun BharatOSSettingsScreen(
                     }
                 }
 
-                // 5. DISPLAY, 120Hz & EYE COMFORT
+                // 5. DISPLAY, REFRESH RATE & EYE COMFORT (100% HARDWARE-ACCURATE)
                 SettingsPage.DISPLAY_EYE -> {
                     var bright by remember(brightnessFraction) { mutableFloatStateOf(brightnessFraction) }
-                    SubSettingsScaffold(if (bn) "ডিসপ্লে, 120Hz ও আই কমফোর্ট" else "Display & Eye Comfort", { currentPage = SettingsPage.ROOT }) {
+                    SubSettingsScaffold(if (bn) "ডিসপ্লে (${metrics.currentRefreshHz}Hz) ও আই কমফোর্ট" else "Display & Refresh Rate", { currentPage = SettingsPage.ROOT }) {
                         SettingsGroupCard {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1768,6 +1754,50 @@ fun BharatOSSettingsScreen(
                                     Text("${(bright * 100).toInt()}%", color = Color(0xFFFF9F0A), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
                                 }
                                 Slider(value = bright, onValueChange = { bright = it; onBrightnessChange(it) }, valueRange = 0.08f..1f)
+                            }
+                            SettingsDivider()
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(if (bn) "থিম মোড (Dark / Light / AMOLED)" else "Theme Color Scheme", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    listOf(
+                                        0 to (if (bn) "ডার্ক গ্লাস" else "Dark Glass"),
+                                        1 to (if (bn) "লাইট" else "Light"),
+                                        2 to "AMOLED Black"
+                                    ).forEach { (modeIdx, lbl) ->
+                                        val act = config.themeColorSchemeMode == modeIdx
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (act) Saffron else Color.White.copy(alpha = 0.1f))
+                                                .clickable { onUpdateConfig(config.copy(themeColorSchemeMode = modeIdx, heritageLightMode = (modeIdx == 1))) }
+                                                .padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(lbl, color = if (act) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                            SettingsDivider()
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(if (bn) "ডিসপ্লে কালার প্রোফাইল" else "Display Color Profile", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    listOf(0 to "Natural", 1 to "Vivid", 2 to (if (bn) "রিডিং" else "Reading")).forEach { (pIdx, lbl) ->
+                                        val act = config.displayColorProfile == pIdx
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (act) Saffron else Color.White.copy(alpha = 0.1f))
+                                                .clickable { onUpdateConfig(config.copy(displayColorProfile = pIdx)) }
+                                                .padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(lbl, color = if (act) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
                             }
                             SettingsDivider()
                             SettingsToggleRow(
@@ -1787,11 +1817,45 @@ fun BharatOSSettingsScreen(
                                 }
                             }
                             SettingsDivider()
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (bn) "স্ক্রিন রিফ্রেশ রেট (Display Modes)" else "Display Refresh Rate", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                    Text("Active: ${metrics.currentRefreshHz}Hz", color = Color(0xFF34D399), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                                }
+                                Text(
+                                    text = if (metrics.maxSupportedRefreshHz >= 120) {
+                                        if (bn) "হার্ডওয়্যার প্যানেল সাপোর্ট: ${metrics.supportedRefreshRates.joinToString(" / ")} Hz • ${metrics.screenResolutionText}"
+                                        else "Hardware Panel Modes: ${metrics.supportedRefreshRates.joinToString(" / ")} Hz • ${metrics.screenResolutionText}"
+                                    } else {
+                                        if (bn) "প্যানেল সর্বোচ্চ ${metrics.maxSupportedRefreshHz}Hz সাপোর্ট করে — উচ্চতর 120Hz এই ডিসপ্লেতে আনঅ্যাভেইলেবল"
+                                        else "Max Hardware Panel: ${metrics.maxSupportedRefreshHz}Hz — 120Hz unavailable on this physical panel"
+                                    },
+                                    color = if (metrics.maxSupportedRefreshHz >= 120) Color(0xFF34D399) else Color(0xFFFCA5A5),
+                                    fontSize = 11.sp
+                                )
+                                val options = (listOf(0) + metrics.supportedRefreshRates).distinct()
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(options) { hz ->
+                                        val act = config.preferredRefreshRateHz == hz
+                                        val lbl = if (hz == 0) (if (bn) "অ্যাডাপ্টিভ" else "Adaptive") else "${hz}Hz"
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (act) Saffron else Color.White.copy(alpha = 0.1f))
+                                                .clickable { onUpdateConfig(config.copy(preferredRefreshRateHz = hz, highRefreshRate120Hz = (hz == 0 || hz >= 90))) }
+                                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                        ) {
+                                            Text(lbl, color = if (act) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                            SettingsDivider()
                             SettingsToggleRow(
-                                title = if (bn) "120Hz আলট্রা-স্মুথ রিফ্রেশ রেট" else "120Hz High Refresh Rate",
-                                subtitle = if (bn) "ফোনের সর্বোচ্চ 90Hz/120Hz/144Hz ফ্লুইড অ্যানিমেশন চালু রাখবে" else "Run BharatOS animations at maximum display refresh rate",
-                                checked = config.highRefreshRate120Hz,
-                                onCheckedChange = { onUpdateConfig(config.copy(highRefreshRate120Hz = it)) }
+                                title = if (bn) "রিডিউসড মোশন (অ্যাক্সেসিবিলিটি)" else "Reduced Motion Mode",
+                                subtitle = if (bn) "অতিরিক্ত বাউন্স ও ট্রানজিশন কমিয়ে ব্যাটারি ও চোখ সুরক্ষা করে" else "Reduces spring bounce & visual motion",
+                                checked = config.reducedMotionEnabled,
+                                onCheckedChange = { onUpdateConfig(config.copy(reducedMotionEnabled = it)) }
                             )
                             SettingsDivider()
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1975,7 +2039,14 @@ fun BharatOSSettingsScreen(
                             SettingsRowItem(Icons.Rounded.LibraryMusic, Color(0xFFFF375F), if (bn) "রিংটোন ও নোটিফিকেশন টোন" else "Phone Ringtone & Sounds", if (bn) "সিম রিংটোন ও অ্যালার্ম টোন নির্বাচন করুন" else "Change call ringtone & notification sound") {
                                 DeviceSystemHelper.openSoundSettings(context)
                             }
+                            SettingsDivider()
+                            SettingsRowItem(Icons.Rounded.SpeakerGroup, Color(0xFF0A84FF), if (bn) "অডিও আউটপুট সুইচার" else "Audio Output Selector", if (bn) "স্পিকার বা ব্লুটুথ অডিও বেছে নিন" else "Route media to speaker / Bluetooth") {
+                                DeviceSystemHelper.openVolumePanel(context)
+                            }
                         }
+
+                        // Real Hardware DSP Equalizer & Bass Boost Card
+                        BharatAudioEqualizerCard(bn = bn)
                     }
                 }
 
@@ -2237,12 +2308,12 @@ fun BharatOSSettingsScreen(
                             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(if (optimized) "100/100 • Boosted ✓" else "97/100 • Healthy", color = Color(0xFF30D158), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                        Text("${metrics.batteryPct}% • ${if (bn) metrics.batteryHealthBn else metrics.batteryHealthEn}", color = Color(0xFF30D158), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                         Text(
-                                            if (optimized) (if (bn) "${freedKb} KB জাঙ্ক ক্যাশ ও RAM ক্লিন হয়েছে" else "Freed ${freedKb} KB Junk & RAM Boosted")
-                                            else (if (bn) "RAM, জাঙ্ক ক্যাশ ও স্টোরেজ অপ্টিমাইজার" else "RAM, Junk Cache & Storage Optimizer"),
-                                            color = Color.White.copy(alpha = 0.65f),
-                                            fontSize = 12.sp
+                                            if (optimized) (if (bn) "${freedKb} KB জাঙ্ক ক্যাশ ক্লিন হয়েছে" else "Freed ${freedKb} KB App Temp Cache")
+                                            else "${metrics.batteryPlugType} • ${if (metrics.batteryVoltageMv > 0) "${metrics.batteryVoltageMv}mV" else "Voltage Unavailable"} • ${if (metrics.batteryCycleCount >= 0) "${metrics.batteryCycleCount} Cycles" else "Cycles: Unavailable"}",
+                                            color = Color.White.copy(alpha = 0.68f),
+                                            fontSize = 11.sp
                                         )
                                     }
                                     Button(
@@ -2931,6 +3002,113 @@ fun BharatOSSettingsScreen(
                     }
                 }
 
+                SettingsPage.CONNECTED_DEVICES -> {
+                    ConnectedDevicesSettingsPage(bn = bn, metrics = metrics, onBack = { currentPage = SettingsPage.ROOT })
+                }
+
+                SettingsPage.PRIVACY_DASHBOARD -> {
+                    PrivacyDashboardSettingsPage(bn = bn, config = config, metrics = metrics, onUpdateConfig = onUpdateConfig, onBack = { currentPage = SettingsPage.ROOT })
+                }
+
+                SettingsPage.PASSWORDS_ACCOUNTS -> {
+                    PasswordsAccountsSettingsPage(
+                        bn = bn,
+                        onOpenPasswordVault = { onDismiss(); onOpenPasswordVault() },
+                        onBack = { currentPage = SettingsPage.ROOT }
+                    )
+                }
+
+                SettingsPage.STORAGE_PAGE -> {
+                    StorageSettingsPage(bn = bn, metrics = metrics, onRefreshMetrics = onRefreshMetrics, onBack = { currentPage = SettingsPage.ROOT })
+                }
+
+                SettingsPage.MEMORY_PAGE -> {
+                    MemorySettingsPage(bn = bn, metrics = metrics, onRefreshMetrics = onRefreshMetrics, onBack = { currentPage = SettingsPage.ROOT })
+                }
+
+                SettingsPage.PERFORMANCE_PAGE -> {
+                    PerformanceSettingsPage(bn = bn, config = config, metrics = metrics, onUpdateConfig = onUpdateConfig, onBack = { currentPage = SettingsPage.ROOT })
+                }
+
+                SettingsPage.GAMING_PAGE -> {
+                    GamingSettingsPage(bn = bn, config = config, allApps = allApps, onUpdateConfig = onUpdateConfig, onBack = { currentPage = SettingsPage.ROOT })
+                }
+
+                SettingsPage.ACCESSIBILITY_PAGE -> {
+                    AccessibilitySettingsPage(bn = bn, config = config, onUpdateConfig = onUpdateConfig, onBack = { currentPage = SettingsPage.ROOT })
+                }
+
+                SettingsPage.LOCATION_PAGE -> {
+                    LocationSettingsPage(bn = bn, onBack = { currentPage = SettingsPage.ROOT })
+                }
+
+                SettingsPage.LANGUAGE_PAGE -> {
+                    LanguageSettingsPage(bn = bn, config = config, onUpdateConfig = onUpdateConfig, onBack = { currentPage = SettingsPage.ROOT })
+                }
+
+                SettingsPage.BACKUP_RESTORE_PAGE -> {
+                    var confirmBackupReset by remember { mutableStateOf(false) }
+                    val bExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+                        if (uri != null) {
+                            runCatching {
+                                val json = LauncherPrefs(context).exportBackupJson()
+                                context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                                Toast.makeText(context, if (bn) "✓ .bharatos ব্যাকআপ সেভ হয়েছে!" else "✓ .bharatos backup saved!", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    val bImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                        if (uri != null) {
+                            runCatching {
+                                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                                val restored = LauncherPrefs(context).importBackupJson(text)
+                                if (restored != null) {
+                                    onUpdateConfig(restored)
+                                    Toast.makeText(context, if (bn) "✓ রিস্টোর সম্পন্ন!" else "✓ Restored!", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                    }
+                    BackupRestoreSettingsPage(
+                        bn = bn,
+                        config = config,
+                        onExport = { bExporter.launch("BharatOS-v3.0.1-Kranti1857-Layout.bharatos") },
+                        onImport = { bImporter.launch(arrayOf("*/*")) },
+                        onRequestReset = { confirmBackupReset = true },
+                        onBack = { currentPage = SettingsPage.ROOT }
+                    )
+                    if (confirmBackupReset) {
+                        AlertDialog(
+                            onDismissRequest = { confirmBackupReset = false },
+                            containerColor = Color(0xFF141822),
+                            title = { Text(if (bn) "ডিফল্ট সেটিংসে রিসেট করবেন?" else "Reset BharatOS Settings?", color = Color.White, fontWeight = FontWeight.Bold) },
+                            text = { Text(if (bn) "আপনার কোনো অ্যাপ বা ছবি ডিলিট হবে না, শুধু BharatOS সেটিংস Kranti 1857 ডিফল্টে ফিরে যাবে।" else "No apps or files will be deleted; preferences reset to Kranti 1857 defaults.", color = Color.White.copy(alpha = 0.78f)) },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    onUpdateConfig(LauncherConfig(language = config.language))
+                                    confirmBackupReset = false
+                                }) { Text(if (bn) "রিসেট" else "Reset", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold) }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { confirmBackupReset = false }) { Text(if (bn) "বাতিল" else "Cancel", color = Color.White) }
+                            }
+                        )
+                    }
+                }
+
+                SettingsPage.DEVELOPER_PAGE -> {
+                    DeveloperSettingsPage(
+                        bn = bn,
+                        config = config,
+                        metrics = metrics,
+                        onUpdateConfig = onUpdateConfig,
+                        onPreviewBootAnim = onPreviewBootAnim,
+                        onPreviewSetupWizard = onPreviewSetupWizard,
+                        onPreviewPostUpdate = onPreviewPostUpdate,
+                        onBack = { currentPage = SettingsPage.ROOT }
+                    )
+                }
+
                 // 13. SILENT IN-OS SYSTEM UPDATE (OTA)
                 SettingsPage.SYSTEM_UPDATE -> {
                     OtaSystemUpdatePage(
@@ -3134,7 +3312,7 @@ private fun OtaSystemUpdatePage(
             TirangaMiniEmblem(size = 72.dp)
             Text("Bharat OS ${OtaUpdateManager.currentVersionName(context)}", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Text(
-                text = "Build ${OtaUpdateManager.currentVersionCode(context)} • Android 17 Core • Kranti 1857",
+                text = "Build ${OtaUpdateManager.currentVersionCode(context)} • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) • Kranti 1857",
                 color = HeritageAntiqueGold,
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace
@@ -3274,9 +3452,10 @@ private fun AboutBharatOSPage(
 
     Box(modifier = Modifier.fillMaxSize()) {
         SubSettingsScaffold(if (bn) "Bharat OS 3.0 সম্পর্কে" else "About Bharat OS 3.0", onBack) {
-            // ================= 1. CINEMATIC 1857 SEPOY MUTINY ABOUT HERO BANNER =================
+            // ================= 1. CINEMATIC KRANTI 1857 ABOUT HERO BANNER =================
             Heritage1857AboutHeroBanner(
                 bn = bn,
+                metrics = metrics,
                 tapCount = tapCount,
                 onTapVersion30 = {
                     tapCount++
@@ -3299,13 +3478,13 @@ private fun AboutBharatOSPage(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 SpecGridCard(
                     title = if (bn) "ওএস ভার্সন" else "OS Version",
-                    value = "Bharat OS 3.0",
+                    value = "Bharat OS 3.0.1",
                     accent = HeritageAntiqueGold,
                     modifier = Modifier.weight(1f)
                 )
                 SpecGridCard(
-                    title = if (bn) "১২০Hz ডিসপ্লে" else "120Hz Display",
-                    value = "120Hz LTPO",
+                    title = if (bn) "হার্ডওয়্যার ডিসপ্লে" else "Panel Refresh",
+                    value = "${metrics.currentRefreshHz}Hz (Max ${metrics.maxSupportedRefreshHz}Hz)",
                     accent = Color(0xFF34D399),
                     modifier = Modifier.weight(1f)
                 )
@@ -3343,18 +3522,18 @@ private fun AboutBharatOSPage(
                 DeviceCareBar(
                     label = if (bn) "র‍্যাম (RAM)" else "RAM (Memory)",
                     valueText = String.format("%.1f / %.1f GB", metrics.ramUsedGb, metrics.ramTotalGb),
-                    fraction = (metrics.ramUsedGb / metrics.ramTotalGb).coerceIn(0.08f, 1f),
+                    fraction = if (metrics.ramTotalGb > 0f) (metrics.ramUsedGb / metrics.ramTotalGb).coerceIn(0.05f, 1f) else 0f,
                     color = HeritageAntiqueGold
                 )
                 DeviceCareBar(
                     label = if (bn) "ইন্টারনাল স্টোরেজ" else "Internal Storage",
                     valueText = String.format("%.1f / %.0f GB", metrics.storageUsedGb, metrics.storageTotalGb),
-                    fraction = (metrics.storageUsedGb / metrics.storageTotalGb).coerceIn(0.05f, 1f),
+                    fraction = if (metrics.storageTotalGb > 0f) (metrics.storageUsedGb / metrics.storageTotalGb).coerceIn(0.05f, 1f) else 0f,
                     color = Color(0xFFE11D48)
                 )
             }
 
-            // Detailed Hardware & OS Specs in Vintage Bronze Frosted Card
+            // Detailed Real Hardware & OS Specs in Vintage Bronze Frosted Card
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3364,24 +3543,24 @@ private fun AboutBharatOSPage(
             ) {
                 SpecRow(if (bn) "ডিভাইস নাম" else "Device Name", metrics.deviceModel)
                 SettingsDivider()
-                SpecRow(if (bn) "ওএস ভার্সন" else "OS Version", "Bharat OS 3.0 Stable")
+                SpecRow(if (bn) "ওএস ভার্সন" else "OS Version", "Bharat OS ${OtaUpdateManager.currentVersionName(context)}")
                 SettingsDivider()
                 SpecRow(if (bn) "এডিশন" else "Edition", if (bn) "Kranti 1857 • ক্রান্তি ১৮৫৭" else "Kranti 1857 Edition")
                 SettingsDivider()
                 SpecRow(if (bn) "বিল্ড নম্বর" else "Build Number", "${OtaUpdateManager.currentVersionName(context)} (${OtaUpdateManager.currentVersionCode(context)})")
                 SettingsDivider()
-                SpecRow(if (bn) "অ্যান্ড্রয়েড কোর" else "Android Base", "Android 17 (API 37)")
+                SpecRow(if (bn) "অ্যান্ড্রয়েড কোর" else "Android Base", "Android ${metrics.androidRelease} (API ${metrics.androidSdkInt})")
                 SettingsDivider()
-                SpecRow(if (bn) "প্রসেসর / হার্ডওয়্যার" else "Processor / SoC", metrics.hardwareName.uppercase())
+                SpecRow(if (bn) "প্রসেসর / আর্কিটেকচার" else "Processor / ABI", "${metrics.hardwareName.uppercase()} • ${metrics.cpuAbi} (${metrics.cpuCores}c)")
                 SettingsDivider()
                 SpecRow(if (bn) "কার্নেল ভার্সন" else "Kernel Version", metrics.kernelVersion)
                 SettingsDivider()
-                SpecRow(if (bn) "ডিসপ্লে ইঞ্জিন" else "Display Engine", "120Hz Vulkan/Skia Spring")
+                SpecRow(if (bn) "ডিসপ্লে রেজোলিউশন" else "Display & Modes", "${metrics.screenResolutionText} • ${metrics.supportedRefreshRates.joinToString("/")}Hz")
                 SettingsDivider()
-                SpecRow(if (bn) "সিকিউরিটি প্যাচ" else "Security Patch", "December 2026")
+                SpecRow(if (bn) "সিকিউরিটি প্যাচ" else "Security Patch", metrics.securityPatch)
             }
 
-            // AOSP Custom ROM & Dynamic A/B Partition Blueprint Specs
+            // Runtime Mode & Modular AOSP ROM Tree Info
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3389,15 +3568,18 @@ private fun AboutBharatOSPage(
                     .background(bronzeCardBg)
                     .border(1.dp, bronzeBorder, RoundedCornerShape(24.dp))
             ) {
-                SpecRow(if (bn) "AOSP ROM আর্কিটেকচার" else "AOSP ROM Architecture", "ARM64-v8a (Modular)")
+                SpecRow(
+                    if (bn) "বর্তমান পরিবেশ" else "Active Runtime",
+                    if (metrics.isPrivilegedSystemApp) "Privileged System App" else "Standard Android Launcher (Non-System)"
+                )
                 SettingsDivider()
-                SpecRow(if (bn) "পার্টিশন লেআউট" else "Partition Scheme", "A/B Dynamic (EROFS + F2FS)")
+                SpecRow(if (bn) "নিজস্ব অ্যাপ ইকোসিস্টেম" else "First-Party Apps", "24 Modular Native Micro-Apps")
                 SettingsDivider()
-                SpecRow(if (bn) "সিকিউরিটি কোর" else "Security Core", "SELinux Enforcing • AVB 2.0")
+                SpecRow(if (bn) "সমর্থিত ভাষা" else "Localization", "12 Languages (Indian + Global)")
                 SettingsDivider()
-                SpecRow(if (bn) "মেমোরি টিউনিং" else "Memory Engine", "ZRAM 4GB LZ4 • PSI LMK")
+                SpecRow(if (bn) "AOSP ROM সোর্স" else "AOSP ROM Tree", "aosp-rom/ (Build Blueprint Ready)")
                 SettingsDivider()
-                SpecRow(if (bn) "হাইব্রিড OS প্রিসেট" else "Hybrid UI Presets", "11 Presets (Kranti 1857 + 9 OS)")
+                SpecRow(if (bn) "হাইব্রিড OS প্রিসেট" else "Hybrid UI Presets", "11 Presets (Kranti 1857 + Modern OS)")
             }
         }
 
@@ -3414,6 +3596,7 @@ private fun AboutBharatOSPage(
 @Composable
 private fun Heritage1857AboutHeroBanner(
     bn: Boolean,
+    metrics: DeviceMetrics,
     tapCount: Int,
     onTapVersion30: () -> Unit,
     onOpenSystemUpdate: () -> Unit
@@ -3556,13 +3739,13 @@ private fun Heritage1857AboutHeroBanner(
         ) {
             Column {
                 Text(
-                    text = "Bharat OS 3.0 • Kranti 1857",
+                    text = "Bharat OS 3.0.1 • Kranti 1857",
                     color = Color(0xFFFFE599),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = if (bn) "Android 17 কোর • ১২০Hz লিকুইড ইঞ্জিন" else "Android 17 Core • 120Hz Liquid Engine",
+                    text = "Android ${metrics.androidRelease} • ${metrics.currentRefreshHz}Hz Panel",
                     color = Color.White.copy(alpha = 0.62f),
                     fontSize = 11.sp
                 )

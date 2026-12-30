@@ -286,8 +286,28 @@ fun BharatCameraApp(
                 }
             }
 
-            // Camera Mode Strip
+            // Camera Mode Strip + Real Hardware Capability Badge
             val modes = if (bn) listOf("ফটো", "পোর্ট্রেট", "নাইট", "প্রো") else listOf("PHOTO", "PORTRAIT", "NIGHT", "PRO")
+            val camCaps = remember(useFrontCamera) {
+                runCatching {
+                    val cm = context.getSystemService(Context.CAMERA_SERVICE) as? android.hardware.camera2.CameraManager
+                    val facing = if (useFrontCamera) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
+                    val id = cm?.cameraIdList?.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == facing }
+                    val chars = id?.let { cm.getCameraCharacteristics(it) }
+                    val scenes = chars?.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)?.toSet().orEmpty()
+                    val hasNight = CaptureRequest.CONTROL_SCENE_MODE_NIGHT in scenes
+                    val hasPortrait = CaptureRequest.CONTROL_SCENE_MODE_PORTRAIT in scenes
+                    val aeRange = chars?.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
+                    Triple(hasPortrait, hasNight, aeRange?.let { "${it.lower}..+${it.upper} EV" } ?: "Fixed AE")
+                }.getOrDefault(Triple(false, false, "Unavailable"))
+            }
+            if (selectedMode == 1 && !camCaps.first) {
+                Text(if (bn) "হার্ডওয়্যার Portrait সিন মোড অনুপলব্ধ — স্ট্যান্ডার্ড ক্যাপচার ব্যবহৃত হবে" else "Hardware Portrait scene unavailable — using standard Photo pipeline", color = Color(0xFFFCA5A5), fontSize = 10.sp)
+            } else if (selectedMode == 2 && !camCaps.second) {
+                Text(if (bn) "হার্ডওয়্যার Night সিন মোড অনুপলব্ধ — স্ট্যান্ডার্ড ক্যাপচার ব্যবহৃত হবে" else "Hardware Night scene unavailable — using standard Photo pipeline", color = Color(0xFFFCA5A5), fontSize = 10.sp)
+            } else if (selectedMode == 3) {
+                Text("Camera2 Exposure Range: ${camCaps.third}", color = Color(0xFF34D399), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
                 verticalAlignment = Alignment.CenterVertically
