@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bharatos.launcher.data.ControlShortcut
 import com.bharatos.launcher.data.LauncherConfig
+import com.bharatos.launcher.data.OsLookPreset
 import com.bharatos.launcher.data.RoutineMode
 import com.bharatos.launcher.system.*
 import kotlinx.coroutines.delay
@@ -257,7 +258,7 @@ fun IosControlCenterOverlay(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = if (editMode) (if (bn) "সেভ" else "Done") else (if (bn) "এডিট" else "Edit"),
+                                    text = if (editMode) (if (bn) "সেভ" else "Done") else (if (bn) "এডিট কন্ট্রোল" else "Edit Controls"),
                                     color = if (editMode) Color.Black else Color.White,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
@@ -823,7 +824,7 @@ fun IosControlCenterOverlay(
                     }
                 }
 
-                // ================= ROW 3+: ALL 18 CUSTOMIZABLE UTILITY SHORTCUTS (4 per row) =================
+                // ================= ROW 3+: ALL 22 CUSTOMIZABLE UTILITY SHORTCUTS (4 per row) =================
                 activeShortcuts.chunked(4).forEach { rowItems ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -834,6 +835,8 @@ fun IosControlCenterOverlay(
                             if (sc == null) {
                                 Spacer(modifier = Modifier.weight(1f))
                             } else {
+                                val isHeritagePreset = config.osLookPreset == OsLookPreset.HERITAGE_1857_DARK ||
+                                    config.osLookPreset == OsLookPreset.HERITAGE_1857_LIGHT
                                 val style = shortcutVisual(
                                     sc = sc,
                                     torchOn = torchOn,
@@ -842,10 +845,12 @@ fun IosControlCenterOverlay(
                                     powerSaverOn = powerSaverOn,
                                     locationOn = locationOn,
                                     screenRecOn = screenRecActive,
-                                    darkModeOn = config.nothingMonochrome,
+                                    darkModeOn = if (isHeritagePreset) !config.heritageLightMode else config.nothingMonochrome,
                                     eyeComfortOn = config.eyeComfortEnabled,
                                     nfcOn = nfcOn,
-                                    gameModeOn = config.routineMode == RoutineMode.GAMING
+                                    gameModeOn = config.routineMode == RoutineMode.GAMING,
+                                    extraDimOn = config.extraDimEnabled,
+                                    batteryShareOn = config.batteryShareEnabled
                                 )
                                 IosSquircleTile(
                                     icon = style.icon,
@@ -920,16 +925,38 @@ fun IosControlCenterOverlay(
                                                 onTakeScreenshot()
                                             }
                                             ControlShortcut.DARK_MODE -> {
-                                                onToggleMono()
-                                                showFeedback(
-                                                    if (!config.nothingMonochrome) "মনোক্রোম / ডার্ক থিম ON" else "কালার থিম ON",
-                                                    if (!config.nothingMonochrome) "Dark / Monochrome ON" else "Color Theme ON"
-                                                )
+                                                if (isHeritagePreset) {
+                                                    val nextLight = !config.heritageLightMode
+                                                    onUpdateConfig(
+                                                        config.copy(
+                                                            heritageLightMode = nextLight,
+                                                            osLookPreset = if (nextLight) OsLookPreset.HERITAGE_1857_LIGHT else OsLookPreset.HERITAGE_1857_DARK
+                                                        )
+                                                    )
+                                                    showFeedback(
+                                                        if (nextLight) "📜 ১৮৫৭ হেরিটেজ লাইট মোড চালু" else "🔥 ১৮৫৭ হেরিটেজ ডার্ক মোড চালু",
+                                                        if (nextLight) "📜 1857 Heritage Light Mode ON" else "🔥 1857 Heritage Dark Mode ON"
+                                                    )
+                                                } else {
+                                                    onToggleMono()
+                                                    showFeedback(
+                                                        if (!config.nothingMonochrome) "মনোক্রোম / ডার্ক থিম ON" else "কালার থিম ON",
+                                                        if (!config.nothingMonochrome) "Dark / Monochrome ON" else "Color Theme ON"
+                                                    )
+                                                }
                                             }
                                             ControlShortcut.EYE_COMFORT -> {
                                                 val next = !config.eyeComfortEnabled
                                                 onUpdateConfig(config.copy(eyeComfortEnabled = next))
                                                 showFeedback(if (next) "আই কমফোর্ট (ব্লু-লাইট ফিল্টার) ON" else "আই কমফোর্ট OFF", if (next) "Eye Comfort ON" else "Eye Comfort OFF")
+                                            }
+                                            ControlShortcut.EXTRA_DIM -> {
+                                                val next = !config.extraDimEnabled
+                                                onUpdateConfig(config.copy(extraDimEnabled = next))
+                                                showFeedback(
+                                                    if (next) "🌙 এক্সট্রা ডিম (নাইট স্ক্রিন ডিমার) ON" else "☀️ এক্সট্রা ডিম OFF",
+                                                    if (next) "🌙 Extra Dim Screen Filter ON" else "☀️ Extra Dim OFF"
+                                                )
                                             }
                                             ControlShortcut.NFC -> {
                                                 val res = BharatSystemBridge.toggleNfcInPlace(context)
@@ -939,6 +966,27 @@ fun IosControlCenterOverlay(
                                             ControlShortcut.GAME_MODE -> {
                                                 onToggleGameMode()
                                                 showFeedback("🎮 Bharat গেম মোড টগল হয়েছে", "🎮 Bharat Game Mode Toggled")
+                                            }
+                                            ControlShortcut.QR_SCANNER -> {
+                                                showFeedback("📷 QR কোড স্ক্যানার চালু হচ্ছে...", "📷 Opening Bharat QR Scanner...")
+                                                onDismiss()
+                                                onOpenNativeCamera()
+                                            }
+                                            ControlShortcut.BATTERY_SHARE -> {
+                                                val next = !config.batteryShareEnabled
+                                                onUpdateConfig(config.copy(batteryShareEnabled = next))
+                                                showFeedback(
+                                                    if (next) "⚡ ব্যাটারি শেয়ার (রিভার্স চার্জিং) প্রস্তুত" else "ব্যাটারি শেয়ার বন্ধ হয়েছে",
+                                                    if (next) "⚡ Wireless Battery Share Ready" else "Battery Share OFF"
+                                                )
+                                            }
+                                            ControlShortcut.RAM_CLEANER -> {
+                                                val freedKb = BharatSystemBridge.cleanJunkCacheKb(context)
+                                                onRefreshMetrics()
+                                                showFeedback(
+                                                    "🚀 RAM বুস্ট ও ${freedKb} KB ক্যাশ ক্লিন হয়েছে!",
+                                                    "🚀 RAM Boosted & ${freedKb} KB Freed!"
+                                                )
                                             }
                                             ControlShortcut.LOCK_SCREEN -> { onDismiss(); onOpenLockScreen() }
                                             ControlShortcut.HIDDEN_VAULT -> { onDismiss(); onOpenHiddenVault() }
@@ -1231,12 +1279,14 @@ private fun shortcutVisual(
     darkModeOn: Boolean,
     eyeComfortOn: Boolean,
     nfcOn: Boolean,
-    gameModeOn: Boolean
+    gameModeOn: Boolean,
+    extraDimOn: Boolean,
+    batteryShareOn: Boolean
 ): ShortcutStyle {
     return when (sc) {
         ControlShortcut.TORCH -> ShortcutStyle(Icons.Rounded.FlashlightOn, torchOn, Color.White, IosBlue)
         ControlShortcut.TIMER -> ShortcutStyle(Icons.Rounded.Timer, false, Color.White, Color.Black)
-        ControlShortcut.UPI -> ShortcutStyle(Icons.Rounded.QrCodeScanner, false, IosGreen, Color.White)
+        ControlShortcut.UPI -> ShortcutStyle(Icons.Rounded.CurrencyRupee, false, IosGreen, Color.White)
         ControlShortcut.CAMERA -> ShortcutStyle(Icons.Rounded.CameraAlt, false, Color.White, Color.Black)
         ControlShortcut.SILENT -> ShortcutStyle(
             if (ringerMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.Rounded.NotificationsActive,
@@ -1251,10 +1301,14 @@ private fun shortcutVisual(
         ControlShortcut.CAST -> ShortcutStyle(Icons.Rounded.Cast, false, IosBlue, Color.White)
         ControlShortcut.SCREEN_RECORDER -> ShortcutStyle(Icons.Rounded.RadioButtonChecked, screenRecOn, Color(0xFFEF4444), Color.White)
         ControlShortcut.SCREENSHOT -> ShortcutStyle(Icons.Rounded.Screenshot, false, Color.White, Color.Black)
-        ControlShortcut.DARK_MODE -> ShortcutStyle(Icons.Rounded.DarkMode, darkModeOn, Color.White, Color.Black)
+        ControlShortcut.DARK_MODE -> ShortcutStyle(Icons.Rounded.DarkMode, darkModeOn, Color(0xFFD4AF37), Color.Black)
         ControlShortcut.EYE_COMFORT -> ShortcutStyle(Icons.Rounded.RemoveRedEye, eyeComfortOn, IosOrange, Color.Black)
+        ControlShortcut.EXTRA_DIM -> ShortcutStyle(Icons.Rounded.BrightnessLow, extraDimOn, Color(0xFF8B5CF6), Color.White)
         ControlShortcut.NFC -> ShortcutStyle(Icons.Rounded.Nfc, nfcOn, IosBlue, Color.White)
         ControlShortcut.GAME_MODE -> ShortcutStyle(Icons.Rounded.SportsEsports, gameModeOn, Color(0xFF22C55E), Color.Black)
+        ControlShortcut.QR_SCANNER -> ShortcutStyle(Icons.Rounded.QrCodeScanner, false, Color(0xFFD4AF37), Color.Black)
+        ControlShortcut.BATTERY_SHARE -> ShortcutStyle(Icons.Rounded.BatteryChargingFull, batteryShareOn, Color(0xFF10B981), Color.Black)
+        ControlShortcut.RAM_CLEANER -> ShortcutStyle(Icons.Rounded.CleaningServices, false, Color(0xFF38BDF8), Color.Black)
         ControlShortcut.LOCK_SCREEN -> ShortcutStyle(Icons.Rounded.Fingerprint, false, Color.White, Color.Black)
         ControlShortcut.HIDDEN_VAULT -> ShortcutStyle(Icons.Rounded.VisibilityOff, false, IosIndigo, Color.White)
     }

@@ -13,6 +13,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,15 +37,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bharatos.launcher.R
 import com.bharatos.launcher.data.*
 import com.bharatos.launcher.system.*
 import kotlinx.coroutines.launch
@@ -125,6 +131,8 @@ fun BharatOSSettingsScreen(
     onOpenHiddenSpace: () -> Unit,
     onOpenZenMode: () -> Unit = {},
     onPreviewBootAnim: () -> Unit = {},
+    onPreviewSetupWizard: () -> Unit = {},
+    onPreviewPostUpdate: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -241,10 +249,10 @@ fun BharatOSSettingsScreen(
                 "update ota software version upgrade auto আপডেট সিস্টেম"
             ),
             SettingsEntryMeta(
-                SettingsPage.ABOUT_PHONE, 4, Icons.Rounded.PhoneAndroid, Color(0xFF334155),
-                "ফোন সম্পর্কে (About Phone)", "About Phone",
-                "BharatOS 2.0 • ভারতের পতাকা UI • Android 17 Core", "BharatOS 2.0 • Tiranga UI • Android 17 Core",
-                "about phone bharatos tiranga android 17 model ram kernel ফোন সম্পর্কে ভারত"
+                SettingsPage.ABOUT_PHONE, 4, Icons.Rounded.PhoneAndroid, HeritageRoyalMaroon,
+                "ফোন সম্পর্কে (About Bharat OS 3.0)", "About Bharat OS 3.0",
+                "Bharat OS 3.0 • সিপাহী বিদ্রোহ এডিশন (১৮৫৭) • Android 17", "Bharat OS 3.0 • Sepoy Mutiny 1857 Edition • Android 17",
+                "about phone bharatos 3.0 1857 sepoy mutiny heritage android 17 model ram kernel ফোন সম্পর্কে ভারত সিপাহী বিদ্রোহ"
             )
         )
     }
@@ -295,8 +303,8 @@ fun BharatOSSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "BHARAT OS 2.0 • TIRANGA EDITION",
-                                color = Color.White.copy(alpha = 0.58f),
+                                text = "BHARAT OS 3.0 • SEPOY MUTINY 1857 EDITION",
+                                color = HeritageAntiqueGold.copy(alpha = 0.85f),
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
                                 letterSpacing = 1.4.sp
@@ -318,7 +326,7 @@ fun BharatOSSettingsScreen(
                             onValueChange = { searchQuery = it },
                             placeholder = {
                                 Text(
-                                    if (bn) "সব সেটিংস খুঁজুন (ওয়ালপেপার, ডাবল ট্যাপ, সাউন্ড, লক...)" else "Search all OS settings...",
+                                    if (bn) "সব সেটিংস খুঁজুন (১৮৫৭, ওয়ালপেপার, ডাবল ট্যাপ, সাউন্ড...)" else "Search all OS settings...",
                                     color = Color.White.copy(alpha = 0.45f),
                                     fontSize = 13.sp,
                                     maxLines = 1
@@ -337,7 +345,7 @@ fun BharatOSSettingsScreen(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = Color.White,
                                 unfocusedTextColor = Color.White,
-                                focusedBorderColor = Saffron,
+                                focusedBorderColor = HeritageAntiqueGold,
                                 unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
                                 focusedContainerColor = SettingsCard,
                                 unfocusedContainerColor = SettingsCard
@@ -346,28 +354,43 @@ fun BharatOSSettingsScreen(
                         )
 
                         if (q.isEmpty()) {
-                            // BharatOS Profile Hero Card -> About Phone
+                            // Bharat OS 3.0 Heritage Profile Hero Card -> About Bharat OS 3.0
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(26.dp))
-                                    .background(Brush.horizontalGradient(listOf(Color(0xFF281910), Color(0xFF171C26), Color(0xFF0E2318))))
-                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp))
+                                    .background(Brush.horizontalGradient(listOf(Color(0xFF3A0B14), Color(0xFF1A1214), Color(0xFF281D0D))))
+                                    .border(1.2.dp, HeritageAntiqueGold.copy(alpha = 0.48f), RoundedCornerShape(26.dp))
                                     .clickable { currentPage = SettingsPage.ABOUT_PHONE }
                                     .padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                TirangaMiniEmblem(size = 48.dp)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("BharatOS", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                Box(
+                                    modifier = Modifier
+                                        .size(50.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(Brush.linearGradient(listOf(HeritageRoyalMaroon, Color(0xFF2B0E12))))
+                                        .border(1.5.dp, HeritageAntiqueGold, RoundedCornerShape(16.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     Text(
-                                        text = if (bn) "ভারত ওএস ২.০ • তিরঙ্গা এডিশন (Android 17)" else "BharatOS 2.0 • Tiranga Edition (Android 17)",
-                                        color = Color.White.copy(alpha = 0.72f),
+                                        "3.0",
+                                        color = Color(0xFFFFE599),
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Black,
+                                        fontFamily = FontFamily.Serif
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Bharat OS 3.0", color = Color(0xFFFFE599), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Serif)
+                                    Text(
+                                        text = if (bn) "সিপাহী বিদ্রোহ এডিশন • ১৮৫৭ (Android 17)" else "Sepoy Mutiny Edition • 1857 (Android 17)",
+                                        color = HeritageParchment.copy(alpha = 0.85f),
                                         fontSize = 12.sp
                                     )
                                 }
-                                Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.6f))
+                                Icon(Icons.Rounded.ChevronRight, null, tint = HeritageAntiqueGold)
                             }
 
                             // Red Dot Software Update Available Banner (like iOS Settings!)
@@ -892,12 +915,12 @@ fun BharatOSSettingsScreen(
                                     }
                                 }
 
-                                // 6 App Icon Theme Packs
-                                Text(if (bn) "অ্যাপ আইকন থিম / প্যাক (৬টি স্টাইল)" else "App Icon Theme Pack (6 Styles)", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                // 7 App Icon Theme Packs (including v3.0 1857 Heritage Bronze Squircle!)
+                                Text(if (bn) "অ্যাপ আইকন থিম / প্যাক (৭টি স্টাইল)" else "App Icon Theme Pack (7 Styles)", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 val iconThemes = if (bn) {
-                                    listOf("অরিজিনাল", "লিকুইড গ্লাস", "ডার্ক মোড", "Nothing মনো", "অ্যাকসেন্ট টিন্ট", "নিওন গ্লো")
+                                    listOf("অরিজিনাল", "লিকুইড গ্লাস", "ডার্ক মোড", "Nothing মনো", "অ্যাকসেন্ট টিন্ট", "নিওন গ্লো", "🏛️ ১৮৫৭ হেরিটেজ ব্রোঞ্জ")
                                 } else {
-                                    listOf("Original", "Liquid Glass", "iOS Dark", "Nothing Mono", "Accent Tint", "Neon Glow")
+                                    listOf("Original", "Liquid Glass", "iOS Dark", "Nothing Mono", "Accent Tint", "Neon Glow", "🏛️ 1857 Heritage Bronze")
                                 }
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     items(iconThemes.indices.toList()) { idx ->
@@ -905,7 +928,7 @@ fun BharatOSSettingsScreen(
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .background(if (act) Saffron else Color.White.copy(alpha = 0.12f))
+                                                .background(if (act) (if (idx == 6) HeritageAntiqueGold else Saffron) else Color.White.copy(alpha = 0.12f))
                                                 .clickable {
                                                     onUpdateConfig(config.copy(iconThemeMode = idx, nothingMonochrome = (idx == 3)))
                                                 }
@@ -2811,22 +2834,40 @@ fun BharatOSSettingsScreen(
                             }
                         }
 
-                        // 120Hz Tiranga Boot Animation Studio (Matches AOSP bootanimation.zip)
+                        // Bharat OS 3.0 Boot, Setup Wizard & Post-Update Animation Studio
                         SettingsGroupCard {
                             SettingsToggleRow(
-                                title = if (bn) "🚀 ১২০Hz তিরঙ্গা বুট অ্যানিমেশন (Boot Splash)" else "🚀 120Hz Tiranga Boot Animation",
-                                subtitle = if (bn) "BharatOS চালু হলেই অশোক চক্র ও তিরঙ্গা লিকুইড বুট অ্যানিমেশন দেখাবে" else "Play Tiranga Liquid Ring & Ashoka Chakra boot animation on startup",
+                                title = if (bn) "🚀 Bharat OS 3.0 রিস্টার্ট বুট অ্যানিমেশন (120Hz)" else "🚀 Bharat OS 3.0 Restart Boot Animation",
+                                subtitle = if (bn) "ফোন চালু হলেই সোনালি গ্লো Bharat OS লোগো ও ১২০Hz লিকুইড লোডিং দেখাবে" else "Play glowing gold Bharat OS 3.0 & 120Hz liquid boot splash on startup",
                                 checked = config.showBootAnimationOnStart,
                                 onCheckedChange = { onUpdateConfig(config.copy(showBootAnimationOnStart = it)) }
                             )
                             SettingsDivider()
                             SettingsRowItem(
                                 icon = Icons.Rounded.PlayCircle,
-                                iconBg = Saffron,
-                                title = if (bn) "বুট অ্যানিমেশন প্রিভিউ দেখুন" else "Preview 120Hz Boot Animation",
-                                subtitle = if (bn) "AOSP bootanimation.zip-এর মতো লাইভ অ্যানিমেশন প্রিভিউ" else "Play live 120Hz Tiranga Liquid Boot Animation now"
+                                iconBg = HeritageAntiqueGold,
+                                title = if (bn) "রিস্টার্ট বুট অ্যানিমেশন প্রিভিউ (v3.0)" else "Preview 3.0 Restart Boot Sequence",
+                                subtitle = if (bn) "AOSP bootanimation.zip-এর মতো সোনালি আগুনের কণা ও লিকুইড লোডিং" else "Play minimal dark Bharat OS 3.0 golden sparks boot sequence"
                             ) {
                                 onPreviewBootAnim()
+                            }
+                            SettingsDivider()
+                            SettingsRowItem(
+                                icon = Icons.Rounded.AutoAwesome,
+                                iconBg = HeritageRoyalMaroon,
+                                title = if (bn) "১৮৫৭ প্রথমবার ওয়েলকাম ও সেটআপ উইজার্ড দেখুন" else "Preview 1857 First-Time Setup Wizard",
+                                subtitle = if (bn) "প্রথমবার ডাউনলোডের সিনেমাটিক সিপাহী বিদ্রোহ ওয়েলকাম ফ্লো" else "Replay cinematic 1857 welcome & 6-step Setup Wizard"
+                            ) {
+                                onPreviewSetupWizard()
+                            }
+                            SettingsDivider()
+                            SettingsRowItem(
+                                icon = Icons.Rounded.Celebration,
+                                iconBg = Color(0xFFD97706),
+                                title = if (bn) "আপডেট-পরবর্তী উদযাপন অ্যানিমেশন দেখুন" else "Preview Post-Update 3.0 Celebration",
+                                subtitle = if (bn) "Bharat OS 3.0 আপডেট সম্পন্ন হওয়ার সিনেমাটিক অ্যানিমেশন" else "Replay Bharat OS 3.0 Post-Update celebration screen"
+                            ) {
+                                onPreviewPostUpdate()
                             }
                         }
 
@@ -2838,7 +2879,7 @@ fun BharatOSSettingsScreen(
                                 title = if (bn) "ব্যাকআপ এক্সপোর্ট (.bharatos ফাইল)" else "Export Full Backup (.bharatos)",
                                 subtitle = if (bn) "হোম লেআউট, উইজেট, ফোল্ডার ও সব সেটিংস একটি ফাইলে সেভ করুন" else "Save entire home layout, widgets, folders & settings to file"
                             ) {
-                                backupExporter.launch("BharatOS-v2.5.9-Layout.bharatos")
+                                backupExporter.launch("BharatOS-v3.0-1857-Layout.bharatos")
                             }
                             SettingsDivider()
                             SettingsRowItem(
@@ -3226,128 +3267,317 @@ private fun AboutBharatOSPage(
 ) {
     val context = LocalContext.current
     var tapCount by remember { mutableIntStateOf(0) }
-    var showEasterEgg by remember { mutableStateOf(false) }
+    var showTimelineEasterEgg by remember { mutableStateOf(false) }
 
-    SubSettingsScaffold(if (bn) "ফোন সম্পর্কে" else "About Phone", onBack) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(30.dp))
-                .background(SettingsCard)
-                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(30.dp))
-                .clickable {
+    val bronzeCardBg = Brush.verticalGradient(listOf(Color(0xE81C1315), Color(0xEE120D10)))
+    val bronzeBorder = HeritageAntiqueGold.copy(alpha = 0.42f)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        SubSettingsScaffold(if (bn) "Bharat OS 3.0 সম্পর্কে" else "About Bharat OS 3.0", onBack) {
+            // ================= 1. CINEMATIC 1857 SEPOY MUTINY ABOUT HERO BANNER =================
+            Heritage1857AboutHeroBanner(
+                bn = bn,
+                tapCount = tapCount,
+                onTapVersion30 = {
                     tapCount++
-                    if (tapCount >= 5) {
+                    if (tapCount >= 7) {
                         tapCount = 0
-                        showEasterEgg = true
+                        showTimelineEasterEgg = true
+                    } else if (tapCount >= 4) {
+                        val rem = 7 - tapCount
+                        Toast.makeText(
+                            context,
+                            if (bn) "১৮৫৭ টাইমলাইন খুলতে আরও $rem বার ট্যাপ করুন..." else "$rem more taps for 1857 Timeline...",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
-                }
-                .padding(18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            TirangaFlagHeroCard(modifier = Modifier.fillMaxWidth().height(156.dp))
-            Spacer(modifier = Modifier.height(14.dp))
-            Text("BharatOS", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
-            Text(
-                text = if (bn) "ভারত ওএস ২.০ • তিরঙ্গা এডিশন (Android 17)" else "BharatOS 2.0 • Tiranga Edition (Android 17)",
-                color = Color.White.copy(alpha = 0.72f),
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
-                textAlign = TextAlign.Center
+                },
+                onOpenSystemUpdate = onOpenSystemUpdate
             )
-            Spacer(modifier = Modifier.height(12.dp))
-            Button(
-                onClick = onOpenSystemUpdate,
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.12f)),
-                shape = RoundedCornerShape(50.dp)
+
+            // ================= 2. VINTAGE BRONZE LIVE SPEC GRID CARDS =================
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                SpecGridCard(
+                    title = if (bn) "ওএস ভার্সন" else "OS Version",
+                    value = "Bharat OS 3.0",
+                    accent = HeritageAntiqueGold,
+                    modifier = Modifier.weight(1f)
+                )
+                SpecGridCard(
+                    title = if (bn) "১২০Hz ডিসপ্লে" else "120Hz Display",
+                    value = "120Hz LTPO",
+                    accent = Color(0xFF34D399),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Vintage Bronze Real-Time RAM & Storage Meter Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(bronzeCardBg)
+                    .border(1.dp, bronzeBorder, RoundedCornerShape(24.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(Icons.Rounded.SystemUpdate, null, tint = Color(0xFF30D158), modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(if (bn) "সিস্টেম আপডেট (OTA)" else "System Update (OTA)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (bn) "⚡ রিয়েল-টাইম মেমোরি ও স্টোরেজ মিটার" else "⚡ Real-Time RAM & Storage Meter",
+                        color = HeritageParchment,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "STABLE",
+                        color = HeritageAntiqueGold,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                DeviceCareBar(
+                    label = if (bn) "র‍্যাম (RAM)" else "RAM (Memory)",
+                    valueText = String.format("%.1f / %.1f GB", metrics.ramUsedGb, metrics.ramTotalGb),
+                    fraction = (metrics.ramUsedGb / metrics.ramTotalGb).coerceIn(0.08f, 1f),
+                    color = HeritageAntiqueGold
+                )
+                DeviceCareBar(
+                    label = if (bn) "ইন্টারনাল স্টোরেজ" else "Internal Storage",
+                    valueText = String.format("%.1f / %.0f GB", metrics.storageUsedGb, metrics.storageTotalGb),
+                    fraction = (metrics.storageUsedGb / metrics.storageTotalGb).coerceIn(0.05f, 1f),
+                    color = Color(0xFFE11D48)
+                )
+            }
+
+            // Detailed Hardware & OS Specs in Vintage Bronze Frosted Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(bronzeCardBg)
+                    .border(1.dp, bronzeBorder, RoundedCornerShape(24.dp))
+            ) {
+                SpecRow(if (bn) "ডিভাইস নাম" else "Device Name", metrics.deviceModel)
+                SettingsDivider()
+                SpecRow(if (bn) "ওএস ভার্সন" else "OS Version", "Bharat OS 3.0 Stable")
+                SettingsDivider()
+                SpecRow(if (bn) "এডিশন" else "Edition", if (bn) "সিপাহী বিদ্রোহ এডিশন • ১৮৫৭" else "Sepoy Mutiny Edition • 1857")
+                SettingsDivider()
+                SpecRow(if (bn) "বিল্ড নম্বর" else "Build Number", "${OtaUpdateManager.currentVersionName(context)} (${OtaUpdateManager.currentVersionCode(context)})")
+                SettingsDivider()
+                SpecRow(if (bn) "অ্যান্ড্রয়েড কোর" else "Android Base", "Android 17 (API 37)")
+                SettingsDivider()
+                SpecRow(if (bn) "প্রসেসর / হার্ডওয়্যার" else "Processor / SoC", metrics.hardwareName.uppercase())
+                SettingsDivider()
+                SpecRow(if (bn) "কার্নেল ভার্সন" else "Kernel Version", metrics.kernelVersion)
+                SettingsDivider()
+                SpecRow(if (bn) "ডিসপ্লে ইঞ্জিন" else "Display Engine", "120Hz Vulkan/Skia Spring")
+                SettingsDivider()
+                SpecRow(if (bn) "সিকিউরিটি প্যাচ" else "Security Patch", "December 2026")
+            }
+
+            // AOSP Custom ROM & Dynamic A/B Partition Blueprint Specs
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(bronzeCardBg)
+                    .border(1.dp, bronzeBorder, RoundedCornerShape(24.dp))
+            ) {
+                SpecRow(if (bn) "AOSP ROM আর্কিটেকচার" else "AOSP ROM Architecture", "ARM64-v8a (Modular)")
+                SettingsDivider()
+                SpecRow(if (bn) "পার্টিশন লেআউট" else "Partition Scheme", "A/B Dynamic (EROFS + F2FS)")
+                SettingsDivider()
+                SpecRow(if (bn) "সিকিউরিটি কোর" else "Security Core", "SELinux Enforcing • AVB 2.0")
+                SettingsDivider()
+                SpecRow(if (bn) "মেমোরি টিউনিং" else "Memory Engine", "ZRAM 4GB LZ4 • PSI LMK")
+                SettingsDivider()
+                SpecRow(if (bn) "হাইব্রিড OS প্রিসেট" else "Hybrid UI Presets", "11 Presets (1857 + 9 OS)")
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            SpecGridCard(if (bn) "ইউআই ভার্সন" else "UI Version", "BharatOS 2.0", Saffron, Modifier.weight(1f))
-            SpecGridCard(
-                if (bn) "অ্যান্ড্রয়েড ভার্সন" else "Android Base",
-                "Android 17",
-                Color(0xFF30D158),
-                Modifier.weight(1f).clickable {
-                    tapCount++
-                    if (tapCount >= 5) { tapCount = 0; showEasterEgg = true }
-                }
+        // 7-Tap Easter Egg: Interactive 1857 Sepoy Mutiny Historical Mini-Timeline!
+        if (showTimelineEasterEgg) {
+            SepoyMutiny1857TimelineDialog(
+                bn = bn,
+                onDismiss = { showTimelineEasterEgg = false }
             )
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            SpecGridCard(if (bn) "র‍্যাম (RAM)" else "Memory (RAM)", String.format("%.1f GB", metrics.ramTotalGb), Color(0xFF0A84FF), Modifier.weight(1f))
-            SpecGridCard(if (bn) "স্টোরেজ" else "Storage", String.format("%.0f GB", metrics.storageTotalGb), Color(0xFFFBBF24), Modifier.weight(1f))
-        }
-
-        SettingsGroupCard {
-            SpecRow(if (bn) "ডিভাইস নাম" else "Device Model", metrics.deviceModel)
-            SettingsDivider()
-            SpecRow(if (bn) "অপারেটিং সিস্টেম" else "Operating System", "BharatOS 2.0 • Tiranga Edition")
-            SettingsDivider()
-            SpecRow(if (bn) "বিল্ড নম্বর" else "Build Number", "${OtaUpdateManager.currentVersionName(context)} (${OtaUpdateManager.currentVersionCode(context)})")
-            SettingsDivider()
-            SpecRow(if (bn) "অ্যান্ড্রয়েড কোর" else "Android Version", "Android 17 (API 37)")
-            SettingsDivider()
-            SpecRow(if (bn) "প্রসেসর / হার্ডওয়্যার" else "Processor / SoC", metrics.hardwareName.uppercase())
-            SettingsDivider()
-            SpecRow(if (bn) "ওয়ালপেপার ইঞ্জিন" else "Wallpaper Engine", "${WallpaperEngine.catalog.size}+ Procedural HD")
-            SettingsDivider()
-            SpecRow(if (bn) "সিকিউরিটি প্যাচ" else "Security Patch", "December 2026")
-            SettingsDivider()
-            SpecRow(if (bn) "কার্নেল ভার্সন" else "Kernel Version", metrics.kernelVersion)
-        }
-
-        // AOSP Custom ROM & Dynamic A/B Partition Blueprint Specs
-        SettingsGroupCard {
-            SpecRow(if (bn) "AOSP ROM আর্কিটেকচার" else "AOSP ROM Architecture", "ARM64-v8a (Modular)")
-            SettingsDivider()
-            SpecRow(if (bn) "পার্টিশন লেআউট" else "Partition Scheme", "A/B Dynamic (EROFS + F2FS)")
-            SettingsDivider()
-            SpecRow(if (bn) "সিকিউরিটি কোর" else "Security Core", "SELinux Enforcing • AVB 2.0")
-            SettingsDivider()
-            SpecRow(if (bn) "গ্রাফিক্স ও রিফ্রেশ" else "Graphics Pipeline", "Vulkan / Skia • 120Hz LTPO")
-            SettingsDivider()
-            SpecRow(if (bn) "মেমোরি টিউনিং" else "Memory Engine", "ZRAM 4GB LZ4 • PSI LMK")
-            SettingsDivider()
-            SpecRow(if (bn) "হাইব্রিড OS প্রিসেট" else "Hybrid UI Presets", "9 OS (iOS..OxygenOS..XOS)")
         }
     }
+}
 
-    if (showEasterEgg) {
-        AlertDialog(
-            onDismissRequest = { showEasterEgg = false },
-            containerColor = Color(0xFF10131A),
-            title = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    TirangaMiniEmblem(size = 64.dp)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text("BharatOS 2.5.9 × Android 17", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                }
-            },
-            text = {
+@Composable
+private fun Heritage1857AboutHeroBanner(
+    bn: Boolean,
+    tapCount: Int,
+    onTapVersion30: () -> Unit,
+    onOpenSystemUpdate: () -> Unit
+) {
+    val metallicGoldBrush = Brush.verticalGradient(
+        listOf(Color(0xFFFFF8DC), Color(0xFFFFDF80), HeritageAntiqueGold, HeritageWarmBronze)
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(30.dp))
+            .background(Color(0xFF140B0D))
+            .border(1.5.dp, HeritageAntiqueGold.copy(alpha = 0.58f), RoundedCornerShape(30.dp)),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Cinematic 1857 Sepoy Mutiny Background Artwork + Sepia-Gold Overlay + Animated Embers & Smoke
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(238.dp)
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.bg_1857_banner),
+                contentDescription = "1857 Sepoy Mutiny Heritage Banner",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            // Warm Sepia-Gold + Royal Maroon Atmospheric Vignette
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0x661C0A0C),
+                                Color(0x553B1410),
+                                Color(0xE8140B0D)
+                            )
+                        )
+                    )
+            )
+            // Animated Rising Golden Fire Sparks & Drifting Vintage Smoke
+            GoldenEmbersCanvas(
+                modifier = Modifier.fillMaxSize(),
+                sparkCount = 30,
+                includeSmoke = true
+            )
+
+            // Over-Image Metallic Gold Typography: "Bharat OS" + Clickable "3.0" (7-Tap Easter Egg!)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
                 Text(
-                    text = if (bn) {
-                        "ভারত ওএস ২.০ (তিরঙ্গা এডিশন)\n৯টি গ্লোবাল হাইব্রিড OS প্রিসেট, ১৪টি নিজস্ব মাইক্রো-অ্যাপ, AOSP ROM আর্কিটেকচার, ১২০Hz বুট অ্যানিমেশন, Zen Mode ও অটো সাইলেন্ট OTA আপডেট।"
-                    } else {
-                        "BharatOS 2.0 (Tiranga Edition)\n9 Global Hybrid OS Presets, 14 Native Micro-Apps, AOSP ROM Architecture, 120Hz Boot Animation, Zen Mode & Auto OTA Updates."
-                    },
-                    color = Color.White.copy(alpha = 0.8f),
-                    fontSize = 13.sp,
+                    text = "Bharat OS",
+                    style = TextStyle(
+                        brush = metallicGoldBrush,
+                        fontSize = 38.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Serif,
+                        letterSpacing = 1.6.sp,
+                        shadow = Shadow(
+                            color = Color(0xDDFFF3C4),
+                            offset = Offset(0f, 0f),
+                            blurRadius = 18f
+                        )
+                    ),
                     textAlign = TextAlign.Center
                 )
-            },
-            confirmButton = {
-                TextButton(onClick = { showEasterEgg = false }) {
-                    Text("Jai Hind 🇮🇳", color = Saffron, fontWeight = FontWeight.Bold)
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Stylized Royal Vintage + Modern "3.0" Badge (Tap 7 times -> 1857 Interactive Timeline!)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    HeritageRoyalMaroon.copy(alpha = 0.88f),
+                                    Color(0xD93B0E16),
+                                    HeritageRoyalMaroon.copy(alpha = 0.88f)
+                                )
+                            )
+                        )
+                        .border(1.5.dp, HeritageAntiqueGold, RoundedCornerShape(18.dp))
+                        .clickable { onTapVersion30() }
+                        .padding(horizontal = 24.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "3.0",
+                        style = TextStyle(
+                            brush = metallicGoldBrush,
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = FontFamily.Serif,
+                            letterSpacing = 3.sp
+                        )
+                    )
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = if (bn) "সিপাহী বিদ্রোহ এডিশন • ১৮৫৭" else "Sepoy Mutiny Edition • 1857",
+                    color = HeritageParchment,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = if (tapCount > 0) {
+                        if (bn) "🏛️ ইস্টার এগ: $tapCount/7 ট্যাপ" else "🏛️ Easter Egg: $tapCount/7 taps"
+                    } else {
+                        if (bn) "“3.0” লেখায় ৭ বার ট্যাপ করলে ১৮৫৭ টাইমলাইন খুলবে" else "Tap “3.0” 7 times for interactive 1857 timeline"
+                    },
+                    color = HeritageAntiqueGold.copy(alpha = 0.78f),
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    textAlign = TextAlign.Center
+                )
             }
-        )
+        }
+
+        // Bottom OTA Update Action Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "Bharat OS 3.0 Stable",
+                    color = Color(0xFFFFE599),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (bn) "Android 17 কোর • ১২০Hz লিকুইড ইঞ্জিন" else "Android 17 Core • 120Hz Liquid Engine",
+                    color = Color.White.copy(alpha = 0.62f),
+                    fontSize = 11.sp
+                )
+            }
+            Button(
+                onClick = onOpenSystemUpdate,
+                colors = ButtonDefaults.buttonColors(containerColor = HeritageRoyalMaroon),
+                shape = RoundedCornerShape(50.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Icon(Icons.Rounded.SystemUpdate, null, tint = HeritageAntiqueGold, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(if (bn) "আপডেট" else "Update", color = Color(0xFFFFF3C4), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 

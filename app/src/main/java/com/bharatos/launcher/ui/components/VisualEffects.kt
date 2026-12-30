@@ -676,6 +676,30 @@ fun RenderLockClockDisplay(
                 modifier = Modifier.width((sz * 2.9f).dp).height((sz * 0.92f).dp)
             )
         }
+        LockClockStyle.VINTAGE_ROMAN -> {
+            val parts = timeText.split(":")
+            val hr = parts.getOrNull(0)?.toIntOrNull() ?: 12
+            val min = parts.getOrNull(1)?.toIntOrNull() ?: 0
+            val romanHr = toRomanClockNumeral(if (hr == 0) 12 else if (hr > 12) hr - 12 else hr)
+            val displayCol = if (clockColor == Color.White) Color(0xFFFFE08A) else clockColor
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "$romanHr : ${String.format("%02d", min)}",
+                    color = displayCol,
+                    fontSize = (sz * 0.72f).coerceIn(32f, 76f).sp,
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 2.sp
+                )
+                Text(
+                    text = "MDCCCLVII • $timeText",
+                    color = HeritageAntiqueGold.copy(alpha = 0.78f),
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 2.sp
+                )
+            }
+        }
         LockClockStyle.SERIF_CLASSIC -> {
             Text(
                 text = timeText,
@@ -725,6 +749,11 @@ fun RenderLockClockDisplay(
             )
         }
     }
+}
+
+private fun toRomanClockNumeral(n: Int): String = when (n) {
+    1 -> "I"; 2 -> "II"; 3 -> "III"; 4 -> "IV"; 5 -> "V"; 6 -> "VI"
+    7 -> "VII"; 8 -> "VIII"; 9 -> "IX"; 10 -> "X"; 11 -> "XI"; else -> "XII"
 }
 
 @Composable

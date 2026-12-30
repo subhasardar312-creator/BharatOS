@@ -16,13 +16,66 @@ import kotlinx.coroutines.withContext
  * - Real Material You Dynamic Color Extraction directly from the active HD Wallpaper
  * - System Typography Resolver & Haptic Power Curve
  */
+// === Bharat OS 3.0 "1857 Sepoy Mutiny Edition" Official Heritage Palette ===
+val HeritageRoyalMaroon = Color(0xFF7A1120)
+val HeritageCrimsonGlow = Color(0xFFA61B2E)
+val HeritageAntiqueGold = Color(0xFFD4AF37)
+val HeritageWarmBronze = Color(0xFFB07D3C)
+val HeritageDeepCharcoal = Color(0xFF0B0A0C)
+val HeritageParchment = Color(0xFFF3E6CE)
+
 object HybridDesignEngine {
 
-    /** Transforms BharatOS into any flagship OS look or Hybrid Mix in 1 click! */
+    /** Transforms BharatOS into any flagship OS look, 1857 Heritage Theme, or Hybrid Mix in 1 click! */
     fun applyPreset(current: LauncherConfig, preset: OsLookPreset): LauncherConfig {
         return when (preset) {
+            OsLookPreset.HERITAGE_1857_DARK -> current.copy(
+                osLookPreset = preset,
+                heritageLightMode = false,
+                nothingMonochrome = false,
+                materialYouDynamicColor = false,
+                oneHandedLayout = false,
+                liquidGlassEverywhere = true,
+                glassStyle = 2, // Warm Heritage Gold/Bronze Prism
+                wallpaperId = "photo_1857_heritage",
+                accentColorIndex = 0, // Antique Gold / Saffron
+                iconShapeMode = 0, // Heritage Squircle
+                iconThemeMode = 6, // 1857 Heritage Metallic Bronze & Gold Squircle!
+                iconCornerRadiusDp = 16,
+                iconBorderWidthDp = 1.4f,
+                systemFontStyle = 2, // Regal Classic Serif
+                homeClockStyle = 0,
+                lockClockStyle = LockClockStyle.VINTAGE_ROMAN,
+                depthEffectEnabled = true,
+                ccButtonShape = 0,
+                ccCardColorIdx = 2, // Heritage Warm Bronze Glass
+                ccShowSmartHome = true,
+                bharatHubEnabled = true
+            )
+            OsLookPreset.HERITAGE_1857_LIGHT -> current.copy(
+                osLookPreset = preset,
+                heritageLightMode = true,
+                nothingMonochrome = false,
+                materialYouDynamicColor = false,
+                oneHandedLayout = false,
+                liquidGlassEverywhere = true,
+                glassStyle = 4, // Bright Crystal Parchment
+                wallpaperId = "photo_1857_banner",
+                accentColorIndex = 0,
+                iconShapeMode = 0,
+                iconThemeMode = 6, // Heritage Bronze Squircle
+                iconCornerRadiusDp = 16,
+                iconBorderWidthDp = 1.4f,
+                systemFontStyle = 2,
+                homeClockStyle = 1,
+                lockClockStyle = LockClockStyle.VINTAGE_ROMAN,
+                ccButtonShape = 0,
+                ccCardColorIdx = 2,
+                bharatHubEnabled = true
+            )
             OsLookPreset.HYBRID -> current.copy(
                 osLookPreset = preset,
+                heritageLightMode = false,
                 nothingMonochrome = false,
                 materialYouDynamicColor = false,
                 oneHandedLayout = false,

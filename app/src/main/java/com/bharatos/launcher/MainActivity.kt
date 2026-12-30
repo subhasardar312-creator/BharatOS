@@ -325,7 +325,11 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
     var showChargingAnim by remember { mutableStateOf(false) }
     var showHiddenSpace by remember { mutableStateOf(false) }
     var showExitOsDialog by remember { mutableStateOf(false) }
-    var showBootAnim by remember { mutableStateOf(config.showBootAnimationOnStart) }
+    var showFirstTimeWizard by remember { mutableStateOf(!config.firstLaunchCompleted) }
+    var showPostUpdateAnim by remember { mutableStateOf(config.firstLaunchCompleted && config.lastSeenVersionCode in 1..17) }
+    var showBootAnim by remember {
+        mutableStateOf(config.firstLaunchCompleted && config.lastSeenVersionCode >= 18 && config.showBootAnimationOnStart)
+    }
     var showZenMode by remember { mutableStateOf(false) }
 
     // === v2.5.7 FLAGSHIP OVERLAYS & SYSTEM STATES ===
@@ -1682,17 +1686,23 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
 
                     // Native BharatOS Settings Icon + Live Red Dot Update Notification Badge
                     Box(contentAlignment = Alignment.Center) {
+                        val isHeritageIcons = config.iconThemeMode == 6
                         Box(
                             modifier = Modifier
                                 .size(dockIconDp)
                                 .then(
-                                    if (config.iconThemeMode == 1) Modifier.liquidGlass(config, dockShape, borderWidth = 1.2.dp)
-                                    else Modifier.clip(dockShape)
-                                        .background(
-                                            if (config.nothingMonochrome || config.iconThemeMode == 3) Brush.linearGradient(listOf(Color(0xFF191B20), Color(0xFF111317)))
-                                            else Brush.linearGradient(listOf(Color(0xFF475569), Color(0xFF1E293B)))
-                                        )
-                                        .border(1.dp, Color.White.copy(alpha = 0.25f), dockShape)
+                                    when {
+                                        isHeritageIcons -> Modifier.clip(dockShape)
+                                            .background(Brush.linearGradient(listOf(Color(0xFF43131A), Color(0xFF1A1012), Color(0xFF2B1C0E))))
+                                            .border(1.5.dp, HeritageAntiqueGold, dockShape)
+                                        config.iconThemeMode == 1 -> Modifier.liquidGlass(config, dockShape, borderWidth = 1.2.dp)
+                                        else -> Modifier.clip(dockShape)
+                                            .background(
+                                                if (config.nothingMonochrome || config.iconThemeMode == 3) Brush.linearGradient(listOf(Color(0xFF191B20), Color(0xFF111317)))
+                                                else Brush.linearGradient(listOf(Color(0xFF475569), Color(0xFF1E293B)))
+                                            )
+                                            .border(1.dp, Color.White.copy(alpha = 0.25f), dockShape)
+                                    }
                                 )
                                 .clickable {
                                     BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
@@ -1701,7 +1711,11 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(dockIconDp * 0.52f))
+                            if (isHeritageIcons) {
+                                Heritage1857CustomGlyph(kind = "settings", iconSize = dockIconDp)
+                            } else {
+                                Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(dockIconDp * 0.52f))
+                            }
                         }
                         if (availableOtaUpdate?.isUpdateAvailable == true) {
                             Box(
@@ -1994,6 +2008,8 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
                 onOpenHiddenSpace = { pendingAuth = PendingAuthAction.OpenHiddenSpace },
                 onOpenZenMode = { showSettings = false; showZenMode = true },
                 onPreviewBootAnim = { showSettings = false; showBootAnim = true },
+                onPreviewSetupWizard = { showSettings = false; showFirstTimeWizard = true },
+                onPreviewPostUpdate = { showSettings = false; showPostUpdateAnim = true },
                 onDismiss = {
                     showSettings = false
                     settingsStartPage = null
@@ -2472,11 +2488,36 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
             )
         }
 
-        // 120Hz Tiranga Liquid Boot Animation Overlay (matches AOSP bootanimation.zip!)
+        // Bharat OS 3.0 Minimal Dark + Glowing Gold Sparks Restart Boot Sequence (matches AOSP bootanimation.zip!)
         AnimatedVisibility(visible = showBootAnim, enter = fadeIn(), exit = fadeOut(tween(420))) {
-            BharatBootAnimationOverlay(
+            Bharat30RestartBootAnimation(
                 bn = config.language == "bn",
                 onFinish = { showBootAnim = false }
+            )
+        }
+
+        // Bharat OS 3.0 Post-Update Celebration (Plays automatically ONCE after updating from v2.x to v3.0!)
+        AnimatedVisibility(visible = showPostUpdateAnim, enter = fadeIn(), exit = fadeOut(tween(460))) {
+            Bharat30PostUpdateCelebration(
+                bn = config.language == "bn",
+                onDone = {
+                    showPostUpdateAnim = false
+                    if (config.lastSeenVersionCode < 18) {
+                        updateConfig(config.copy(lastSeenVersionCode = 18))
+                    }
+                }
+            )
+        }
+
+        // Bharat OS 3.0 First-Time Download Cinematic 1857 Welcome & 6-Step Setup Wizard
+        AnimatedVisibility(visible = showFirstTimeWizard, enter = fadeIn(), exit = fadeOut(tween(480))) {
+            Bharat30FirstTimeSetupWizard(
+                config = config,
+                onUpdateConfig = { updateConfig(it) },
+                onComplete = { finalized ->
+                    updateConfig(finalized.copy(firstLaunchCompleted = true, lastSeenVersionCode = 18))
+                    showFirstTimeWizard = false
+                }
             )
         }
 
@@ -2534,7 +2575,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
         if (showLiveOcr) {
             val ocrSeed = remember(timeText, dateText, weather, config.quickNote, copiedClipText) {
                 buildString {
-                    appendLine("BharatOS 2.0 • Tiranga Edition")
+                    appendLine("Bharat OS 3.0 • Sepoy Mutiny 1857 Edition")
                     appendLine("$dateText • $timeText")
                     appendLine("${weather.city.nameEn}: ${weather.tempC}°C (${weather.labelEn})")
                     if (config.quickNote.isNotBlank()) appendLine(config.quickNote)
@@ -2583,12 +2624,30 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
             modifier = Modifier.fillMaxSize()
         )
 
+        // 1857 Heritage Light Parchment Subtle Atmospheric Tint (non-interactive)
+        if (config.heritageLightMode && !showAodSleep) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(HeritageParchment.copy(alpha = 0.12f))
+            )
+        }
+
         // System-Wide Eye Comfort / Night Shift Warm Filter Overlay (non-interactive)
         if (config.eyeComfortEnabled && !showAodSleep) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color(0xFFFF8C1A).copy(alpha = (config.eyeComfortIntensity * 0.42f).coerceIn(0.04f, 0.30f)))
+            )
+        }
+
+        // System-Wide Extra Dim Night Screen Dimmer Overlay (non-interactive)
+        if (config.extraDimEnabled && !showAodSleep) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.44f))
             )
         }
     }
@@ -2658,12 +2717,18 @@ private fun BharatNativeAppTile(
         }
     } else Modifier
 
+    val isHeritageBronze = config?.iconThemeMode == 6
     val boxMod = when (config?.iconThemeMode ?: 0) {
         1 -> if (config != null) shadowMod.size(effectiveSize).liquidGlass(config, shape, borderWidth = borderW.coerceAtLeast(0.8.dp)) else shadowMod.size(effectiveSize).clip(shape).background(Color.White.copy(alpha = 0.2f))
         2 -> shadowMod.size(effectiveSize).clip(shape).background(Color(0xEE11151E)).border(borderW, nativeApp.gradStart.copy(alpha = 0.55f), shape)
         3 -> shadowMod.size(effectiveSize).clip(shape).background(Color(0xE816181D)).border(borderW, Color.White.copy(alpha = 0.3f), shape)
         4 -> shadowMod.size(effectiveSize).clip(shape).background(accent.copy(alpha = 0.26f)).border(borderW.coerceAtLeast(1.dp), accent, shape)
         5 -> shadowMod.size(effectiveSize).clip(shape).background(Color(0xCC0D121D)).border((borderW + 0.6.dp), accent, shape)
+        6 -> shadowMod
+            .size(effectiveSize)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFF47141C), Color(0xFF1A1012), Color(0xFF2D1D0F))))
+            .border(1.5.dp, HeritageAntiqueGold, shape)
         else -> shadowMod
             .size(effectiveSize)
             .clip(shape)
@@ -2685,12 +2750,21 @@ private fun BharatNativeAppTile(
             modifier = boxMod,
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = nativeApp.icon,
-                contentDescription = nativeApp.labelEn,
-                tint = if (config?.iconThemeMode == 2) nativeApp.gradStart else Color.White,
-                modifier = Modifier.size(effectiveSize * 0.50f)
-            )
+            val heritageKind = if (isHeritageBronze) hasHeritageCustomGlyph(nativeApp) else null
+            if (heritageKind != null) {
+                Heritage1857CustomGlyph(kind = heritageKind, iconSize = effectiveSize)
+            } else {
+                Icon(
+                    imageVector = nativeApp.icon,
+                    contentDescription = nativeApp.labelEn,
+                    tint = when (config?.iconThemeMode) {
+                        6 -> Color(0xFFFFE08A)
+                        2 -> nativeApp.gradStart
+                        else -> Color.White
+                    },
+                    modifier = Modifier.size(effectiveSize * 0.50f)
+                )
+            }
         }
         if (showLabel) {
             Spacer(modifier = Modifier.height(5.dp))

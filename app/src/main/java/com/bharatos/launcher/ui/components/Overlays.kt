@@ -131,6 +131,11 @@ fun AppIconCell(
         5 -> { // Neon Glow Rim
             shadowMod.size(effectiveSize).clip(outerShape).background(Color(0xCC0D121D)).border((customBorderW + 0.6.dp), accentColor, outerShape)
         }
+        6 -> { // 1857 Heritage Metallic Bronze & Antique Gold Squircle
+            shadowMod.size(effectiveSize).clip(outerShape)
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xEE2B1116), Color(0xEE170F11), Color(0xEE2F1E10))))
+                .border((customBorderW + 0.4.dp).coerceAtLeast(1.4.dp), androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFFFE08A), HeritageAntiqueGold, HeritageWarmBronze)), outerShape)
+        }
         else -> { // Original Vibrant with subtle Liquid Glass backing
             if (mono) {
                 shadowMod.size(effectiveSize).clip(outerShape).background(Color(0xE016181D)).border(customBorderW, Color.White.copy(alpha = 0.24f), outerShape)

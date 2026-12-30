@@ -20,9 +20,9 @@ PRODUCT_PACKAGES += \
 
 # Hardware-Accelerated RenderEngine Blur & 120Hz Display Tuning
 PRODUCT_SYSTEM_PROPERTIES += \
-    ro.bharatos.edition=TirangaEdition \
-    ro.bharatos.version=2.0 \
-    ro.bharatos.build=2.5.9-AOSP \
+    ro.bharatos.edition=SepoyMutiny1857 \
+    ro.bharatos.version=3.0 \
+    ro.bharatos.build=3.0-1857-AOSP \
     ro.surface_flinger.supports_background_blur=1 \
     ro.sf.blurs_are_expensive=0 \
     persist.sys.sf.disable_blurs=0 \

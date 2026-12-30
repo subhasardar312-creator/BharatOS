@@ -1,14 +1,14 @@
 {
-  "romName": "BharatOS 2.0 • Tiranga Edition (AOSP ARM64)",
-  "version": "2.5.9-TirangaEdition",
-  "buildNumber": 17,
+  "romName": "Bharat OS 3.0 • সিপাহী বিদ্রোহ এডিশন ১৮৫৭ (AOSP ARM64)",
+  "version": "3.0-SepoyMutiny1857",
+  "buildNumber": 18,
   "androidVersion": "15/16/17 Mainline",
-  "securityPatch": "2026-12-05",
+  "securityPatch": "2026-12-30",
   "architecture": "arm64-v8a",
   "partitionScheme": "A/B Seamless Dynamic Partitions (EROFS + F2FS)",
   "selinuxMode": "Enforcing",
   "bootAnimationUrl": "https://github.com/subhasardar312-creator/BharatOS/raw/main/aosp-rom/device/bharat/common/bootanimation/bootanimation.zip",
-  "systemSuiteApkUrl": "https://github.com/subhasardar312-creator/BharatOS/raw/main/releases/BharatOS-v2.5.9-TirangaEdition.apk",
+  "systemSuiteApkUrl": "https://github.com/subhasardar312-creator/BharatOS/raw/main/releases/BharatOS-v3.0-SepoyMutiny1857.apk",
   "buildGuideUrl": "https://github.com/subhasardar312-creator/BharatOS/blob/main/aosp-rom/README-AOSP-BUILD.md",
-  "changelog": "Full AOSP modular device tree (BoardConfig.mk, device_bharat.mk, init.bharatos.rc ZRAM/120Hz/Vulkan, SELinux enforcing policy, SystemUI RRO overlays, priv-app allowlist, Bharat Recovery fstab) + Flashable 60fps Tiranga bootanimation.zip + BharatOS 2.5.9 System Suite (9 Global Hybrid OS Presets incl. OxygenOS & XOS/HiOS)!"
+  "changelog": "Bharat OS 3.0 Sepoy Mutiny 1857 Edition: Minimal dark metallic-gold 'Bharat OS' + golden sparks flashable AOSP bootanimation.zip, First-Time 1857 Setup Wizard, Post-Update Celebration, Redesigned About 3.0 1857 Banner with 7-tap Easter Egg timeline, Heritage Bronze Squircle Icon Pack, 1857 Heritage Hub (-1 Screen), Daily History Quote Widget, and Super-Expanded Control Center (Extra Dim, QR Scanner, Battery Share, RAM Cleaner)!"
 }

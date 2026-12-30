@@ -30,6 +30,7 @@ enum class DepthScene(val id: String, val label: String) {
 enum class LockClockStyle(val id: String, val label: String) {
     IOS_BOLD("ios_bold", "iOS Depth Bold"),
     NOTHING_DOT("nothing_dot", "Nothing Dot"),
+    VINTAGE_ROMAN("vintage_roman", "1857 Vintage Roman"),
     SERIF_CLASSIC("serif", "Classic Serif"),
     THIN_ELEGANT("thin", "Ultra Thin"),
     CONDENSED_POSTER("poster", "Bold Poster"),
@@ -97,6 +98,8 @@ enum class OsLookPreset(
     val tagBn: String,
     val tagEn: String
 ) {
+    HERITAGE_1857_DARK("heritage_1857_dark", "১৮৫৭ হেরিটেজ ডার্ক", "1857 Heritage Dark", "চারকোল + গোল্ড + মেরুন", "Charcoal + Gold + Maroon"),
+    HERITAGE_1857_LIGHT("heritage_1857_light", "১৮৫৭ হেরিটেজ লাইট", "1857 Heritage Light", "পার্চমেন্ট ক্রিম + ব্রোঞ্জ", "Parchment Cream + Bronze"),
     HYBRID("hybrid", "ভারত হাইব্রিড মিক্স", "Bharat Hybrid Mix", "সব OS-এর সেরা কম্বো", "Best of All OS Mixed"),
     IOS("ios", "iOS 26 লিকুইড গ্লাস", "iOS 26 Liquid Glass", "ফ্রস্টেড ব্লার ও ক্যাপসুল", "Frosted Blur & Capsule"),
     ONE_UI("one_ui", "One UI (এক হাতে)", "Samsung One UI", "নিচের দিকে মেনু ও স্ট্যাক", "One-Handed Reach & Stack"),
@@ -108,7 +111,7 @@ enum class OsLookPreset(
     XOS_HIOS("xos_hios", "Infinix XOS / HiOS", "Infinix XOS / HiOS", "ডাইনামিক বার ও প্রো গেম বুস্ট", "Dynamic Bar & Pro Gaming");
 
     companion object {
-        fun fromId(id: String?): OsLookPreset = entries.firstOrNull { it.id == id } ?: HYBRID
+        fun fromId(id: String?): OsLookPreset = entries.firstOrNull { it.id == id } ?: HERITAGE_1857_DARK
     }
 }
 
@@ -161,36 +164,42 @@ fun defaultSmartRoutines(): List<SmartRoutineRule> = listOf(
 )
 
 enum class ControlShortcut(val id: String, val labelEn: String, val labelBn: String) {
-    TORCH("torch", "Torch", "টর্চ"),
-    TIMER("timer", "Timer", "টাইমার"),
-    UPI("upi", "UPI Pay", "UPI পে"),
-    CAMERA("camera", "Camera", "ক্যামেরা"),
-    SILENT("silent", "Silent/Ring", "সাইলেন্ট"),
     HOTSPOT("hotspot", "Hotspot", "হটস্পট"),
-    BATTERY_SAVER("battery_saver", "Power Saver", "পাওয়ার সেভার"),
-    CALCULATOR("calculator", "Calculator", "ক্যালকুলেটর"),
-    LOCATION("location", "Location", "লোকেশন"),
-    CAST("cast", "Screen Cast", "স্ক্রিন কাস্ট"),
+    LOCATION("location", "GPS", "লোকেশন"),
+    DARK_MODE("dark_mode", "Dark/Light", "ডার্ক/লাইট"),
+    EYE_COMFORT("eye_comfort", "Eye Comfort", "আই কমফোর্ট"),
+    BATTERY_SAVER("battery_saver", "Power Save", "পাওয়ার সেভার"),
+    TORCH("torch", "Flashlight", "ফ্ল্যাশলাইট"),
+    NFC("nfc", "NFC", "NFC"),
+    CAST("cast", "Cast", "স্ক্রিন কাস্ট"),
+    SILENT("silent", "Alert", "রিং/সাইলেন্ট"),
+    EXTRA_DIM("extra_dim", "Extra Dim", "এক্সট্রা ডিম"),
     SCREEN_RECORDER("screen_rec", "Screen Rec", "স্ক্রিন রেক"),
     SCREENSHOT("screenshot", "Screenshot", "স্ক্রিনশট"),
-    DARK_MODE("dark_mode", "Dark Mode", "ডার্ক মোড"),
-    EYE_COMFORT("eye_comfort", "Eye Comfort", "আই কমফোর্ট"),
-    NFC("nfc", "NFC", "NFC"),
     GAME_MODE("game_mode", "Game Mode", "গেম মোড"),
+    CALCULATOR("calculator", "Calculator", "ক্যালকুলেটর"),
+    QR_SCANNER("qr_scanner", "QR Scan", "QR স্ক্যানার"),
+    TIMER("timer", "Alarm/Timer", "অ্যালার্ম/টাইমার"),
+    CAMERA("camera", "Camera", "ক্যামেরা"),
+    BATTERY_SHARE("battery_share", "Batt Share", "ব্যাটারি শেয়ার"),
+    RAM_CLEANER("ram_cleaner", "RAM Boost", "RAM ক্লিনার"),
+    UPI("upi", "UPI Pay", "UPI পে"),
     LOCK_SCREEN("lock_screen", "Lock", "লক স্ক্রিন"),
     HIDDEN_VAULT("hidden_vault", "Vault", "হাইডেন ভল্ট");
 
     companion object {
         val DEFAULT_IDS = listOf(
-            TORCH.id, SCREENSHOT.id, SCREEN_RECORDER.id, DARK_MODE.id,
-            EYE_COMFORT.id, BATTERY_SAVER.id, HOTSPOT.id, LOCATION.id,
-            GAME_MODE.id, CALCULATOR.id, CAMERA.id, CAST.id
+            HOTSPOT.id, LOCATION.id, DARK_MODE.id, EYE_COMFORT.id,
+            BATTERY_SAVER.id, TORCH.id, NFC.id, CAST.id,
+            SILENT.id, EXTRA_DIM.id, SCREEN_RECORDER.id, SCREENSHOT.id,
+            GAME_MODE.id, CALCULATOR.id, QR_SCANNER.id, TIMER.id,
+            CAMERA.id, BATTERY_SHARE.id, RAM_CLEANER.id, LOCK_SCREEN.id
         )
         fun fromId(id: String): ControlShortcut? = entries.firstOrNull { it.id == id }
     }
 }
 
-/** 16 Rich Interactive Liquid Glass Home Screen Widgets! */
+/** 17 Rich Interactive Liquid Glass & 1857 Heritage Home Screen Widgets! */
 enum class HomeWidgetType(
     val id: String,
     val nameBn: String,
@@ -200,6 +209,7 @@ enum class HomeWidgetType(
     val isFullWidth: Boolean
 ) {
     CLOCK("clock", "কাস্টম হোম ঘড়ি", "Custom Home Clock", "৬টি স্টাইল, কালার ও ওয়েদার", "6 styles, colors & weather", false),
+    HISTORY_1857("history_1857", "১৮৫৭ ডেইলি হিস্ট্রি কোট", "1857 Daily History Quote", "প্রতিদিন ১৮৫৭ স্বাধীনতা সংগ্রামের তথ্য ও তারিখ", "Daily 1857 freedom history facts & dates", true),
     SMART_STACK("smart_stack", "স্মার্ট স্ট্যাক", "iOS Smart Stack", "ব্যাটারি, নোট ও ফোকাস মোড", "Battery, Notes & Focus", false),
     WEATHER("weather", "লাইভ ওয়েদার", "Live Weather", "শহর, তাপমাত্রা ও বাতাস", "City, temp & forecast", false),
     BATTERY("battery", "ব্যাটারি ও RAM", "Battery & RAM", "লাইভ ব্যাটারি রিং ও RAM", "Live battery ring & RAM", false),
@@ -217,7 +227,7 @@ enum class HomeWidgetType(
     ATOMIC_CARD("atomic_card", "OriginOS অ্যাটমিক কার্ড", "Atomic Action Card", "১ ক্লিকে মিউজিক, রেকর্ডার, OTP, UPI ও ফাইল", "1-tap Music, Recorder, OTP, UPI & Files", true);
 
     companion object {
-        val DEFAULT_IDS = listOf(CLOCK.id, SMART_STACK.id)
+        val DEFAULT_IDS = listOf(CLOCK.id, SMART_STACK.id, HISTORY_1857.id)
         fun fromId(id: String): HomeWidgetType? = entries.firstOrNull { it.id == id }
     }
 }
@@ -369,7 +379,13 @@ data class LauncherConfig(
     // === v2.5.9 OXYGENOS, XOS/HIOS PRO GAME & BOOT ANIMATION ===
     val showBootAnimationOnStart: Boolean = true,
     val gameVoiceChangerIdx: Int = 0, // 0=Off, 1=Deep, 2=Robot, 3=Anime, 4=Squad
-    val gameBypassCharging: Boolean = false
+    val gameBypassCharging: Boolean = false,
+    // === v3.0 "1857 SEPOY MUTINY EDITION" ONBOARDING, POST-UPDATE & EXPANDED CC ===
+    val firstLaunchCompleted: Boolean = false,
+    val lastSeenVersionCode: Int = 0,
+    val extraDimEnabled: Boolean = false,
+    val batteryShareEnabled: Boolean = false,
+    val heritageLightMode: Boolean = false
 )
 
 class LauncherPrefs(context: Context) {
@@ -392,6 +408,7 @@ class LauncherPrefs(context: Context) {
         val lockedRecents = prefs.getString("locked_recent_pkgs", "").orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val gamePkgs = prefs.getString("game_mode_pkgs", "").orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val superIcons = prefs.getString("super_icon_keys", "").orEmpty().split("|").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val hasExistingPrefs = prefs.contains("lang") || prefs.contains("wallpaper")
 
         return LauncherConfig(
             language = prefs.getString("lang", "bn") ?: "bn",
@@ -404,11 +421,11 @@ class LauncherPrefs(context: Context) {
             showAppLabels = prefs.getBoolean("show_app_labels", true),
             iconShapeMode = prefs.getInt("icon_shape_mode", 0).coerceIn(0, 5),
             appIconSizeDp = prefs.getInt("app_icon_size_dp", 54).coerceIn(38, 72),
-            iconThemeMode = prefs.getInt("icon_theme_mode", 0).coerceIn(0, 5),
+            iconThemeMode = prefs.getInt("icon_theme_mode", 6).coerceIn(0, 6),
             iconInnerScale = prefs.getFloat("icon_inner_scale", 0.82f).coerceIn(0.58f, 0.96f),
             iconLabelSizeSp = prefs.getInt("icon_label_size_sp", 11).coerceIn(9, 14),
             liquidGlassEverywhere = prefs.getBoolean("liquid_glass_everywhere", true),
-            glassStyle = prefs.getInt("glass_style", 0).coerceIn(0, 5),
+            glassStyle = prefs.getInt("glass_style", 2).coerceIn(0, 5),
             glassOpacity = prefs.getFloat("glass_opacity", 0.44f).coerceIn(0.14f, 0.85f),
             liquidSpecularHighlight = prefs.getBoolean("liquid_specular", true),
             glassCornerRadiusDp = prefs.getInt("glass_corner_radius_dp", 26).coerceIn(14, 34),
@@ -523,7 +540,12 @@ class LauncherPrefs(context: Context) {
             smartRoutines = decodeRoutines(prefs.getString("smart_routines_json", null)),
             showBootAnimationOnStart = prefs.getBoolean("show_boot_anim", true),
             gameVoiceChangerIdx = prefs.getInt("game_voice_changer", 0).coerceIn(0, 4),
-            gameBypassCharging = prefs.getBoolean("game_bypass_charging", false)
+            gameBypassCharging = prefs.getBoolean("game_bypass_charging", false),
+            firstLaunchCompleted = prefs.getBoolean("first_launch_done", hasExistingPrefs),
+            lastSeenVersionCode = prefs.getInt("last_seen_ver_code", if (hasExistingPrefs) 17 else 0),
+            extraDimEnabled = prefs.getBoolean("extra_dim_enabled", false),
+            batteryShareEnabled = prefs.getBoolean("battery_share_enabled", false),
+            heritageLightMode = prefs.getBoolean("heritage_light_mode", false)
         )
     }
 
@@ -660,6 +682,12 @@ class LauncherPrefs(context: Context) {
             .putBoolean("show_boot_anim", config.showBootAnimationOnStart)
             .putInt("game_voice_changer", config.gameVoiceChangerIdx)
             .putBoolean("game_bypass_charging", config.gameBypassCharging)
+            // v3.0 fields
+            .putBoolean("first_launch_done", config.firstLaunchCompleted)
+            .putInt("last_seen_ver_code", config.lastSeenVersionCode)
+            .putBoolean("extra_dim_enabled", config.extraDimEnabled)
+            .putBoolean("battery_share_enabled", config.batteryShareEnabled)
+            .putBoolean("heritage_light_mode", config.heritageLightMode)
             .apply()
     }
 

@@ -109,14 +109,15 @@ fun BharatHubMinusOneScreen(
         ) {
             Column {
                 Text(
-                    text = "🇮🇳 ${Strings.get(config.language, "bharat_hub")}",
-                    color = Color.White,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Black
+                    text = "🏛️ ${if (bn) "ভারত হেরিটেজ হাব • ১৮৫৭" else "Bharat Heritage Hub • 1857"}",
+                    color = HeritageAntiqueGold,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Serif
                 )
                 Text(
                     text = "$dateHeader • ${if (bn) weather.city.nameBn else weather.city.nameEn} ${weather.tempC}°C",
-                    color = Color(0xFFFFB266),
+                    color = Color(0xFFF3E6CE).copy(alpha = 0.78f),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -129,7 +130,139 @@ fun BharatHubMinusOneScreen(
                         .clickable { onOpenSettings("modes") },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Tune, null, tint = Color.White, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Rounded.Tune, null, tint = HeritageAntiqueGold, modifier = Modifier.size(19.dp))
+                }
+            }
+        }
+
+        // 0. 🏛️ 1857 SEPOY MUTINY ANALYTICAL & INTERACTIVE HERITAGE HUB CARD
+        var heritageTab by remember { mutableIntStateOf(0) } // 0=Causes, 1=Leaders, 2=Outcomes
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(Color(0xE6260E14), Color(0xE6140C0E))))
+                .border(1.2.dp, HeritageAntiqueGold.copy(alpha = 0.62f), shape)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text(
+                        text = if (bn) "১৮৫৭ সিপাহী বিদ্রোহ — বিশ্লেষণ ও ইতিহাস" else "1857 Sepoy Mutiny — Analysis & Timeline",
+                        color = HeritageAntiqueGold,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = FontFamily.Serif
+                    )
+                    Text(
+                        text = if (bn) "ভারতের প্রথম স্বাধীনতা সংগ্রাম (Bharat OS 3.0)" else "India's First War of Independence (Bharat OS 3.0)",
+                        color = Color(0xFFF3E6CE).copy(alpha = 0.7f),
+                        fontSize = 10.sp
+                    )
+                }
+                Text("১৮৫৭", color = HeritageAntiqueGold, fontSize = 14.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+            }
+
+            // 3 Interactive Tabs: Causes | Leaders | Outcomes
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf(
+                    0 to (if (bn) "মূল কারণ" else "Causes"),
+                    1 to (if (bn) "নেতৃত্ব ও কেন্দ্র" else "Leaders"),
+                    2 to (if (bn) "ফলাফল" else "Outcomes")
+                ).forEach { (idx, lbl) ->
+                    val sel = heritageTab == idx
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(CircleShape)
+                            .background(if (sel) HeritageAntiqueGold else Color.White.copy(alpha = 0.08f))
+                            .clickable {
+                                BharatSoundEngine.playToggleClick(config.uiSoundEffectsEnabled)
+                                heritageTab = idx
+                            }
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(lbl, color = if (sel) Color.Black else Color(0xFFF3E6CE), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            when (heritageTab) {
+                // Tab 0: Core Causes
+                0 -> {
+                    listOf(
+                        Triple("👑 " + (if (bn) "রাজনৈতিক কারণ" else "Political Cause"), if (bn) "লর্ড ডালহৌসির স্বত্ববিলোপ নীতি (Doctrine of Lapse) ও দেশীয় রাজ্য দখল।" else "Lord Dalhousie's Doctrine of Lapse & annexation of princely states.", Color(0xFFFFD97D)),
+                        Triple("🌾 " + (if (bn) "অর্থনৈতিক কারণ" else "Economic Cause"), if (bn) "অতিরিক্ত খাজনা ও কর আরোপ, কৃষকদের চরম দুর্দশা এবং স্থানীয় হস্তশিল্পের ধ্বংস।" else "Heavy land taxation, agrarian distress, and ruin of traditional Indian handicrafts.", Color(0xFFFFB266)),
+                        Triple("🕌 " + (if (bn) "সামাজিক ও ধর্মীয় কারণ" else "Social & Cultural Cause"), if (bn) "ভারতীয় ঐতিহ্য, রীতিনীতি ও সংস্কৃতিতে ঔপনিবেশিক হস্তক্ষেপের আশঙ্কা।" else "Widespread fear of interference with Indian customs, traditions & heritage.", Color(0xFF38BDF8)),
+                        Triple("🔥 " + (if (bn) "সামরিক ও তাৎক্ষণিক কারণ" else "Military Spark"), if (bn) "নতুন এনফিল্ড রাইফেলের চর্বিযুক্ত কার্তুজ ব্যবহারের বিরুদ্ধে সিপাহীদের বিদ্রোহ।" else "Introduction of greased cartridges for the new Enfield rifle triggering mutiny.", Color(0xFFF87171))
+                    ).forEach { (title, body, col) ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(title, color = col, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(body, color = Color(0xFFF3E6CE).copy(alpha = 0.88f), fontSize = 11.sp, lineHeight = 15.sp)
+                        }
+                    }
+                }
+                // Tab 1: Key Leaders & Centers
+                1 -> {
+                    listOf(
+                        Triple("ব্যারাকপুর ও মিরাট", if (bn) "মঙ্গল পাণ্ডে" else "Mangal Pandey", if (bn) "২৯ মার্চ ১৮৫৭ — বিদ্রোহের প্রথম অগ্নিস্ফুলিঙ্গ" else "29 Mar 1857 — First spark of the uprising"),
+                        Triple("ঝাঁসি", if (bn) "রানি লক্ষ্মীবাই" else "Rani Lakshmibai", if (bn) "'আমি আমার ঝাঁসি দেব না' — অদম্য বীরত্ব" else "Legendary commander & eternal icon of courage"),
+                        Triple("দিল্লি", if (bn) "বাহাদুর শাহ জাফর" else "Bahadur Shah Zafar", if (bn) "ঐক্যবদ্ধ ভারতের প্রতীকী সম্রাট" else "Symbolic Emperor of unified Indian resistance"),
+                        Triple("কানপুর", if (bn) "নানা সাহেব ও তাঁতিয়া তোপি" else "Nana Saheb & Tatya Tope", if (bn) "কানপুর ও মধ্য ভারতে রণকৌশলী প্রতিরোধ" else "Brilliant guerrilla leadership across Central India"),
+                        Triple("বিহার (জগদীশপুর)", if (bn) "বীর কুঁয়ার সিং" else "Kunwar Singh", if (bn) "৮০ বছর বয়সেও পূর্ব ভারতে অজেয় নেতৃত্ব" else "Undefeated octogenarian hero of Bihar")
+                    ).forEach { (center, leader, note) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .padding(horizontal = 11.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(leader, color = HeritageAntiqueGold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                                Text(note, color = Color(0xFFF3E6CE).copy(alpha = 0.78f), fontSize = 10.sp)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(HeritageRoyalMaroon.copy(alpha = 0.75f))
+                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                            ) {
+                                Text(center, color = Color(0xFFFFE599), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+                // Tab 2: Historical Outcomes & Legacy
+                else -> {
+                    listOf(
+                        "📜 " + (if (bn) "১৮৫৮ সালে ইস্ট ইন্ডিয়া কোম্পানির শাসনের চিরস্থায়ী অবসান ঘটে এবং ব্রিটিশ ক্রাউনের সরাসরি শাসন শুরু হয়।" else "Ended East India Company rule forever in 1858, transferring governance directly to the British Crown."),
+                        "🇮🇳 " + (if (bn) "হিন্দু-মুসলিম ঐক্য ও সম্মিলিত জাতীয়তাবাদের প্রথম ঐতিহাসিক নিদর্শন হিসেবে ১৮৫৭-এর বিদ্রোহ ভারতের বৃহত্তর স্বাধীনতা আন্দোলনের দৃঢ় ভিত্তি গড়ে দিয়েছিল।" else "Laid the enduring moral & nationalist foundation for India's unified 20th-century independence movement."),
+                        "⚔️ " + (if (bn) "মঙ্গল পাণ্ডে, রানি লক্ষ্মীবাই ও বীর শহীদদের আত্মত্যাগ আজও প্রতিটি ভারতীয়র অনুপ্রেরণা।" else "The sacrifice of Mangal Pandey, Rani Lakshmibai & countless martyrs continues to inspire every generation.")
+                    ).forEach { point ->
+                        Text(
+                            text = point,
+                            color = Color(0xFFF3E6CE).copy(alpha = 0.90f),
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .padding(10.dp)
+                        )
+                    }
                 }
             }
         }

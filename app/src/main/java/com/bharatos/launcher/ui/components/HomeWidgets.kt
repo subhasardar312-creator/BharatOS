@@ -289,6 +289,54 @@ private fun RenderHomeWidget(
             )
         }
 
+        HomeWidgetType.HISTORY_1857 -> {
+            val entries = remember(bn) {
+                listOf(
+                    Triple("২৯ মার্চ ১৮৫৭", "ব্যারাকপুর • মঙ্গল পাণ্ডে", if (bn) "স্বাধীনতার প্রথম অগ্নিস্ফুলিঙ্গ জ্বালিয়েছিলেন সিপাহী মঙ্গল পাণ্ডে।" else "Mangal Pandey ignited India's First War of Independence at Barrackpore."),
+                    Triple("১০ মে ১৮৫৭", "মিরাট • মহাবিদ্রোহ", if (bn) "মিরাটের সিপাহীরা দিল্লির উদ্দেশ্যে ঐতিহাসিক মার্চ শুরু করেন।" else "Meerut sepoys rose in unison and marched toward Delhi."),
+                    Triple("জুন ১৮৫৭", "ঝাঁসি • রানি লক্ষ্মীবাই", if (bn) "\"আমি আমার ঝাঁসি দেব না\" — বীরঙ্গনা রানি লক্ষ্মীবাই।" else "\"Main apni Jhansi nahi doongi\" — Rani Lakshmibai."),
+                    Triple("জুলাই ১৮৫৭", "জগদীশপুর • কুঁয়ার সিং", if (bn) "৮০ বছর বয়সেও বিহারে অপ্রতিরোধ্য স্বাধীনতা সংগ্রামের নেতৃত্ব দেন।" else "At age 80, Kunwar Singh led victorious freedom campaigns in Bihar."),
+                    Triple("১ নভেম্বর ১৮৫৮", "ঐতিহাসিক মাইলফলক", if (bn) "ইস্ট ইন্ডিয়া কোম্পানির শাসনের অবসান — আধুনিক স্বাধীনতা আন্দোলনের সূচনা।" else "End of East India Company rule — foundation of India's freedom movement.")
+                )
+            }
+            var idx by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.DAY_OF_YEAR) % entries.size) }
+            val (dateLbl, heroLbl, quoteTxt) = entries[idx % entries.size]
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(146.dp)
+                    .clip(shape)
+                    .background(Brush.horizontalGradient(listOf(Color(0xE02A0E14), Color(0xE0171012), Color(0xE026190C))))
+                    .border(1.2.dp, HeritageAntiqueGold.copy(alpha = 0.65f), shape)
+                    .clickable {
+                        idx = (idx + 1) % entries.size
+                        if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 12L)
+                    }
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("🏛️ $dateLbl", color = HeritageAntiqueGold, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold)
+                    Text(heroLbl, color = Color(0xFFFFE599), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    text = quoteTxt,
+                    color = Color(0xFFF3E6CE),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Serif,
+                    lineHeight = 18.sp,
+                    maxLines = 3
+                )
+                Text(
+                    text = if (bn) "১৮৫৭ ডেইলি হিস্ট্রি • পরবর্তী তথ্য দেখতে ট্যাপ করুন →" else "1857 Daily History • Tap for next milestone →",
+                    color = HeritageAntiqueGold.copy(alpha = 0.72f),
+                    fontSize = 9.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+
         HomeWidgetType.SMART_STACK -> {
             LiquidSmartStackWidget(
                 config = config,
@@ -1232,6 +1280,7 @@ fun WidgetGalleryOverlay(
                     val added = w.id in config.homeWidgetIds
                     val icon = when (w) {
                         HomeWidgetType.CLOCK -> Icons.Rounded.Schedule
+                        HomeWidgetType.HISTORY_1857 -> Icons.Rounded.HistoryEdu
                         HomeWidgetType.SMART_STACK -> Icons.Rounded.Layers
                         HomeWidgetType.WEATHER -> Icons.Rounded.WbSunny
                         HomeWidgetType.BATTERY -> Icons.Rounded.BatteryChargingFull
