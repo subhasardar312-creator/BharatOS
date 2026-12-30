@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Bharat OS 3.0 — "1857 Sepoy Mutiny Edition" Flashable AOSP bootanimation.zip Generator
+Bharat OS 3.0 — "Kranti 1857 Edition" Flashable AOSP bootanimation.zip Generator
 Pure dark screen -> Glowing Metallic Gold "Bharat OS" with rising golden fire sparks
 -> compact 120Hz liquid loading bar directly underneath (ZIP_STORED compliant).
 """
@@ -40,7 +40,7 @@ def render_frame(phase: float, intro_t: float) -> bytes:
 
     try:
         font_lg = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf", 40)
-        font_sm = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf", 11)
+        font_sm = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf", 12)
     except Exception:
         font_lg = ImageFont.load_default()
         font_sm = ImageFont.load_default()
@@ -56,7 +56,7 @@ def render_frame(phase: float, intro_t: float) -> bytes:
     fill_w = max(10, int(bar_w * (intro_t if intro_t < 1.0 else (0.35 + 0.65 * abs(math.sin(phase * math.pi))))))
     draw.rounded_rectangle((bx0, by0, bx0 + fill_w, by0 + bar_h), radius=3, fill=gold)
 
-    draw.text((cx, cy + 48), "3.0 • 1857 SEPOY MUTINY EDITION", fill=sub, font=font_sm, anchor="mm")
+    draw.text((cx, cy + 48), "3.0 • KRANTI 1857 EDITION", fill=sub, font=font_sm, anchor="mm")
 
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)

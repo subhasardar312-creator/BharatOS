@@ -149,7 +149,7 @@ fun BharatHubMinusOneScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Text(
-                        text = if (bn) "১৮৫৭ সিপাহী বিদ্রোহ — বিশ্লেষণ ও ইতিহাস" else "1857 Sepoy Mutiny — Analysis & Timeline",
+                        text = if (bn) "Kranti 1857 (ক্রান্তি ১৮৫৭) — বিশ্লেষণ ও ইতিহাস" else "Kranti 1857 — Analysis & History",
                         color = HeritageAntiqueGold,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold,

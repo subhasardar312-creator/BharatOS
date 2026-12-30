@@ -324,11 +324,12 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
     var showAodSleep by remember { mutableStateOf(false) }
     var showChargingAnim by remember { mutableStateOf(false) }
     var showHiddenSpace by remember { mutableStateOf(false) }
+    val currentBuildCode = remember { OtaUpdateManager.currentVersionCode(context) }
     var showExitOsDialog by remember { mutableStateOf(false) }
     var showFirstTimeWizard by remember { mutableStateOf(!config.firstLaunchCompleted) }
-    var showPostUpdateAnim by remember { mutableStateOf(config.firstLaunchCompleted && config.lastSeenVersionCode in 1..17) }
+    var showPostUpdateAnim by remember { mutableStateOf(config.firstLaunchCompleted && config.lastSeenVersionCode in 1 until currentBuildCode) }
     var showBootAnim by remember {
-        mutableStateOf(config.firstLaunchCompleted && config.lastSeenVersionCode >= 18 && config.showBootAnimationOnStart)
+        mutableStateOf(config.firstLaunchCompleted && config.lastSeenVersionCode >= currentBuildCode && config.showBootAnimationOnStart)
     }
     var showZenMode by remember { mutableStateOf(false) }
 
@@ -2496,26 +2497,26 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
             )
         }
 
-        // Bharat OS 3.0 Post-Update Celebration (Plays automatically ONCE after updating from v2.x to v3.0!)
+        // Bharat OS 3.0 Post-Update Celebration (Plays automatically ONCE after upgrading to Kranti 1857!)
         AnimatedVisibility(visible = showPostUpdateAnim, enter = fadeIn(), exit = fadeOut(tween(460))) {
             Bharat30PostUpdateCelebration(
                 bn = config.language == "bn",
                 onDone = {
                     showPostUpdateAnim = false
-                    if (config.lastSeenVersionCode < 18) {
-                        updateConfig(config.copy(lastSeenVersionCode = 18))
+                    if (config.lastSeenVersionCode < currentBuildCode) {
+                        updateConfig(config.copy(lastSeenVersionCode = currentBuildCode))
                     }
                 }
             )
         }
 
-        // Bharat OS 3.0 First-Time Download Cinematic 1857 Welcome & 6-Step Setup Wizard
+        // Bharat OS 3.0 First-Time Download Cinematic Kranti 1857 Welcome & 6-Step Setup Wizard
         AnimatedVisibility(visible = showFirstTimeWizard, enter = fadeIn(), exit = fadeOut(tween(480))) {
             Bharat30FirstTimeSetupWizard(
                 config = config,
                 onUpdateConfig = { updateConfig(it) },
                 onComplete = { finalized ->
-                    updateConfig(finalized.copy(firstLaunchCompleted = true, lastSeenVersionCode = 18))
+                    updateConfig(finalized.copy(firstLaunchCompleted = true, lastSeenVersionCode = currentBuildCode))
                     showFirstTimeWizard = false
                 }
             )
@@ -2575,7 +2576,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int, volu
         if (showLiveOcr) {
             val ocrSeed = remember(timeText, dateText, weather, config.quickNote, copiedClipText) {
                 buildString {
-                    appendLine("Bharat OS 3.0 • Sepoy Mutiny 1857 Edition")
+                    appendLine("Bharat OS 3.0 • Kranti 1857 Edition")
                     appendLine("$dateText • $timeText")
                     appendLine("${weather.city.nameEn}: ${weather.tempC}°C (${weather.labelEn})")
                     if (config.quickNote.isNotBlank()) appendLine(config.quickNote)

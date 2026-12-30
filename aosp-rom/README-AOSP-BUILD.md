@@ -69,7 +69,7 @@ repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
 # Copy Bharat OS modular device tree & privileged app overlay into AOSP root:
 cp -r /path/to/BharatOS/aosp-rom/device/bharat device/
 cp -r /path/to/BharatOS/aosp-rom/packages/apps/BharatOSLauncher packages/apps/
-cp /path/to/BharatOS/releases/BharatOS-v2.5.9-TirangaEdition.apk \
+cp /path/to/BharatOS/releases/BharatOS-v3.0-Kranti1857.apk \
    packages/apps/BharatOSLauncher/BharatOSLauncher.apk
 ```
 
@@ -115,5 +115,5 @@ fastboot -w
 fastboot reboot
 
 # OR flash incremental / full OTA via Bharat Recovery:
-adb sideload BharatOS-2.0-TirangaEdition-OTA-arm64.zip
+adb sideload BharatOS-3.0-Kranti1857-OTA-arm64.zip
 ```

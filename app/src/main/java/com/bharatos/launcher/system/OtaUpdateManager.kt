@@ -129,16 +129,40 @@ object OtaUpdateManager {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode.toInt()
             else @Suppress("DEPRECATION") pi.versionCode
         } catch (_: Throwable) {
-            18
+            19
         }
     }
 
     fun currentVersionName(context: Context): String {
         return try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "3.0-SepoyMutiny1857"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "3.0-Kranti1857"
         } catch (_: Throwable) {
-            "3.0-SepoyMutiny1857"
+            "3.0-Kranti1857"
         }
+    }
+
+    private fun openWithRedirects(initialUrl: String, readTimeoutMs: Int): HttpURLConnection {
+        var currentUrl = initialUrl.trim()
+        repeat(6) {
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15000
+                readTimeout = readTimeoutMs
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "BharatOS-OTA/3.0-Kranti1857")
+                setRequestProperty("Cache-Control", "no-cache")
+            }
+            val code = conn.responseCode
+            if (code in listOf(301, 302, 303, 307, 308)) {
+                val loc = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (loc.isNullOrBlank()) throw IllegalStateException("Redirect HTTP $code without Location")
+                currentUrl = URL(URL(currentUrl), loc).toString()
+            } else {
+                return conn
+            }
+        }
+        throw IllegalStateException("Too many OTA redirects")
     }
 
     suspend fun checkForUpdate(context: Context, manifestUrl: String): Result<OtaReleaseInfo> = withContext(Dispatchers.IO) {
@@ -148,7 +172,7 @@ object OtaUpdateManager {
                 OtaReleaseInfo(
                     versionCode = currentCode,
                     versionName = currentVersionName(context),
-                    changelog = "BharatOS Tiranga Edition • All system modules up to date.",
+                    changelog = "Bharat OS 3.0 • Kranti 1857 Edition — All system modules up to date.",
                     apkUrl = "",
                     releaseDate = "Dec 2026",
                     isUpdateAvailable = false
@@ -156,11 +180,7 @@ object OtaUpdateManager {
             )
         }
         try {
-            val conn = (URL(manifestUrl.trim()).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000
-                readTimeout = 8000
-                requestMethod = "GET"
-            }
+            val conn = openWithRedirects(manifestUrl, readTimeoutMs = 12000)
             if (conn.responseCode != 200) {
                 val code = conn.responseCode
                 conn.disconnect()
@@ -171,7 +191,7 @@ object OtaUpdateManager {
 
             val json = JSONObject(body)
             val remoteCode = json.optInt("versionCode", currentCode)
-            val remoteName = json.optString("versionName", "BharatOS Update")
+            val remoteName = json.optString("versionName", "Bharat OS Update")
             val apkUrl = json.optString("apkUrl", "")
             val changelog = json.optString("changelog", "Performance & security improvements.")
             val date = json.optString("releaseDate", "2026")
@@ -199,11 +219,8 @@ object OtaUpdateManager {
         try {
             val otaDir = File(context.cacheDir, "ota").apply { mkdirs() }
             val outFile = File(otaDir, "BharatOS-update.apk")
-            val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 12000
-                readTimeout = 20000
-                instanceFollowRedirects = true
-            }
+            if (outFile.exists()) outFile.delete()
+            val conn = openWithRedirects(apkUrl, readTimeoutMs = 60000)
             if (conn.responseCode != 200) {
                 val code = conn.responseCode
                 conn.disconnect()
@@ -213,7 +230,7 @@ object OtaUpdateManager {
             var downloaded = 0L
             conn.inputStream.use { input ->
                 FileOutputStream(outFile).use { output ->
-                    val buf = ByteArray(16384)
+                    val buf = ByteArray(32768)
                     var read: Int
                     while (input.read(buf).also { read = it } != -1) {
                         output.write(buf, 0, read)
@@ -223,6 +240,15 @@ object OtaUpdateManager {
                 }
             }
             conn.disconnect()
+            // Verify APK integrity (non-trivial size + valid ZIP/APK magic bytes PK\x03\x04)
+            val magic = ByteArray(4)
+            FileInputStream(outFile).use { it.read(magic) }
+            val validZip = outFile.length() > 1_000_000L &&
+                magic[0] == 0x50.toByte() && magic[1] == 0x4B.toByte()
+            if (!validZip) {
+                outFile.delete()
+                return@withContext Result.failure(IllegalStateException("Corrupted or incomplete APK package"))
+            }
             onProgress(1f)
             Result.success(outFile)
         } catch (t: Throwable) {
@@ -233,7 +259,7 @@ object OtaUpdateManager {
     /**
      * Commits silent self-update via Android PackageInstaller.Session with
      * UPDATE_PACKAGES_WITHOUT_USER_ACTION + USER_ACTION_NOT_REQUIRED.
-     * NEVER launches the external stock OS file/package installer screen!
+     * Avoids Android 14+ update-ownership conflict on sideloaded builds.
      */
     suspend fun installSilentOta(context: Context, apkFile: File): Boolean = withContext(Dispatchers.IO) {
         if (!canSilentInstallPackages(context)) {
@@ -259,9 +285,6 @@ object OtaUpdateManager {
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     setInstallScenario(PackageManager.INSTALL_SCENARIO_FAST)
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    setRequestUpdateOwnership(true)
                 }
             }
             val sessionId = installer.createSession(params)

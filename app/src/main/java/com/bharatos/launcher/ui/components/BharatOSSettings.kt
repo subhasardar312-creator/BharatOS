@@ -251,8 +251,8 @@ fun BharatOSSettingsScreen(
             SettingsEntryMeta(
                 SettingsPage.ABOUT_PHONE, 4, Icons.Rounded.PhoneAndroid, HeritageRoyalMaroon,
                 "ফোন সম্পর্কে (About Bharat OS 3.0)", "About Bharat OS 3.0",
-                "Bharat OS 3.0 • সিপাহী বিদ্রোহ এডিশন (১৮৫৭) • Android 17", "Bharat OS 3.0 • Sepoy Mutiny 1857 Edition • Android 17",
-                "about phone bharatos 3.0 1857 sepoy mutiny heritage android 17 model ram kernel ফোন সম্পর্কে ভারত সিপাহী বিদ্রোহ"
+                "Bharat OS 3.0 • Kranti 1857 (ক্রান্তি ১৮৫৭) • Android 17", "Bharat OS 3.0 • Kranti 1857 Edition • Android 17",
+                "about phone bharatos 3.0 1857 kranti sepoy mutiny heritage android 17 model ram kernel ফোন সম্পর্কে ভারত ক্রান্তি"
             )
         )
     }
@@ -303,7 +303,7 @@ fun BharatOSSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "BHARAT OS 3.0 • SEPOY MUTINY 1857 EDITION",
+                                text = "BHARAT OS 3.0 • KRANTI 1857 EDITION",
                                 color = HeritageAntiqueGold.copy(alpha = 0.85f),
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -326,7 +326,7 @@ fun BharatOSSettingsScreen(
                             onValueChange = { searchQuery = it },
                             placeholder = {
                                 Text(
-                                    if (bn) "সব সেটিংস খুঁজুন (১৮৫৭, ওয়ালপেপার, ডাবল ট্যাপ, সাউন্ড...)" else "Search all OS settings...",
+                                    if (bn) "সব সেটিংস খুঁজুন (Kranti 1857, ওয়ালপেপার, ডাবল ট্যাপ...)" else "Search all OS settings...",
                                     color = Color.White.copy(alpha = 0.45f),
                                     fontSize = 13.sp,
                                     maxLines = 1
@@ -354,7 +354,7 @@ fun BharatOSSettingsScreen(
                         )
 
                         if (q.isEmpty()) {
-                            // Bharat OS 3.0 Heritage Profile Hero Card -> About Bharat OS 3.0
+                            // Bharat OS 3.0 Kranti 1857 Profile Hero Card -> About Bharat OS 3.0
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -385,7 +385,7 @@ fun BharatOSSettingsScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Bharat OS 3.0", color = Color(0xFFFFE599), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Serif)
                                     Text(
-                                        text = if (bn) "সিপাহী বিদ্রোহ এডিশন • ১৮৫৭ (Android 17)" else "Sepoy Mutiny Edition • 1857 (Android 17)",
+                                        text = if (bn) "Kranti 1857 • ক্রান্তি ১৮৫৭ (Android 17)" else "Kranti 1857 Edition • Android 17",
                                         color = HeritageParchment.copy(alpha = 0.85f),
                                         fontSize = 12.sp
                                     )
@@ -2855,8 +2855,8 @@ fun BharatOSSettingsScreen(
                             SettingsRowItem(
                                 icon = Icons.Rounded.AutoAwesome,
                                 iconBg = HeritageRoyalMaroon,
-                                title = if (bn) "১৮৫৭ প্রথমবার ওয়েলকাম ও সেটআপ উইজার্ড দেখুন" else "Preview 1857 First-Time Setup Wizard",
-                                subtitle = if (bn) "প্রথমবার ডাউনলোডের সিনেমাটিক সিপাহী বিদ্রোহ ওয়েলকাম ফ্লো" else "Replay cinematic 1857 welcome & 6-step Setup Wizard"
+                                title = if (bn) "Kranti 1857 প্রথমবার ওয়েলকাম ও সেটআপ উইজার্ড দেখুন" else "Preview Kranti 1857 Setup Wizard",
+                                subtitle = if (bn) "প্রথমবার ডাউনলোডের সিনেমাটিক Kranti 1857 ওয়েলকাম ফ্লো" else "Replay cinematic Kranti 1857 welcome & 6-step Setup Wizard"
                             ) {
                                 onPreviewSetupWizard()
                             }
@@ -2865,7 +2865,7 @@ fun BharatOSSettingsScreen(
                                 icon = Icons.Rounded.Celebration,
                                 iconBg = Color(0xFFD97706),
                                 title = if (bn) "আপডেট-পরবর্তী উদযাপন অ্যানিমেশন দেখুন" else "Preview Post-Update 3.0 Celebration",
-                                subtitle = if (bn) "Bharat OS 3.0 আপডেট সম্পন্ন হওয়ার সিনেমাটিক অ্যানিমেশন" else "Replay Bharat OS 3.0 Post-Update celebration screen"
+                                subtitle = if (bn) "Bharat OS 3.0 Kranti 1857 আপডেট উদযাপন অ্যানিমেশন" else "Replay Bharat OS 3.0 Kranti 1857 Post-Update celebration"
                             ) {
                                 onPreviewPostUpdate()
                             }
@@ -2879,7 +2879,7 @@ fun BharatOSSettingsScreen(
                                 title = if (bn) "ব্যাকআপ এক্সপোর্ট (.bharatos ফাইল)" else "Export Full Backup (.bharatos)",
                                 subtitle = if (bn) "হোম লেআউট, উইজেট, ফোল্ডার ও সব সেটিংস একটি ফাইলে সেভ করুন" else "Save entire home layout, widgets, folders & settings to file"
                             ) {
-                                backupExporter.launch("BharatOS-v3.0-1857-Layout.bharatos")
+                                backupExporter.launch("BharatOS-v3.0-Kranti1857-Layout.bharatos")
                             }
                             SettingsDivider()
                             SettingsRowItem(
@@ -2901,7 +2901,7 @@ fun BharatOSSettingsScreen(
                                 DeviceSystemHelper.openDeveloperSettings(context)
                             }
                             SettingsDivider()
-                            SettingsRowItem(Icons.Rounded.RestartAlt, Color(0xFFEF4444), if (bn) "BharatOS ডিফল্ট সেটিংস রিসেট" else "Reset BharatOS Preferences", if (bn) "সব কাস্টমাইজেশন তিরঙ্গা ডিফল্টে ফিরিয়ে আনুন" else "Restore default Tiranga Edition configuration") {
+                            SettingsRowItem(Icons.Rounded.RestartAlt, Color(0xFFEF4444), if (bn) "BharatOS ডিফল্ট সেটিংস রিসেট" else "Reset BharatOS Preferences", if (bn) "সব কাস্টমাইজেশন Kranti 1857 ডিফল্টে ফিরিয়ে আনুন" else "Restore default Kranti 1857 Edition configuration") {
                                 confirmReset = true
                             }
                         }
@@ -2912,7 +2912,7 @@ fun BharatOSSettingsScreen(
                             onDismissRequest = { confirmReset = false },
                             containerColor = Color(0xFF141822),
                             title = { Text(if (bn) "ডিফল্ট সেটিংসে রিসেট করবেন?" else "Reset BharatOS Settings?", color = Color.White, fontWeight = FontWeight.Bold) },
-                            text = { Text(if (bn) "আপনার কোনো অ্যাপ বা ছবি ডিলিট হবে না, শুধু BharatOS-এর সেটিংস তিরঙ্গা ডিফল্টে ফিরে যাবে।" else "No apps or files will be deleted; BharatOS settings will reset to Tiranga defaults.", color = Color.White.copy(alpha = 0.78f)) },
+                            text = { Text(if (bn) "আপনার কোনো অ্যাপ বা ছবি ডিলিট হবে না, শুধু BharatOS-এর সেটিংস Kranti 1857 ডিফল্টে ফিরে যাবে।" else "No apps or files will be deleted; BharatOS settings will reset to Kranti 1857 defaults.", color = Color.White.copy(alpha = 0.78f)) },
                             confirmButton = {
                                 TextButton(onClick = {
                                     onUpdateConfig(LauncherConfig(language = config.language))
@@ -3132,10 +3132,10 @@ private fun OtaSystemUpdatePage(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             TirangaMiniEmblem(size = 72.dp)
-            Text("BharatOS ${OtaUpdateManager.currentVersionName(context)}", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text("Bharat OS ${OtaUpdateManager.currentVersionName(context)}", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Text(
-                text = "Build ${OtaUpdateManager.currentVersionCode(context)} • Android 17 Core • Tiranga Edition",
-                color = Color(0xFF34D399),
+                text = "Build ${OtaUpdateManager.currentVersionCode(context)} • Android 17 Core • Kranti 1857",
+                color = HeritageAntiqueGold,
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace
             )
@@ -3366,7 +3366,7 @@ private fun AboutBharatOSPage(
                 SettingsDivider()
                 SpecRow(if (bn) "ওএস ভার্সন" else "OS Version", "Bharat OS 3.0 Stable")
                 SettingsDivider()
-                SpecRow(if (bn) "এডিশন" else "Edition", if (bn) "সিপাহী বিদ্রোহ এডিশন • ১৮৫৭" else "Sepoy Mutiny Edition • 1857")
+                SpecRow(if (bn) "এডিশন" else "Edition", if (bn) "Kranti 1857 • ক্রান্তি ১৮৫৭" else "Kranti 1857 Edition")
                 SettingsDivider()
                 SpecRow(if (bn) "বিল্ড নম্বর" else "Build Number", "${OtaUpdateManager.currentVersionName(context)} (${OtaUpdateManager.currentVersionCode(context)})")
                 SettingsDivider()
@@ -3397,11 +3397,11 @@ private fun AboutBharatOSPage(
                 SettingsDivider()
                 SpecRow(if (bn) "মেমোরি টিউনিং" else "Memory Engine", "ZRAM 4GB LZ4 • PSI LMK")
                 SettingsDivider()
-                SpecRow(if (bn) "হাইব্রিড OS প্রিসেট" else "Hybrid UI Presets", "11 Presets (1857 + 9 OS)")
+                SpecRow(if (bn) "হাইব্রিড OS প্রিসেট" else "Hybrid UI Presets", "11 Presets (Kranti 1857 + 9 OS)")
             }
         }
 
-        // 7-Tap Easter Egg: Interactive 1857 Sepoy Mutiny Historical Mini-Timeline!
+        // 7-Tap Easter Egg: Interactive Kranti 1857 Historical Mini-Timeline!
         if (showTimelineEasterEgg) {
             SepoyMutiny1857TimelineDialog(
                 bn = bn,
@@ -3430,7 +3430,7 @@ private fun Heritage1857AboutHeroBanner(
             .border(1.5.dp, HeritageAntiqueGold.copy(alpha = 0.58f), RoundedCornerShape(30.dp)),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Cinematic 1857 Sepoy Mutiny Background Artwork + Sepia-Gold Overlay + Animated Embers & Smoke
+        // Cinematic Kranti 1857 Background Artwork + Sepia-Gold Overlay + Animated Embers & Smoke
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -3440,7 +3440,7 @@ private fun Heritage1857AboutHeroBanner(
         ) {
             Image(
                 painter = painterResource(id = R.drawable.bg_1857_banner),
-                contentDescription = "1857 Sepoy Mutiny Heritage Banner",
+                contentDescription = "Kranti 1857 Heritage Banner",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
@@ -3492,7 +3492,7 @@ private fun Heritage1857AboutHeroBanner(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Stylized Royal Vintage + Modern "3.0" Badge (Tap 7 times -> 1857 Interactive Timeline!)
+                // Stylized Royal Vintage + Modern "3.0" Badge (Tap 7 times -> Kranti 1857 Interactive Timeline!)
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(18.dp))
@@ -3525,18 +3525,18 @@ private fun Heritage1857AboutHeroBanner(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = if (bn) "সিপাহী বিদ্রোহ এডিশন • ১৮৫৭" else "Sepoy Mutiny Edition • 1857",
+                    text = if (bn) "Kranti 1857 • ক্রান্তি ১৮৫৭" else "Kranti 1857 Edition",
                     color = HeritageParchment,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.0.sp,
                     textAlign = TextAlign.Center
                 )
                 Text(
                     text = if (tapCount > 0) {
-                        if (bn) "🏛️ ইস্টার এগ: $tapCount/7 ট্যাপ" else "🏛️ Easter Egg: $tapCount/7 taps"
+                        if (bn) "🏛️ Kranti 1857 ইস্টার এগ: $tapCount/7 ট্যাপ" else "🏛️ Kranti 1857 Easter Egg: $tapCount/7 taps"
                     } else {
-                        if (bn) "“3.0” লেখায় ৭ বার ট্যাপ করলে ১৮৫৭ টাইমলাইন খুলবে" else "Tap “3.0” 7 times for interactive 1857 timeline"
+                        if (bn) "“3.0” লেখায় ৭ বার ট্যাপ করলে Kranti 1857 টাইমলাইন খুলবে" else "Tap “3.0” 7 times for interactive Kranti 1857 timeline"
                     },
                     color = HeritageAntiqueGold.copy(alpha = 0.78f),
                     fontSize = 10.sp,
@@ -3556,7 +3556,7 @@ private fun Heritage1857AboutHeroBanner(
         ) {
             Column {
                 Text(
-                    text = "Bharat OS 3.0 Stable",
+                    text = "Bharat OS 3.0 • Kranti 1857",
                     color = Color(0xFFFFE599),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
@@ -3638,7 +3638,7 @@ fun TirangaFlagHeroCard(modifier: Modifier = Modifier) {
                 .background(Color.Black.copy(alpha = 0.48f))
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
-            Text("BharatOS UI", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            Text("Bharat OS 3.0", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
         }
 
         Box(
@@ -3649,7 +3649,7 @@ fun TirangaFlagHeroCard(modifier: Modifier = Modifier) {
                 .background(Color.Black.copy(alpha = 0.48f))
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
-            Text("v2.5.9 • A17", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+            Text("Kranti 1857", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
         }
     }
 }

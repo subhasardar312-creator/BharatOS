@@ -69,19 +69,19 @@ object WallpaperEngine {
     private const val USER_AGENT = "BharatOSLauncher/3.0 (https://github.com/subhasardar312-creator/BharatOS)"
 
     val catalog: List<WallpaperSpec> = listOf(
-        // 🏛️ 1857 Sepoy Mutiny Heritage Edition Exclusive HD Artworks
+        // 🏛️ Bharat OS 3.0 "Kranti 1857" Edition Exclusive HD Artworks
         WallpaperSpec(
             id = "photo_1857_heritage",
-            nameBn = "১৮৫৭ সিপাহী বিদ্রোহ দুর্গ",
-            nameEn = "1857 Heritage Fortress",
+            nameBn = "ক্রান্তি ১৮৫৭ ঐতিহাসিক দুর্গ",
+            nameEn = "Kranti 1857 Fortress",
             category = WpCategory.INDIA,
             drawableRes = R.drawable.wp_heritage_1857,
             colors = intArrayOf(0xFF0E0B10.toInt(), 0xFF3E1219.toInt(), 0xFF8C5A2B.toInt())
         ),
         WallpaperSpec(
             id = "photo_1857_banner",
-            nameBn = "১৮৫৭ মহাবিদ্রোহ চিত্রকলা",
-            nameEn = "1857 Sepoy Mutiny Epic",
+            nameBn = "ক্রান্তি ১৮৫৭ মহাবিদ্রোহ",
+            nameEn = "Kranti 1857 Epic Banner",
             category = WpCategory.INDIA,
             drawableRes = R.drawable.bg_1857_banner,
             colors = intArrayOf(0xFF281014.toInt(), 0xFF5A2E1A.toInt(), 0xFF140E0D.toInt())

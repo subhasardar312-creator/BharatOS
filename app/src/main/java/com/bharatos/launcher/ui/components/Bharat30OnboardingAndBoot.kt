@@ -153,7 +153,10 @@ fun Bharat30FirstTimeSetupWizard(
                 val json = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
                 val restored = LauncherPrefs(context).importBackupJson(json)
                 if (restored != null) {
-                    val finalized = restored.copy(firstLaunchCompleted = true, lastSeenVersionCode = 18)
+                    val finalized = restored.copy(
+                        firstLaunchCompleted = true,
+                        lastSeenVersionCode = OtaUpdateManager.currentVersionCode(context)
+                    )
                     onUpdateConfig(finalized)
                     onComplete(finalized)
                     Toast.makeText(context, if (bn) "✓ .bharatos ব্যাকআপ রিস্টোর সম্পন্ন!" else "✓ .bharatos Backup Restored!", Toast.LENGTH_LONG).show()
@@ -270,7 +273,7 @@ fun Bharat30FirstTimeSetupWizard(
                                     .padding(horizontal = 16.dp, vertical = 6.dp)
                             ) {
                                 Text(
-                                    "১৮৫৭ • FIRST WAR OF INDEPENDENCE",
+                                    "KRANTI 1857 • FIRST WAR OF INDEPENDENCE",
                                     color = Color(0xFFFFE599),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold,
@@ -300,16 +303,16 @@ fun Bharat30FirstTimeSetupWizard(
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "সিপাহী বিদ্রোহ এডিশন (১৮৫৭)\nSepoy Mutiny Heritage Edition",
+                                text = "Kranti 1857\nক্রান্তি ১৮৫৭ এডিশন",
                                 color = Color(0xFFFFD97D),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold,
                                 textAlign = TextAlign.Center,
-                                lineHeight = 20.sp
+                                lineHeight = 22.sp
                             )
                             Spacer(Modifier.height(16.dp))
                             Text(
-                                text = if (bn) "১৮৫৭ সালের বীর শহীদদের স্মরণে নির্মিত ১২০Hz লিকুইড গ্লাস, ১৪টি নিজস্ব অ্যাপ ও সুপার-এক্সপ্যান্ডেড কন্ট্রোল সেন্টারসহ সম্পূর্ণ নতুন Bharat OS 3.0!"
+                                text = if (bn) "১৮৫৭ সালের বীর শহীদদের স্মরণে নির্মিত ১২০Hz লিকুইড গ্লাস, ১৪টি নিজস্ব অ্যাপ ও সুপার-এক্সপ্যান্ডেড কন্ট্রোল সেন্টারসহ সম্পূর্ণ নতুন Bharat OS 3.0 — Kranti 1857!"
                                 else "Built in tribute to India's 1857 heroes — featuring 120Hz Spring Physics, 14 Native Apps, 11 Hybrid OS Presets & Super-Expanded Control Center.",
                                 color = Color.White.copy(alpha = 0.78f),
                                 fontSize = 12.sp,
@@ -330,10 +333,10 @@ fun Bharat30FirstTimeSetupWizard(
                             Spacer(Modifier.height(18.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                                 listOf(
-                                    Triple("bn", "বাংলা (Bengali)", "স্বাগতম ভারত ওএস ৩.০"),
-                                    Triple("hi", "हिन्दी (Hindi)", "भारत ओएस 3.0 में स्वागत है"),
-                                    Triple("en", "English (India)", "Welcome to Bharat OS 3.0"),
-                                    Triple("ta", "தமிழ் (Tamil)", "பாரத் ஓஎஸ் 3.0 வரவேற்கிறது")
+                                    Triple("bn", "বাংলা (Bengali)", "স্বাগতম ভারত ওএস ৩.০ • Kranti 1857"),
+                                    Triple("hi", "हिन्दी (Hindi)", "भारत ओएस 3.0 • क्रांति 1857"),
+                                    Triple("en", "English (India)", "Welcome to Bharat OS 3.0 • Kranti 1857"),
+                                    Triple("ta", "தமிழ் (Tamil)", "பாரத் ஓஎஸ் 3.0 • Kranti 1857")
                                 ).forEach { (code, title, sub) ->
                                     val sel = workingCfg.language == code
                                     Row(
@@ -360,7 +363,7 @@ fun Bharat30FirstTimeSetupWizard(
                             }
                         }
 
-                        // STEP 2: 1857 Intro Slide
+                        // STEP 2: Kranti 1857 Intro Slide
                         2 -> {
                             Column(
                                 modifier = Modifier
@@ -373,12 +376,12 @@ fun Bharat30FirstTimeSetupWizard(
                             ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.bg_1857_banner),
-                                    contentDescription = "1857",
+                                    contentDescription = "Kranti 1857",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxWidth().height(145.dp).clip(RoundedCornerShape(18.dp))
                                 )
                                 Text(
-                                    text = if (bn) "১৮৫৭ সিপাহী বিদ্রোহ — ভারতের প্রথম স্বাধীনতা সংগ্রাম" else "1857 Sepoy Mutiny — First War of Independence",
+                                    text = if (bn) "Kranti 1857 — ভারতের প্রথম স্বাধীনতা সংগ্রাম" else "Kranti 1857 — India's First War of Independence",
                                     color = HeritageAntiqueGold,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.ExtraBold,
@@ -554,7 +557,7 @@ fun Bharat30FirstTimeSetupWizard(
                         } else {
                             val finalized = workingCfg.copy(
                                 firstLaunchCompleted = true,
-                                lastSeenVersionCode = 18
+                                lastSeenVersionCode = OtaUpdateManager.currentVersionCode(context)
                             )
                             onUpdateConfig(finalized)
                             onComplete(finalized)
@@ -581,8 +584,8 @@ fun Bharat30FirstTimeSetupWizard(
 }
 
 /**
- * 0.2 — Post-Update Celebration Animation (Runs automatically ONCE after upgrading to v3.0!):
- * Replays 1857 Sepoy Mutiny cinema + golden sparks + metallic progress bar -> Home Screen.
+ * 0.2 — Post-Update Celebration Animation (Runs automatically ONCE after upgrading to v3.0 Kranti 1857!):
+ * Replays Kranti 1857 cinema + golden sparks + metallic progress bar -> Home Screen.
  */
 @Composable
 fun Bharat30PostUpdateCelebration(
@@ -612,7 +615,7 @@ fun Bharat30PostUpdateCelebration(
     ) {
         Image(
             painter = painterResource(id = R.drawable.bg_1857_banner),
-            contentDescription = "1857",
+            contentDescription = "Kranti 1857",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.52f }
         )
@@ -635,7 +638,7 @@ fun Bharat30PostUpdateCelebration(
                     .border(1.2.dp, HeritageAntiqueGold, CircleShape)
                     .padding(horizontal = 16.dp, vertical = 6.dp)
             ) {
-                Text("✨ UPDATE COMPLETE • v3.0", color = Color(0xFFFFE599), fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold)
+                Text("✨ UPDATE COMPLETE • KRANTI 1857", color = Color(0xFFFFE599), fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold)
             }
             Text(
                 text = "Bharat OS 3.0",
@@ -643,8 +646,8 @@ fun Bharat30PostUpdateCelebration(
                 textAlign = TextAlign.Center
             )
             Text(
-                text = if (bn) "Bharat OS 3.0 আপডেট সম্পন্ন হয়েছে — সিপাহী বিদ্রোহ এডিশন (১৮৫৭)"
-                else "Bharat OS 3.0 Update Complete — Sepoy Mutiny 1857 Edition",
+                text = if (bn) "Bharat OS 3.0 আপডেট সম্পন্ন হয়েছে — Kranti 1857 (ক্রান্তি ১৮৫৭)"
+                else "Bharat OS 3.0 Update Complete — Kranti 1857 Edition",
                 color = Color(0xFFF3E6CE),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
@@ -667,7 +670,7 @@ fun Bharat30PostUpdateCelebration(
                 )
             }
             Text(
-                text = "${(smoothProgress * 100).toInt()}% • ${if (bn) "১২০Hz হেরিটেজ ইঞ্জিন প্রস্তুত হচ্ছে..." else "Optimizing 120Hz Heritage Engine..."}",
+                text = "${(smoothProgress * 100).toInt()}% • ${if (bn) "১২০Hz Kranti 1857 ইঞ্জিন প্রস্তুত হচ্ছে..." else "Optimizing 120Hz Kranti 1857 Engine..."}",
                 color = HeritageAntiqueGold,
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace
@@ -747,8 +750,8 @@ fun Bharat30RestartBootAnimation(
                 )
             }
             Text(
-                text = if (bn) "৩.০ • ১৮৫৭ সিপাহী বিদ্রোহ এডিশন" else "3.0 • SEPOY MUTINY 1857 EDITION",
-                color = HeritageAntiqueGold.copy(alpha = 0.65f),
+                text = if (bn) "৩.০ • KRANTI 1857 (ক্রান্তি ১৮৫৭)" else "3.0 • KRANTI 1857 EDITION",
+                color = HeritageAntiqueGold.copy(alpha = 0.72f),
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
                 letterSpacing = 1.6.sp
@@ -758,7 +761,7 @@ fun Bharat30RestartBootAnimation(
 }
 
 /**
- * Interactive 1857 Sepoy Mutiny Mini-Timeline Easter Egg (7 taps on "3.0" in About Bharat OS!)
+ * Interactive Kranti 1857 Mini-Timeline Easter Egg (7 taps on "3.0" in About Bharat OS!)
  */
 @Composable
 fun SepoyMutiny1857TimelineDialog(
@@ -801,8 +804,8 @@ fun SepoyMutiny1857TimelineDialog(
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {
-                    Text("🏛️ ১৮৫৭ ইস্টার এগ টাইমলাইন", color = HeritageAntiqueGold, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                    Text(if (bn) "সিপাহী বিদ্রোহের ঐতিহাসিক কালক্রম" else "1857 Sepoy Mutiny Interactive Timeline", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("🏛️ KRANTI 1857 ইস্টার এগ টাইমলাইন", color = HeritageAntiqueGold, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    Text(if (bn) "Kranti 1857 — ঐতিহাসিক কালক্রম" else "Kranti 1857 — Interactive Timeline", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, null, tint = Color.White)
