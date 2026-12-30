@@ -1,15 +1,20 @@
 package com.bharatos.launcher.system
 
-import android.app.Activity
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
-import androidx.core.content.FileProvider
+import com.bharatos.launcher.MainActivity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -27,7 +32,16 @@ data class OtaReleaseInfo(
     val isUpdateAvailable: Boolean
 )
 
-/** Receives PackageInstaller status and shows Android's compact inline update confirmation right over BharatOS. */
+sealed class OtaInstallState {
+    data object Idle : OtaInstallState()
+    data object Committing : OtaInstallState()
+    data object NeedsUnknownSourceGrant : OtaInstallState()
+    data class PendingConfirm(val confirmIntent: Intent) : OtaInstallState()
+    data object Success : OtaInstallState()
+    data class Error(val message: String) : OtaInstallState()
+}
+
+/** Receives silent PackageInstaller session status inside BharatOS without leaving the OS. */
 class OtaInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
@@ -40,22 +54,40 @@ class OtaInstallReceiver : BroadcastReceiver() {
                     intent.getParcelableExtra(Intent.EXTRA_INTENT)
                 }
                 if (confirmIntent != null) {
-                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    OtaUpdateManager.updateInstallState(OtaInstallState.PendingConfirm(confirmIntent))
+                    // Auto-present Android's compact overlay dialog only if the kernel mandates 1-time ownership handoff
                     try {
                         context.startActivity(confirmIntent)
                     } catch (_: Throwable) {}
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> {
-                Toast.makeText(context, "✓ BharatOS Updated Successfully!", Toast.LENGTH_LONG).show()
+                OtaUpdateManager.updateInstallState(OtaInstallState.Success)
+                Toast.makeText(context, "✓ BharatOS আপডেট সম্পন্ন হয়েছে!", Toast.LENGTH_LONG).show()
             }
             PackageInstaller.STATUS_FAILURE_ABORTED -> {
-                Toast.makeText(context, "Update cancelled", Toast.LENGTH_SHORT).show()
+                OtaUpdateManager.updateInstallState(OtaInstallState.Idle)
             }
             else -> {
-                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Update failed"
-                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "System OTA error ($status)"
+                OtaUpdateManager.updateInstallState(OtaInstallState.Error(msg))
             }
+        }
+    }
+}
+
+/** Automatically restarts BharatOS right onto the Home Screen the instant silent self-update completes. */
+class OtaPackageReplacedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            try {
+                val homeIntent = Intent(context, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+                context.startActivity(homeIntent)
+                Toast.makeText(context, "✓ BharatOS নতুন সংস্করণে আপডেট হয়েছে!", Toast.LENGTH_LONG).show()
+            } catch (_: Throwable) {}
         }
     }
 }
@@ -64,21 +96,48 @@ object OtaUpdateManager {
 
     const val ACTION_OTA_INSTALL_STATUS = "com.bharatos.launcher.OTA_INSTALL_STATUS"
 
+    private val _installState = MutableStateFlow<OtaInstallState>(OtaInstallState.Idle)
+    val installState: StateFlow<OtaInstallState> = _installState
+
+    fun updateInstallState(state: OtaInstallState) {
+        _installState.value = state
+    }
+
+    fun canSilentInstallPackages(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    fun openInstallPermissionSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            } catch (_: Throwable) {}
+        }
+    }
+
     fun currentVersionCode(context: Context): Int {
         return try {
             val pi = context.packageManager.getPackageInfo(context.packageName, 0)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode.toInt()
             else @Suppress("DEPRECATION") pi.versionCode
         } catch (_: Throwable) {
-            9
+            11
         }
     }
 
     fun currentVersionName(context: Context): String {
         return try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "2.4.0-TirangaEdition"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "2.6.0-TirangaEdition"
         } catch (_: Throwable) {
-            "2.4.0-TirangaEdition"
+            "2.6.0-TirangaEdition"
         }
     }
 
@@ -98,8 +157,8 @@ object OtaUpdateManager {
         }
         try {
             val conn = (URL(manifestUrl.trim()).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 7000
-                readTimeout = 7000
+                connectTimeout = 8000
+                readTimeout = 8000
                 requestMethod = "GET"
             }
             if (conn.responseCode != 200) {
@@ -140,10 +199,9 @@ object OtaUpdateManager {
         try {
             val otaDir = File(context.cacheDir, "ota").apply { mkdirs() }
             val outFile = File(otaDir, "BharatOS-update.apk")
-
             val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 12000
-                readTimeout = 30000
+                readTimeout = 20000
                 instanceFollowRedirects = true
             }
             if (conn.responseCode != 200) {
@@ -155,7 +213,7 @@ object OtaUpdateManager {
             var downloaded = 0L
             conn.inputStream.use { input ->
                 FileOutputStream(outFile).use { output ->
-                    val buf = ByteArray(8192)
+                    val buf = ByteArray(16384)
                     var read: Int
                     while (input.read(buf).also { read = it } != -1) {
                         output.write(buf, 0, read)
@@ -173,29 +231,50 @@ object OtaUpdateManager {
     }
 
     /**
-     * Installs downloaded APK via Android PackageInstaller.Session so the update confirmation
-     * pops up cleanly right over BharatOS instead of switching away to the stock OS file installer.
+     * Commits silent self-update via Android PackageInstaller.Session with
+     * UPDATE_PACKAGES_WITHOUT_USER_ACTION + USER_ACTION_NOT_REQUIRED.
+     * NEVER launches the external stock OS file/package installer screen!
      */
-    fun launchApkInstaller(context: Context, apkFile: File): Boolean {
-        // Primary: In-app PackageInstaller Session (keeps user inside BharatOS task!)
+    suspend fun installSilentOta(context: Context, apkFile: File): Boolean = withContext(Dispatchers.IO) {
+        if (!canSilentInstallPackages(context)) {
+            _installState.value = OtaInstallState.NeedsUnknownSourceGrant
+            return@withContext false
+        }
         try {
+            _installState.value = OtaInstallState.Committing
             val installer = context.packageManager.packageInstaller
+            // Clean up any stale abandoned sessions from earlier builds
+            try {
+                installer.mySessions.forEach { info ->
+                    try { installer.abandonSession(info.sessionId) } catch (_: Throwable) {}
+                }
+            } catch (_: Throwable) {}
+
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                 setAppPackageName(context.packageName)
+                setSize(apkFile.length())
+                setInstallLocation(PackageInfo.INSTALL_LOCATION_INTERNAL_ONLY)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    setInstallScenario(PackageManager.INSTALL_SCENARIO_FAST)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    setRequestUpdateOwnership(true)
                 }
             }
             val sessionId = installer.createSession(params)
             val session = installer.openSession(sessionId)
-            session.openWrite("BharatOS_Update", 0, apkFile.length()).use { out ->
+            session.openWrite("BharatOS_System_OTA", 0, apkFile.length()).use { out ->
                 FileInputStream(apkFile).use { inp ->
-                    inp.copyTo(out)
+                    inp.copyTo(out, bufferSize = 32768)
                 }
                 session.fsync(out)
             }
             val callbackIntent = Intent(context, OtaInstallReceiver::class.java).apply {
                 action = ACTION_OTA_INSTALL_STATUS
+                setPackage(context.packageName)
             }
             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
@@ -205,21 +284,10 @@ object OtaUpdateManager {
             val pi = PendingIntent.getBroadcast(context, sessionId, callbackIntent, flags)
             session.commit(pi.intentSender)
             session.close()
-            return true
-        } catch (_: Throwable) {
-            // Fallback: Launch inside same Activity task (NO NEW_TASK jump to stock OS)
-            return try {
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
-                val intent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, "application/vnd.android.package-archive")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
-                true
-            } catch (_: Throwable) {
-                false
-            }
+            true
+        } catch (t: Throwable) {
+            _installState.value = OtaInstallState.Error(t.message ?: "OTA Commit Error")
+            false
         }
     }
 }

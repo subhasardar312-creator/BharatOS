@@ -1,6 +1,13 @@
 package com.bharatos.launcher.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -52,10 +59,72 @@ val LOCK_CLOCK_COLORS = listOf(
     Color(0xFF7DD3FC)  // Ice Blue
 )
 
-/** Animated Live Weather + Curated Wallpaper Backdrop for Home & Lock Screen. */
+/** HD Gallery Wallpaper (288+ BharatOS styles / own photo) or Animated Live Weather Backdrop for Home & Lock Screen. */
 @Composable
 fun BharatWallpaperBackdrop(
-    style: WallpaperStyle,
+    wallpaperId: String,
+    weather: WeatherSnapshot,
+    modifier: Modifier = Modifier,
+    rev: Long = 0L
+) {
+    if (wallpaperId == WallpaperEngine.WEATHER_LIVE) {
+        WeatherLiveBackdrop(weather = weather, modifier = modifier)
+        return
+    }
+    val context = LocalContext.current
+    val dm = context.resources.displayMetrics
+    val w = dm.widthPixels.coerceIn(480, 1440)
+    val h = dm.heightPixels.coerceIn(800, 3200)
+    val bitmap by produceState<ImageBitmap?>(
+        initialValue = WallpaperEngine.cachedFull(wallpaperId, rev, w, h)?.asImageBitmap(),
+        wallpaperId, rev
+    ) {
+        value = withContext(Dispatchers.Default) {
+            WallpaperEngine.renderFullCached(context, wallpaperId, rev, w, h).asImageBitmap()
+        }
+    }
+    val base = remember(wallpaperId) { WallpaperEngine.baseColors(wallpaperId).map { Color(it) } }
+    Box(modifier = modifier.background(Brush.verticalGradient(base))) {
+        Crossfade(
+            targetState = bitmap,
+            animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+            label = "wp_crossfade"
+        ) { bmp ->
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+    }
+}
+
+/** Small async thumbnail used by the Wallpaper Gallery grid. */
+@Composable
+fun WallpaperThumbnail(wallpaperId: String, rev: Long, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val bitmap by produceState<ImageBitmap?>(
+        initialValue = WallpaperEngine.cachedThumb(wallpaperId, rev)?.asImageBitmap(),
+        wallpaperId, rev
+    ) {
+        value = withContext(Dispatchers.Default) {
+            WallpaperEngine.renderThumbCached(context, wallpaperId, rev).asImageBitmap()
+        }
+    }
+    val base = remember(wallpaperId) { WallpaperEngine.baseColors(wallpaperId).map { Color(it) } }
+    Box(modifier = modifier.background(Brush.verticalGradient(base))) {
+        bitmap?.let {
+            Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+/** Animated Live Weather backdrop (rain, stars, sun, clouds) synced with Open-Meteo. */
+@Composable
+fun WeatherLiveBackdrop(
     weather: WeatherSnapshot,
     modifier: Modifier = Modifier
 ) {
@@ -70,22 +139,15 @@ fun BharatWallpaperBackdrop(
         label = "wp_phase"
     )
 
-    val bgBrush = when (style) {
-        WallpaperStyle.SYSTEM -> Brush.verticalGradient(listOf(Color(0x38000000), Color(0x52000000)))
-        WallpaperStyle.TIRANGA -> Brush.verticalGradient(listOf(Color(0xFF331C0F), Color(0xFF101926), Color(0xFF0A2418)))
-        WallpaperStyle.NOTHING -> Brush.verticalGradient(listOf(Color(0xFF141519), Color(0xFF0A0B0D), Color(0xFF1B0B0E)))
-        WallpaperStyle.HIMALAYA -> Brush.verticalGradient(listOf(Color(0xFF0D2842), Color(0xFF13243B), Color(0xFF081B22)))
-        WallpaperStyle.JAIPUR -> Brush.verticalGradient(listOf(Color(0xFF3B1D12), Color(0xFF23140E), Color(0xFF130D0B)))
-        WallpaperStyle.WEATHER_LIVE -> when (weather.condition) {
+    val bgBrush = when (weather.condition) {
             WeatherCondition.CLEAR_DAY -> Brush.verticalGradient(listOf(Color(0xFF0B3B66), Color(0xFF13507A), Color(0xFF102A3D)))
             WeatherCondition.CLEAR_NIGHT -> Brush.verticalGradient(listOf(Color(0xFF060B18), Color(0xFF0F1B33), Color(0xFF080D17)))
             WeatherCondition.CLOUDY, WeatherCondition.FOG -> Brush.verticalGradient(listOf(Color(0xFF1E293B), Color(0xFF273449), Color(0xFF0F172A)))
             WeatherCondition.RAIN, WeatherCondition.STORM -> Brush.verticalGradient(listOf(Color(0xFF0B1320), Color(0xFF152236), Color(0xFF09101A)))
-        }
     }
 
     Box(modifier = modifier.background(bgBrush)) {
-        if (style == WallpaperStyle.WEATHER_LIVE) {
+        run {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 when (weather.condition) {
                     WeatherCondition.RAIN, WeatherCondition.STORM -> {
@@ -250,10 +312,13 @@ fun BharatLockScreenOverlay(
     notifications: List<LiveNotificationItem>,
     torchOn: Boolean,
     onToggleTorch: () -> Unit,
-    onUnlock: () -> Unit
+    onUnlock: () -> Unit,
+    onDoubleTapSleep: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val bn = config.language == "bn"
+    val latestDoubleTapEnabled by rememberUpdatedState(config.doubleTapToLock)
+    val latestOnSleep by rememberUpdatedState(onDoubleTapSleep)
     var fpBurstActive by remember { mutableStateOf(false) }
     var fpVerifiedUnlock by remember { mutableStateOf(false) }
     var showPinPad by remember { mutableStateOf(false) }
@@ -299,6 +364,11 @@ fun BharatLockScreenOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .pointerInput(showPinPad) {
+                if (showPinPad) return@pointerInput
+                // Double-tap anywhere on the Lock Screen -> screen goes to sleep (like Pixel / One UI)
+                detectTapGestures(onDoubleTap = { if (latestDoubleTapEnabled) latestOnSleep() })
+            }
             .pointerInput(config.lockScreenRequireAuth, showPinPad) {
                 if (showPinPad) return@pointerInput
                 detectVerticalDragGestures(
@@ -324,9 +394,10 @@ fun BharatLockScreenOverlay(
             }
     ) {
         BharatWallpaperBackdrop(
-            style = config.wallpaperStyle,
+            wallpaperId = config.wallpaperId,
             weather = weather,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            rev = config.customWallpaperRev
         )
 
         // Main Depth Lock Screen Content (slides smoothly up with finger!)
@@ -422,7 +493,17 @@ fun BharatLockScreenOverlay(
             ) {
                 Spacer(modifier = Modifier.height(180.dp))
 
-                // Notifications Preview
+                // Owner Info Signature (if configured in Lock Screen Settings)
+                if (config.lockScreenOwnerInfo.isNotBlank()) {
+                    Text(
+                        text = config.lockScreenOwnerInfo,
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                // Notifications Preview (with optional Lock Screen Privacy masking)
                 Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (notifications.isEmpty()) {
                         Row(
@@ -439,7 +520,7 @@ fun BharatLockScreenOverlay(
                             Column {
                                 Text("BharatOS 2.0 • Tiranga Edition", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 Text(
-                                    text = if (bn) "ফিঙ্গারপ্রিন্ট ম্যাচ করুন বা ওপরে টেনে পিন দিন" else "Match fingerprint or swipe up for passcode",
+                                    text = if (bn) "ফিঙ্গারপ্রিন্ট / ওপরে টেনে আনলক • ডাবল ট্যাপে স্ক্রিন অফ" else "Match fingerprint or swipe up • Double-tap to sleep",
                                     color = Color.White.copy(alpha = 0.72f),
                                     fontSize = 11.sp
                                 )
@@ -456,9 +537,18 @@ fun BharatLockScreenOverlay(
                                     .padding(13.dp)
                             ) {
                                 Text(notif.appName, color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                                Text(notif.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                if (notif.text.isNotEmpty()) {
-                                    Text(notif.text, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, maxLines = 1)
+                                if (config.hideLockNotificationContent) {
+                                    Text(
+                                        text = if (bn) "🔒 নোটিফিকেশন কন্টেন্ট লুকানো আছে" else "🔒 Notification content hidden",
+                                        color = Color.White.copy(alpha = 0.78f),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                } else {
+                                    Text(notif.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    if (notif.text.isNotEmpty()) {
+                                        Text(notif.text, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, maxLines = 1)
+                                    }
                                 }
                             }
                         }
@@ -773,3 +863,84 @@ fun ChargingAnimationOverlay(
         }
     }
 }
+
+
+/**
+ * BharatOS AOD (Always-On) sleep screen: pure-black OLED screen with a dim clock.
+ * Double-tap anywhere to wake straight into the BharatOS Lock Screen.
+ */
+@Composable
+fun BharatAodOverlay(
+    timeText: String,
+    dateText: String,
+    batteryPct: Int,
+    charging: Boolean,
+    showAodClock: Boolean,
+    bn: Boolean,
+    onWake: () -> Unit
+) {
+    val latestWake by rememberUpdatedState(onWake)
+    // Burn-in protection: gently shift the clock every 40s
+    var shiftStep by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(40_000L)
+            shiftStep = (shiftStep + 1) % 6
+        }
+    }
+    val offX = listOf(0, 10, -8, 6, -12, 4)[shiftStep]
+    val offY = listOf(0, 14, 6, -10, 18, -6)[shiftStep]
+    val clockOffsetX by animateDpAsState(offX.dp, tween(1200), label = "aod_x")
+    val clockOffsetY by animateDpAsState(offY.dp, tween(1200), label = "aod_y")
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = { latestWake() })
+            }
+    ) {
+        if (showAodClock) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(x = clockOffsetX, y = clockOffsetY - 80.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = timeText,
+                    color = Color.White.copy(alpha = 0.56f),
+                    fontSize = 64.sp,
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = (-1).sp
+                )
+                Text(
+                    text = dateText,
+                    color = Color.White.copy(alpha = 0.40f),
+                    fontSize = 14.sp
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(
+                        if (charging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
+                        contentDescription = null,
+                        tint = if (charging) Color(0xFF34D399).copy(alpha = 0.68f) else Color.White.copy(alpha = 0.38f),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text("$batteryPct%", color = Color.White.copy(alpha = 0.38f), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                }
+            }
+            Text(
+                text = if (bn) "ডাবল ট্যাপ করে স্ক্রিন অন করুন" else "Double-tap to wake",
+                color = Color.White.copy(alpha = 0.20f),
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 28.dp)
+            )
+        }
+    }
+}
+

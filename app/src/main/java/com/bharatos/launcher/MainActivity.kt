@@ -29,6 +29,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -36,6 +37,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -193,6 +195,7 @@ private sealed class PendingAuthAction {
 private sealed class HomeItem {
     data class Folder(val folder: AppFolder) : HomeItem()
     data class App(val app: InstalledApp) : HomeItem()
+    data object WallpaperStore : HomeItem()
     data object ExitOriginalOs : HomeItem()
 }
 
@@ -238,12 +241,16 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
         if (!hasDynamicIslandActivity) islandExpanded = false
     }
 
-    // Sync BharatOS Tiranga / selected wallpaper onto Android's system & lock screen wallpaper so original OS wallpaper never shows!
-    LaunchedEffect(config.wallpaperStyle) {
-        if (config.wallpaperStyle != WallpaperStyle.SYSTEM) {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                DeviceSystemHelper.syncSystemWallpaper(context, config.wallpaperStyle.id)
-            }
+    // Sync BharatOS 288+ HD Wallpaper / custom gallery photo onto Android's system & lock screen so stock OS wallpaper never shows!
+    LaunchedEffect(config.wallpaperId, config.customWallpaperRev) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            DeviceSystemHelper.syncSystemWallpaper(context, config.wallpaperId)
+        }
+    }
+
+    LaunchedEffect(config.highRefreshRate120Hz) {
+        if (config.highRefreshRate120Hz && activity != null) {
+            DeviceSystemHelper.requestMaxRefreshRate(activity)
         }
     }
 
@@ -262,7 +269,9 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
     var showSpotlight by remember { mutableStateOf(false) }
     var showAppDrawer by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showWallpaperGallery by remember { mutableStateOf(false) }
     var showLockScreen by remember { mutableStateOf(false) }
+    var showAodSleep by remember { mutableStateOf(false) }
     var showChargingAnim by remember { mutableStateOf(false) }
     var showHiddenSpace by remember { mutableStateOf(false) }
     var showExitOsDialog by remember { mutableStateOf(false) }
@@ -278,14 +287,52 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
         prefs.save(newCfg)
     }
 
-    // Apply immersive status bar so downward swipe pulls BharatOS Control/Notification Center
-    LaunchedEffect(config.immersiveStatusBar) {
-        applyImmersiveMode(activity, config.immersiveStatusBar)
+    fun triggerDoubleTapSleep() {
+        if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 18L)
+        showControlCenter = false
+        showNotificationCenter = false
+        showAppDrawer = false
+        showEdgePanel = false
+        showSpotlight = false
+        showLockScreen = true
+        if (config.doubleTapLockMode == 0 && BharatLockAccessibilityService.isRunning(context)) {
+            if (!BharatLockAccessibilityService.lockHardwareScreen()) {
+                showAodSleep = true
+            }
+        } else {
+            showAodSleep = true
+        }
     }
 
-    // Auto-show BharatOS Depth Lock Screen when screen wakes up
+    fun wakeFromSleepToLockScreen() {
+        if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 16L)
+        showAodSleep = false
+        showLockScreen = true
+    }
+
+    // Manage OLED sleep brightness & keep touch digitizer alive during BharatOS Sleep/AOD so Double-Tap Wake works 100% reliably!
+    LaunchedEffect(showAodSleep, config.immersiveStatusBar) {
+        DeviceSystemHelper.setAodSleepBrightness(activity, showAodSleep, brightnessFraction)
+        if (activity != null) {
+            try {
+                if (showAodSleep) {
+                    activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    val ctrl = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                    ctrl.hide(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    val ctrl = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                    ctrl.show(WindowInsetsCompat.Type.navigationBars())
+                    applyImmersiveMode(activity, config.immersiveStatusBar)
+                }
+            } catch (_: Throwable) {}
+        }
+    }
+
+    // Auto-show BharatOS Depth Lock Screen when hardware screen wakes up
     LaunchedEffect(wakeTick) {
         if (wakeTick > 0 && config.lockScreenOnWake) {
+            showAodSleep = false
             showControlCenter = false
             showNotificationCenter = false
             showAppDrawer = false
@@ -326,11 +373,12 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
         loadingApps = false
     }
 
-    LaunchedEffect(config.language) {
+    LaunchedEffect(config.language, config.use24HourClock) {
         while (true) {
             val now = Date()
             val locale = if (config.language == "bn") Locale("bn", "IN") else Locale("en", "IN")
-            timeText = SimpleDateFormat("HH:mm", Locale.US).format(now)
+            val timeFmt = if (config.use24HourClock) "HH:mm" else "hh:mm"
+            timeText = SimpleDateFormat(timeFmt, Locale.US).format(now)
             dateText = SimpleDateFormat("EEE, d MMM", locale).format(now)
             if (timerRunning && timerSeconds > 0) {
                 timerSeconds--
@@ -363,6 +411,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
         val others = visibleApps.filter { it !in dockApps && it !in pinned && it.packageName !in folderedPackages }
         val ordered = mutableListOf<HomeItem>().apply {
             config.folders.forEach { add(HomeItem.Folder(it)) }
+            add(HomeItem.WallpaperStore)
             pinned.forEach { add(HomeItem.App(it)) }
             others.forEach { add(HomeItem.App(it)) }
             // Built-in Exit Original OS icon placed cleanly on the Home pages
@@ -389,13 +438,15 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
     // Strict BackHandler: closes overlays or returns to Home Page 0 — NEVER exits BharatOS!
     BackHandler(enabled = true) {
         when {
+            showAodSleep -> wakeFromSleepToLockScreen()
             pendingAuth != null -> pendingAuth = null
             showExitOsDialog -> showExitOsDialog = false
             addToFolderApp != null -> addToFolderApp = null
             expandedFolderId != null -> expandedFolderId = null
             contextMenuApp != null -> contextMenuApp = null
             showChargingAnim -> showChargingAnim = false
-            showLockScreen -> { /* Stay on Lock Screen until fingerprint unlock */ }
+            showLockScreen -> { /* Stay on Lock Screen until fingerprint/PIN unlock */ }
+            showWallpaperGallery -> showWallpaperGallery = false
             showHiddenSpace -> showHiddenSpace = false
             showSettings -> showSettings = false
             showControlCenter -> showControlCenter = false
@@ -430,19 +481,19 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                     onVerticalDrag = { _, dragAmount ->
                         if (triggered) return@detectVerticalDragGestures
                         val anyOpen = showAppDrawer || showControlCenter || showNotificationCenter ||
-                            showSettings || showLockScreen || showHiddenSpace
+                            showSettings || showWallpaperGallery || showLockScreen || showAodSleep || showHiddenSpace
                         if (anyOpen) return@detectVerticalDragGestures
 
                         accumY += dragAmount
                         if (accumY < -56f) {
                             // Swipe UP anywhere -> Smooth All Apps Drawer!
                             triggered = true
-                            DeviceSystemHelper.vibrateHaptic(context, 12L)
+                            if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 12L)
                             showAppDrawer = true
                         } else if (accumY > 64f) {
                             // Swipe DOWN: Right Half -> iOS Control Center | Left Half -> Notification Center
                             triggered = true
-                            DeviceSystemHelper.vibrateHaptic(context, 12L)
+                            if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 12L)
                             if (startX >= screenWidthPx * 0.45f) {
                                 showControlCenter = true
                             } else {
@@ -453,16 +504,17 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 )
             }
     ) {
-        // Animated Live Weather / Tiranga Wallpaper Backdrop
+        // 288+ HD Wallpaper / Gallery Photo / Animated Live Weather Backdrop
         BharatWallpaperBackdrop(
-            style = config.wallpaperStyle,
+            wallpaperId = config.wallpaperId,
             weather = weather,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            rev = config.customWallpaperRev
         )
 
         // Smooth iOS / HyperOS Home Depth Zoom-Out when any overlay opens
         val overlayOpen = showControlCenter || showNotificationCenter || showAppDrawer ||
-            showSettings || showEdgePanel || showHiddenSpace || expandedFolderId != null
+            showSettings || showWallpaperGallery || showEdgePanel || showHiddenSpace || expandedFolderId != null
         val homeScale by androidx.compose.animation.core.animateFloatAsState(
             targetValue = if (overlayOpen) 0.93f else 1f,
             animationSpec = spring(dampingRatio = 0.88f, stiffness = 320f),
@@ -600,6 +652,17 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                                     scaleY = pageScale
                                     alpha = pageAlpha
                                 }
+                                .pointerInput(config.doubleTapToLock) {
+                                    detectTapGestures(
+                                        onDoubleTap = {
+                                            if (config.doubleTapToLock) triggerDoubleTapSleep()
+                                        },
+                                        onLongPress = {
+                                            if (config.hapticFeedbackEnabled) DeviceSystemHelper.vibrateHaptic(context, 18L)
+                                            showWallpaperGallery = true
+                                        }
+                                    )
+                                }
                                 .padding(horizontal = 2.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -659,13 +722,24 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                                                         AppIconCell(
                                                             app = item.app,
                                                             nothingMono = config.nothingMonochrome,
+                                                            showLabel = config.showAppLabels,
+                                                            iconShapeMode = config.iconShapeMode,
                                                             onClick = { handleLaunchApp(item.app) },
                                                             onLongClick = { contextMenuApp = item.app }
+                                                        )
+                                                    }
+                                                    HomeItem.WallpaperStore -> {
+                                                        WallpaperStoreAppTile(
+                                                            nothingMono = config.nothingMonochrome,
+                                                            showLabel = config.showAppLabels,
+                                                            lang = config.language,
+                                                            onClick = { showWallpaperGallery = true }
                                                         )
                                                     }
                                                     HomeItem.ExitOriginalOs -> {
                                                         ExitOsAppTile(
                                                             nothingMono = config.nothingMonochrome,
+                                                            showLabel = config.showAppLabels,
                                                             lang = config.language,
                                                             onClick = { showExitOsDialog = true }
                                                         )
@@ -727,6 +801,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                             nothingMono = config.nothingMonochrome,
                             showLabel = false,
                             iconSize = 52.dp,
+                            iconShapeMode = config.iconShapeMode,
                             onClick = { handleLaunchApp(app) },
                             onLongClick = { contextMenuApp = app }
                         )
@@ -890,6 +965,7 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
         ) {
             BharatOSSettingsScreen(
                 config = config,
+                allApps = allApps,
                 metrics = metrics,
                 weather = weather,
                 brightnessFraction = brightnessFraction,
@@ -902,10 +978,30 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                     metrics = DeviceSystemHelper.readMetrics(context)
                 },
                 onUpdateConfig = { updateConfig(it) },
+                onOpenWallpaperGallery = { showWallpaperGallery = true },
                 onPreviewLockScreen = { showLockScreen = true },
+                onPreviewAodSleep = { triggerDoubleTapSleep() },
                 onPreviewCharging = { showChargingAnim = true },
                 onOpenHiddenSpace = { pendingAuth = PendingAuthAction.OpenHiddenSpace },
                 onDismiss = { showSettings = false }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showWallpaperGallery,
+            enter = slideInVertically(
+                initialOffsetY = { it / 3 },
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+            ) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it / 3 }) + fadeOut()
+        ) {
+            WallpaperGalleryOverlay(
+                config = config,
+                weather = weather,
+                timeText = timeText,
+                dateText = dateText,
+                onUpdateConfig = { updateConfig(it) },
+                onDismiss = { showWallpaperGallery = false }
             )
         }
 
@@ -971,7 +1067,33 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                     val next = !torchOn
                     if (DeviceSystemHelper.setTorch(context, next)) torchOn = next
                 },
-                onUnlock = { showLockScreen = false }
+                onUnlock = {
+                    showLockScreen = false
+                    if (config.autoShuffleWallpaper) {
+                        val nextWp = WallpaperEngine.catalog.random().id
+                        updateConfig(config.copy(wallpaperId = nextWp))
+                    }
+                },
+                onDoubleTapSleep = {
+                    if (config.doubleTapToLock) triggerDoubleTapSleep()
+                }
+            )
+        }
+
+        // OLED Sleep / Always-On Display Overlay — Double-Tap wakes straight into BharatOS Lock Screen!
+        AnimatedVisibility(
+            visible = showAodSleep,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            BharatAodOverlay(
+                timeText = timeText,
+                dateText = dateText,
+                batteryPct = metrics.batteryPct,
+                charging = metrics.isCharging,
+                showAodClock = config.aodEnabled,
+                bn = config.language == "bn",
+                onWake = { wakeFromSleepToLockScreen() }
             )
         }
 
@@ -1072,12 +1194,59 @@ fun BharatOSLauncherRoot(reloadKey: Int, powerPlugTick: Int, wakeTick: Int) {
                 onDismiss = { pendingAuth = null }
             )
         }
+
+        // System-Wide Eye Comfort / Night Shift Warm Filter Overlay (non-interactive)
+        if (config.eyeComfortEnabled && !showAodSleep) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFFFF8C1A).copy(alpha = (config.eyeComfortIntensity * 0.42f).coerceIn(0.04f, 0.30f)))
+            )
+        }
+    }
+}
+
+/** Built-In System App Icon on Home Screen for opening BharatOS 288+ Wallpaper Store & Gallery. */
+@Composable
+private fun WallpaperStoreAppTile(nothingMono: Boolean, showLabel: Boolean, lang: String, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { onClick() }
+            .padding(vertical = 4.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(54.dp)
+                .clip(if (nothingMono) CircleShape else RoundedCornerShape(16.dp))
+                .background(
+                    if (nothingMono) Brush.linearGradient(listOf(Color(0xFF191B20), Color(0xFF111317)))
+                    else Brush.linearGradient(listOf(Color(0xFFFF9933), Color(0xFF8B5CF6), Color(0xFF138808)))
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.28f), if (nothingMono) CircleShape else RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Wallpaper, contentDescription = "Wallpapers", tint = Color.White, modifier = Modifier.size(26.dp))
+        }
+        if (showLabel) {
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                text = if (lang == "bn") "ওয়ালপেপার" else "Wallpapers",
+                color = Color.White,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
 /** Built-In App Icon on Home Screen for cleanly exiting BharatOS back to the phone's Original OS. */
 @Composable
-private fun ExitOsAppTile(nothingMono: Boolean, lang: String, onClick: () -> Unit) {
+private fun ExitOsAppTile(nothingMono: Boolean, showLabel: Boolean, lang: String, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
@@ -1096,17 +1265,20 @@ private fun ExitOsAppTile(nothingMono: Boolean, lang: String, onClick: () -> Uni
                 .border(1.dp, Color.White.copy(alpha = 0.25f), if (nothingMono) CircleShape else RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Rounded.ExitToApp, contentDescription = "Original OS", tint = Color.White, modifier = Modifier.size(26.dp))
+            Icon(Icons.AutoMirrored.Rounded.ExitToApp, contentDescription = "Original OS", tint = Color.White, modifier = Modifier.size(26.dp))
         }
-        Spacer(modifier = Modifier.height(5.dp))
-        Text(
-            text = if (lang == "bn") "অরিজিনাল OS" else "Original OS",
-            color = Color.White,
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
+        if (showLabel) {
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                text = if (lang == "bn") "অরিজিনাল OS" else "Original OS",
+                color = Color.White,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
+

@@ -267,28 +267,11 @@ object DeviceSystemHelper {
         } catch (_: Throwable) {}
     }
 
-    /** Paints BharatOS's Tiranga / chosen wallpaper onto Android's System & Lock Screen wallpaper so stock wallpaper never appears even in Recents or hardware Lock Screen! */
+    /** Paints BharatOS's exact HD Wallpaper (from 288+ WallpaperEngine catalog or custom gallery photo) onto Android's System & Lock Screen so stock OS wallpaper never flashes! */
     fun syncSystemWallpaper(context: Context, styleId: String) {
         try {
             val wm = android.app.WallpaperManager.getInstance(context)
-            val w = 1080
-            val h = 2340
-            val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
-            val canvas = android.graphics.Canvas(bmp)
-            val colors = when (styleId) {
-                "nothing" -> intArrayOf(0xFF141519.toInt(), 0xFF0A0B0D.toInt(), 0xFF1B0B0E.toInt())
-                "himalaya" -> intArrayOf(0xFF0D2842.toInt(), 0xFF13243B.toInt(), 0xFF081B22.toInt())
-                "jaipur" -> intArrayOf(0xFF3B1D12.toInt(), 0xFF23140E.toInt(), 0xFF130D0B.toInt())
-                else -> intArrayOf(0xFF331C0F.toInt(), 0xFF101926.toInt(), 0xFF0A2418.toInt())
-            }
-            val paint = android.graphics.Paint().apply {
-                shader = android.graphics.LinearGradient(
-                    0f, 0f, 0f, h.toFloat(),
-                    colors, floatArrayOf(0f, 0.5f, 1f),
-                    android.graphics.Shader.TileMode.CLAMP
-                )
-            }
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+            val bmp = WallpaperEngine.renderById(context, styleId, 1080, 2340)
             wm.setBitmap(
                 bmp,
                 null,
@@ -300,12 +283,52 @@ object DeviceSystemHelper {
     }
 
     fun setMediaVolumeFraction(context: Context, fraction: Float) {
+        setStreamVolumeFraction(context, AudioManager.STREAM_MUSIC, fraction)
+    }
+
+    fun setStreamVolumeFraction(context: Context, streamType: Int, fraction: Float) {
         try {
             val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val max = audio.getStreamMaxVolume(streamType).coerceAtLeast(1)
             val target = (fraction.coerceIn(0f, 1f) * max).toInt()
-            audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+            audio.setStreamVolume(streamType, target, 0)
         } catch (_: Throwable) {}
+    }
+
+    fun getStreamVolumeFraction(context: Context, streamType: Int): Float {
+        return try {
+            val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return 0.7f
+            val max = audio.getStreamMaxVolume(streamType).coerceAtLeast(1)
+            val cur = audio.getStreamVolume(streamType)
+            (cur.toFloat() / max.toFloat()).coerceIn(0f, 1f)
+        } catch (_: Throwable) {
+            0.7f
+        }
+    }
+
+    fun getRingerMode(context: Context): Int {
+        return try {
+            val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return AudioManager.RINGER_MODE_NORMAL
+            audio.ringerMode
+        } catch (_: Throwable) {
+            AudioManager.RINGER_MODE_NORMAL
+        }
+    }
+
+    fun setRingerModeDirect(context: Context, targetMode: Int): Boolean {
+        return try {
+            val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+            if (targetMode == AudioManager.RINGER_MODE_SILENT && nm != null && !nm.isNotificationPolicyAccessGranted) {
+                audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
+            } else {
+                audio.ringerMode = targetMode
+            }
+            vibrateHaptic(context, 16L)
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     fun setWindowBrightness(context: Context, fraction: Float) {
@@ -313,6 +336,16 @@ object DeviceSystemHelper {
             val activity = context as? Activity ?: return
             val lp = activity.window.attributes
             lp.screenBrightness = fraction.coerceIn(0.08f, 1.0f)
+            activity.window.attributes = lp
+        } catch (_: Throwable) {}
+    }
+
+    /** Dims OLED panel to near-zero (0.01f) during BharatOS Double-Tap Sleep/AOD, and restores brightness on Double-Tap Wake. */
+    fun setAodSleepBrightness(activity: Activity?, sleeping: Boolean, restoreFraction: Float) {
+        if (activity == null) return
+        try {
+            val lp = activity.window.attributes
+            lp.screenBrightness = if (sleeping) 0.01f else restoreFraction.coerceIn(0.08f, 1.0f)
             activity.window.attributes = lp
         } catch (_: Throwable) {}
     }
@@ -484,6 +517,34 @@ object DeviceSystemHelper {
 
     fun openSystemSettings(context: Context) {
         launchSystemIntent(context, Settings.ACTION_SETTINGS, Settings.ACTION_SETTINGS)
+    }
+
+    fun openVpnSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_VPN_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
+    }
+
+    fun openDataUsageSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_DATA_USAGE_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
+    }
+
+    fun openDateSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_DATE_SETTINGS, Settings.ACTION_SETTINGS)
+    }
+
+    fun openPrivacySettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_PRIVACY_SETTINGS, Settings.ACTION_SECURITY_SETTINGS)
+    }
+
+    fun openStorageSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_INTERNAL_STORAGE_SETTINGS, Settings.ACTION_SETTINGS)
+    }
+
+    fun openDndPolicySettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS, Settings.ACTION_SOUND_SETTINGS)
+    }
+
+    fun openDeveloperSettings(context: Context) {
+        launchSystemIntent(context, Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, Settings.ACTION_DEVICE_INFO_SETTINGS)
     }
 
     fun launchUpiApp(context: Context): Boolean {

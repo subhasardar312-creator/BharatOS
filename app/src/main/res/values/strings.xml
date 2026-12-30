@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">BharatOS</string>
+    <string name="accessibility_lock_desc">BharatOS Double-Tap Screen Lock Service: allows locking the screen instantly with a double-tap while keeping fingerprint unlock active.</string>
 </resources>

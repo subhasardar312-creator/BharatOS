@@ -52,6 +52,7 @@ fun AppIconCell(
     nothingMono: Boolean,
     showLabel: Boolean = true,
     iconSize: Dp = 54.dp,
+    iconShapeMode: Int = 0,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
@@ -68,6 +69,12 @@ fun AppIconCell(
         ),
         label = "icon_bounce"
     )
+    val outerShape = when {
+        nothingMono || iconShapeMode == 2 -> CircleShape
+        iconShapeMode == 1 -> RoundedCornerShape(22.dp)
+        iconShapeMode == 3 -> RoundedCornerShape(10.dp)
+        else -> RoundedCornerShape(16.dp)
+    }
 
     Column(
         modifier = Modifier
@@ -88,12 +95,12 @@ fun AppIconCell(
         Box(
             modifier = Modifier
                 .size(iconSize)
-                .clip(if (nothingMono) CircleShape else RoundedCornerShape(16.dp))
+                .clip(outerShape)
                 .background(if (nothingMono) Color(0xE016181D) else Color.White.copy(alpha = 0.14f))
                 .border(
                     width = 1.dp,
                     color = if (nothingMono) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.18f),
-                    shape = if (nothingMono) CircleShape else RoundedCornerShape(16.dp)
+                    shape = outerShape
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -103,7 +110,7 @@ fun AppIconCell(
                 colorFilter = if (nothingMono) grayFilter else null,
                 modifier = Modifier
                     .size(if (nothingMono) iconSize * 0.62f else iconSize * 0.82f)
-                    .clip(if (nothingMono) CircleShape else RoundedCornerShape(12.dp))
+                    .clip(if (nothingMono || iconShapeMode == 2) CircleShape else RoundedCornerShape(12.dp))
             )
         }
         if (showLabel) {

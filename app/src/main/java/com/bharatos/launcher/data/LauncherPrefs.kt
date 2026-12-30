@@ -1,21 +1,9 @@
 package com.bharatos.launcher.data
 
 import android.content.Context
+import com.bharatos.launcher.system.WallpaperEngine
 import org.json.JSONArray
 import org.json.JSONObject
-
-enum class WallpaperStyle(val id: String, val displayName: String) {
-    WEATHER_LIVE("weather_live", "Live Weather"),
-    TIRANGA("tiranga", "Tiranga Horizon"),
-    NOTHING("nothing", "Nothing Obsidian"),
-    HIMALAYA("himalaya", "Himalaya Dusk"),
-    JAIPUR("jaipur", "Jaipur Sandstone"),
-    SYSTEM("system", "Phone Wallpaper");
-
-    companion object {
-        fun fromId(id: String?): WallpaperStyle = entries.firstOrNull { it.id == id } ?: TIRANGA
-    }
-}
 
 enum class RoutineMode(val id: String, val label: String) {
     NORMAL("normal", "Normal"),
@@ -120,9 +108,14 @@ const val DEFAULT_OTA_MANIFEST_URL =
 data class LauncherConfig(
     val language: String = "bn",
     val nothingMonochrome: Boolean = false,
-    val wallpaperStyle: WallpaperStyle = WallpaperStyle.TIRANGA,
+    val wallpaperId: String = WallpaperEngine.DEFAULT_ID,
+    val customWallpaperRev: Long = 0L,
+    val autoShuffleWallpaper: Boolean = false,
     val routineMode: RoutineMode = RoutineMode.NORMAL,
     val gridColumns: Int = 4,
+    val showAppLabels: Boolean = true,
+    val iconShapeMode: Int = 0, // 0=iOS Squircle, 1=One UI Cushion, 2=Circle, 3=Modern Sharp
+    val accentColorIndex: Int = 0, // 0=Saffron, 1=Nothing Red, 2=iOS Blue, 3=Emerald, 4=Royal Purple, 5=Cyan
     val pinnedPackages: List<String> = emptyList(),
     val hiddenPackages: Set<String> = emptySet(),
     val lockedPackages: Set<String> = emptySet(),
@@ -139,8 +132,20 @@ data class LauncherConfig(
     val showChargingAnimOnPlug: Boolean = true,
     val lockScreenOnWake: Boolean = true,
     val lockScreenRequireAuth: Boolean = true,
+    val lockScreenOwnerInfo: String = "",
+    val hideLockNotificationContent: Boolean = false,
     val immersiveStatusBar: Boolean = true,
     val dynamicIslandEnabled: Boolean = false,
+    val doubleTapToLock: Boolean = true,
+    val doubleTapToWake: Boolean = true,
+    val doubleTapLockMode: Int = 1, // 1 = BharatOS OLED Sleep/AOD (instant double-tap wake!), 0 = Hardware Screen Lock (Accessibility)
+    val aodEnabled: Boolean = true, // true = Dim AOD clock on sleep screen, false = 100% pure black OLED screen off
+    val eyeComfortEnabled: Boolean = false,
+    val eyeComfortIntensity: Float = 0.28f,
+    val highRefreshRate120Hz: Boolean = true,
+    val hapticFeedbackEnabled: Boolean = true,
+    val use24HourClock: Boolean = true,
+    val screenTimeoutSeconds: Int = 60, // 15, 30, 60, 120, 300, 0=Never
     val ccShortcutIds: List<String> = ControlShortcut.DEFAULT_IDS,
     val ccShowMedia: Boolean = true,
     val ccShowSliders: Boolean = true,
@@ -171,9 +176,14 @@ class LauncherPrefs(context: Context) {
         return LauncherConfig(
             language = prefs.getString("lang", "bn") ?: "bn",
             nothingMonochrome = prefs.getBoolean("nothing_mono", false),
-            wallpaperStyle = WallpaperStyle.fromId(prefs.getString("wallpaper", WallpaperStyle.TIRANGA.id)),
+            wallpaperId = WallpaperEngine.normalizeId(prefs.getString("wallpaper", WallpaperEngine.DEFAULT_ID)),
+            customWallpaperRev = prefs.getLong("custom_wallpaper_rev", 0L),
+            autoShuffleWallpaper = prefs.getBoolean("auto_shuffle_wallpaper", false),
             routineMode = RoutineMode.fromId(prefs.getString("routine", RoutineMode.NORMAL.id)),
             gridColumns = prefs.getInt("grid_cols", 4).coerceIn(4, 5),
+            showAppLabels = prefs.getBoolean("show_app_labels", true),
+            iconShapeMode = prefs.getInt("icon_shape_mode", 0).coerceIn(0, 3),
+            accentColorIndex = prefs.getInt("accent_color_idx", 0).coerceIn(0, 5),
             pinnedPackages = pinned,
             hiddenPackages = hidden,
             lockedPackages = locked,
@@ -190,8 +200,20 @@ class LauncherPrefs(context: Context) {
             showChargingAnimOnPlug = prefs.getBoolean("charge_anim_plug", true),
             lockScreenOnWake = prefs.getBoolean("lock_on_wake", true),
             lockScreenRequireAuth = prefs.getBoolean("lock_require_auth", true),
+            lockScreenOwnerInfo = prefs.getString("lock_owner_info", "") ?: "",
+            hideLockNotificationContent = prefs.getBoolean("hide_lock_notif_content", false),
             immersiveStatusBar = prefs.getBoolean("immersive_status_bar", true),
             dynamicIslandEnabled = prefs.getBoolean("dynamic_island_enabled", false),
+            doubleTapToLock = prefs.getBoolean("double_tap_lock", true),
+            doubleTapToWake = prefs.getBoolean("double_tap_wake", true),
+            doubleTapLockMode = prefs.getInt("double_tap_lock_mode", 1).coerceIn(0, 1),
+            aodEnabled = prefs.getBoolean("aod_enabled", true),
+            eyeComfortEnabled = prefs.getBoolean("eye_comfort_enabled", false),
+            eyeComfortIntensity = prefs.getFloat("eye_comfort_intensity", 0.28f).coerceIn(0.10f, 0.55f),
+            highRefreshRate120Hz = prefs.getBoolean("high_refresh_120hz", true),
+            hapticFeedbackEnabled = prefs.getBoolean("haptic_feedback", true),
+            use24HourClock = prefs.getBoolean("use_24h_clock", true),
+            screenTimeoutSeconds = prefs.getInt("screen_timeout_sec", 60),
             ccShortcutIds = ccIds,
             ccShowMedia = prefs.getBoolean("cc_show_media", true),
             ccShowSliders = prefs.getBoolean("cc_show_sliders", true),
@@ -205,9 +227,14 @@ class LauncherPrefs(context: Context) {
         prefs.edit()
             .putString("lang", config.language)
             .putBoolean("nothing_mono", config.nothingMonochrome)
-            .putString("wallpaper", config.wallpaperStyle.id)
+            .putString("wallpaper", config.wallpaperId)
+            .putLong("custom_wallpaper_rev", config.customWallpaperRev)
+            .putBoolean("auto_shuffle_wallpaper", config.autoShuffleWallpaper)
             .putString("routine", config.routineMode.id)
             .putInt("grid_cols", config.gridColumns)
+            .putBoolean("show_app_labels", config.showAppLabels)
+            .putInt("icon_shape_mode", config.iconShapeMode)
+            .putInt("accent_color_idx", config.accentColorIndex)
             .putString("pinned_packages", config.pinnedPackages.joinToString(","))
             .putString("hidden_packages", config.hiddenPackages.joinToString(","))
             .putString("locked_packages", config.lockedPackages.joinToString(","))
@@ -224,8 +251,20 @@ class LauncherPrefs(context: Context) {
             .putBoolean("charge_anim_plug", config.showChargingAnimOnPlug)
             .putBoolean("lock_on_wake", config.lockScreenOnWake)
             .putBoolean("lock_require_auth", config.lockScreenRequireAuth)
+            .putString("lock_owner_info", config.lockScreenOwnerInfo)
+            .putBoolean("hide_lock_notif_content", config.hideLockNotificationContent)
             .putBoolean("immersive_status_bar", config.immersiveStatusBar)
             .putBoolean("dynamic_island_enabled", config.dynamicIslandEnabled)
+            .putBoolean("double_tap_lock", config.doubleTapToLock)
+            .putBoolean("double_tap_wake", config.doubleTapToWake)
+            .putInt("double_tap_lock_mode", config.doubleTapLockMode)
+            .putBoolean("aod_enabled", config.aodEnabled)
+            .putBoolean("eye_comfort_enabled", config.eyeComfortEnabled)
+            .putFloat("eye_comfort_intensity", config.eyeComfortIntensity)
+            .putBoolean("high_refresh_120hz", config.highRefreshRate120Hz)
+            .putBoolean("haptic_feedback", config.hapticFeedbackEnabled)
+            .putBoolean("use_24h_clock", config.use24HourClock)
+            .putInt("screen_timeout_sec", config.screenTimeoutSeconds)
             .putString("cc_shortcuts", config.ccShortcutIds.joinToString(","))
             .putBoolean("cc_show_media", config.ccShowMedia)
             .putBoolean("cc_show_sliders", config.ccShowSliders)

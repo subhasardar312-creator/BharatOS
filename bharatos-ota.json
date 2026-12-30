@@ -1,7 +1,7 @@
 {
-  "versionCode": 10,
-  "versionName": "2.5.0-TirangaEdition",
-  "releaseDate": "2026-12-28",
-  "apkUrl": "https://github.com/subhasardar312-creator/BharatOS/raw/main/releases/BharatOS-v2.5.0-TirangaEdition.apk",
-  "changelog": "BharatOS 2.5.0 • Tiranga Edition: Eliminated original OS wallpaper flashes on app close & lock screen via solid opaque BharatOS window backdrop + automatic System & Lock Screen Wallpaper sync, completely removed Dynamic Island from the top bar by default (optional in Settings), and cleaned up System Update page by removing Custom OTA URL developer fields!"
+  "versionCode": 11,
+  "versionName": "2.6.0-TirangaEdition",
+  "releaseDate": "2026-12-30",
+  "apkUrl": "https://github.com/subhasardar312-creator/BharatOS/raw/main/releases/BharatOS-v2.6.0-TirangaEdition.apk",
+  "changelog": "BharatOS 2.6.0 • Tiranga Edition: Double-Tap anywhere on Home/Lock Screen to Lock/Sleep & Double-Tap sleeping screen to Wake straight onto Lock Screen (with OLED Always-On Display & optional Hardware Accessibility Lock), Silent In-OS OTA Updates via UPDATE_PACKAGES_WITHOUT_USER_ACTION (no external installer screen), 288+ Built-in HD Wallpapers + Phone Gallery Photo Picker + Auto-Shuffle Store, and a Complete 14-Section Full-OS Settings Suite (Network/Hotspot/VPN, Wallpapers & Themes, Gestures, Lock & AOD, Display/120Hz/Eye Comfort Shield, 4-Stream Sound/DND, Notifications & Control Center, Security/App Lock, Battery/RAM Boost, In-OS App Manager, Modes, Language/12h-24h Clock & Reset)!"
 }

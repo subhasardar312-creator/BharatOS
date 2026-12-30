@@ -1,6 +1,8 @@
 package com.bharatos.launcher.ui.components
 
+import android.media.AudioManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -21,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -37,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bharatos.launcher.data.*
@@ -49,12 +53,17 @@ import kotlin.math.sin
 private enum class SettingsPage {
     ROOT,
     CONNECTIONS,
-    PERSONALIZATION,
-    DISPLAY,
-    SOUND,
+    WALLPAPER_THEME,
+    HOME_GESTURES,
+    LOCK_AOD,
+    DISPLAY_EYE,
+    SOUND_VIBRATION,
+    NOTIFICATIONS_CC,
     SECURITY_PRIVACY,
-    FEATURES,
+    APPS_MANAGER,
+    MODES_WELLBEING,
     DEVICE_CARE,
+    SYSTEM_GENERAL,
     SYSTEM_UPDATE,
     ABOUT_PHONE
 }
@@ -65,16 +74,40 @@ private val IndiaGreen = Color(0xFF138808)
 private val SettingsBg = Color(0xFF0A0C10)
 private val SettingsCard = Color(0xFF151820)
 
+val OS_ACCENT_COLORS = listOf(
+    Color(0xFFFF9933), // Tiranga Saffron
+    Color(0xFFD71921), // Nothing Red
+    Color(0xFF0A84FF), // iOS Blue
+    Color(0xFF10B981), // India Emerald
+    Color(0xFFA855F7), // Royal Purple
+    Color(0xFF06B6D4)  // Cyber Cyan
+)
+
+private data class SettingsEntryMeta(
+    val page: SettingsPage,
+    val group: Int,
+    val icon: ImageVector,
+    val iconBg: Color,
+    val titleBn: String,
+    val titleEn: String,
+    val subBn: String,
+    val subEn: String,
+    val keywords: String
+)
+
 @Composable
 fun BharatOSSettingsScreen(
     config: LauncherConfig,
+    allApps: List<InstalledApp>,
     metrics: DeviceMetrics,
     weather: WeatherSnapshot,
     brightnessFraction: Float,
     onBrightnessChange: (Float) -> Unit,
     onVolumeChange: (Float) -> Unit,
     onUpdateConfig: (LauncherConfig) -> Unit,
+    onOpenWallpaperGallery: () -> Unit,
     onPreviewLockScreen: () -> Unit,
+    onPreviewAodSleep: () -> Unit,
     onPreviewCharging: () -> Unit,
     onOpenHiddenSpace: () -> Unit,
     onDismiss: () -> Unit
@@ -83,6 +116,104 @@ fun BharatOSSettingsScreen(
     val bn = config.language == "bn"
     var currentPage by remember { mutableStateOf(SettingsPage.ROOT) }
     var searchQuery by remember { mutableStateOf("") }
+
+    // Pressing Back inside a sub-page navigates back to Settings Root instead of exiting Settings
+    BackHandler(enabled = currentPage != SettingsPage.ROOT) {
+        currentPage = SettingsPage.ROOT
+    }
+
+    val entries = remember(config, metrics) {
+        listOf(
+            // Group 1: Connectivity & Personalization
+            SettingsEntryMeta(
+                SettingsPage.CONNECTIONS, 1, Icons.Rounded.Wifi, Color(0xFF0A84FF),
+                "নেটওয়ার্ক ও ইন্টারনেট", "Network & Internet",
+                "Wi-Fi, ব্লুটুথ, 5G ডেটা, হটস্পট, VPN, এয়ারপ্লেন", "Wi-Fi, Bluetooth, 5G, Hotspot, VPN, Airplane",
+                "wifi bluetooth hotspot 5g sim network internet vpn airplane নেটওয়ার্ক ওয়াইফাই ব্লুটুথ হটস্পট"
+            ),
+            SettingsEntryMeta(
+                SettingsPage.WALLPAPER_THEME, 1, Icons.Rounded.Wallpaper, Saffron,
+                "ওয়ালপেপার ও থিম স্টোর (২৮৮+)", "Wallpapers & Theme Studio (288+)",
+                "২৮৮+ HD ওয়ালপেপার, গ্যালারি ছবি, লাইভ ওয়েদার, অ্যাকসেন্ট রঙ", "288+ HD Wallpapers, Gallery Photo, Weather, Accent Colors",
+                "wallpaper theme color icon photo gallery weather ওয়ালপেপার ছবি থিম কালার"
+            ),
+            SettingsEntryMeta(
+                SettingsPage.HOME_GESTURES, 1, Icons.Rounded.TouchApp, Color(0xFFEC4899),
+                "হোম স্ক্রিন ও জেসচার (ডাবল ট্যাপ)", "Home Screen & Gestures",
+                "ডাবল ট্যাপ লক/ওয়েক, গ্রিড, আইকন শেপ, স্ট্যাটাস বার", "Double-tap lock/wake, grid, icon shape, status bar",
+                "home gesture double tap lock wake grid dock status dynamic island ডাবল ট্যাপ হোম জেসচার লক"
+            ),
+            SettingsEntryMeta(
+                SettingsPage.LOCK_AOD, 1, Icons.Rounded.PhonelinkLock, Color(0xFF8B5CF6),
+                "লক স্ক্রিন ও অলওয়েজ-অন ডিসপ্লে", "Lock Screen & Always-On Display",
+                "ডাবল ট্যাপ স্ক্রিন অন, ডেপ্থ ঘড়ি, ফিঙ্গারপ্রিন্ট অ্যানিমেশন", "Double-tap wake, AOD clock, Depth scene, Fingerprint",
+                "lock screen aod always on fingerprint depth clock pin owner লক স্ক্রিন ফিঙ্গারপ্রিন্ট ঘড়ি"
+            ),
+            // Group 2: Display, Sound & Notifications
+            SettingsEntryMeta(
+                SettingsPage.DISPLAY_EYE, 2, Icons.Rounded.WbSunny, Color(0xFFFF9F0A),
+                "ডিসপ্লে, 120Hz ও আই কমফোর্ট", "Display, 120Hz & Eye Comfort",
+                "ব্রাইটনেস, নাইট শিল্ড, 120Hz স্মুথ ডিসপ্লে, টাইমআউট", "Brightness, Eye Comfort Shield, 120Hz, Screen Timeout",
+                "display brightness eye comfort night 120hz refresh timeout ডিসপ্লে ব্রাইটনেস আই কমফোর্ট"
+            ),
+            SettingsEntryMeta(
+                SettingsPage.SOUND_VIBRATION, 2, Icons.AutoMirrored.Rounded.VolumeUp, Color(0xFFFF375F),
+                "সাউন্ড, ভাইব্রেশন ও DND", "Sound, Vibration & DND",
+                "মিডিয়া/রিং/অ্যালার্ম ভলিউম, সাইলেন্ট, হ্যাপটিক ভাইব্রেশন", "Media/Ring/Alarm volume, Silent, Haptics, Ringtone",
+                "sound volume ring silent vibrate dnd haptic audio সাউন্ড ভলিউম রিংটোন সাইলেন্ট ভাইব্রেশন"
+            ),
+            SettingsEntryMeta(
+                SettingsPage.NOTIFICATIONS_CC, 2, Icons.Rounded.NotificationsActive, Color(0xFF06B6D4),
+                "নোটিফিকেশন ও কন্ট্রোল সেন্টার", "Notifications & Control Center",
+                "iOS কন্ট্রোল সেন্টার বাটন, গ্লাস স্টাইল ও মিউজিক লিসেনার", "iOS Control Center buttons, glass style & live media",
+                "notification control center shortcut music zomato swiggy নোটিফিকেশন কন্ট্রোল সেন্টার"
+            ),
+            // Group 3: Security, Apps, Modes & Battery
+            SettingsEntryMeta(
+                SettingsPage.SECURITY_PRIVACY, 3, Icons.Rounded.Security, Color(0xFF14B8A6),
+                "সিকিউরিটি, প্রাইভেসি ও অ্যাপ লক", "Security, Privacy & App Lock",
+                "লকড (${config.lockedPackages.size}) • হাইড ভল্ট (${config.hiddenPackages.size}) • পাসকোড ও বায়োমেট্রিক", "Locked (${config.lockedPackages.size}) • Hidden (${config.hiddenPackages.size}) • PIN & Biometrics",
+                "security privacy app lock hide vault pin password fingerprint সিকিউরিটি অ্যাপ লক হাইড পিন"
+            ),
+            SettingsEntryMeta(
+                SettingsPage.DEVICE_CARE, 3, Icons.Rounded.BatteryChargingFull, Color(0xFF30D158),
+                "ব্যাটারি, চার্জিং ও ডিভাইস কেয়ার", "Battery, Charging & Storage",
+                "${metrics.batteryPct}% • RAM ${String.format("%.1f/%.0f GB", metrics.ramUsedGb, metrics.ramTotalGb)} • টার্বো চার্জিং", "${metrics.batteryPct}% • RAM & Storage Boost • Charging Animation",
+                "battery charging ram storage clean boost care ব্যাটারি চার্জিং র‍্যাম স্টোরেজ"
+            ),
+            SettingsEntryMeta(
+                SettingsPage.APPS_MANAGER, 3, Icons.Rounded.Apps, Color(0xFF5E5CE6),
+                "অ্যাপ ম্যানেজার (${allApps.size})", "Apps & Default OS (${allApps.size})",
+                "সব অ্যাপ খুঁজুন, লক/হাইড, আনইনস্টল ও ডিফল্ট হোম", "Manage all apps, lock/hide, uninstall & default home",
+                "apps uninstall permission default launcher অ্যাপ আনইনস্টল"
+            ),
+            SettingsEntryMeta(
+                SettingsPage.MODES_WELLBEING, 3, Icons.Rounded.SelfImprovement, Color(0xFFF59E0B),
+                "মোডস, ফোকাস ও ওয়েলবিয়িং", "Modes, Routines & Focus",
+                "বর্তমান মোড: ${config.routineMode.label} • কুইক নোট", "Active Mode: ${config.routineMode.label} • Quick Note",
+                "mode routine focus gaming work sleep wellbeing মোড গেমিং স্লিপ ফোকাস"
+            ),
+            // Group 4: System, OTA Update & About Phone
+            SettingsEntryMeta(
+                SettingsPage.SYSTEM_GENERAL, 4, Icons.Rounded.Language, Color(0xFF64748B),
+                "সিস্টেম, ভাষা, সময় ও রিসেট", "System, Language, Time & Reset",
+                "${if (config.language == "bn") "বাংলা" else "English"} • ${if (config.use24HourClock) "24-ঘণ্টা" else "12-ঘণ্টা"} ঘড়ি • ব্যাকআপ ও রিসেট", "Language, 12/24h Clock, Date/Time, Developer, Reset",
+                "system language bangla english time date clock developer reset সিস্টেম ভাষা বাংলা সময় ঘড়ি রিসেট"
+            ),
+            SettingsEntryMeta(
+                SettingsPage.SYSTEM_UPDATE, 4, Icons.Rounded.SystemUpdate, IndiaGreen,
+                "সিস্টেম আপডেট (সাইলেন্ট OTA)", "System Update (Silent OTA)",
+                "BharatOS ${OtaUpdateManager.currentVersionName(context)} • সরাসরি ইন-ওএস আপডেট", "BharatOS ${OtaUpdateManager.currentVersionName(context)} • Silent In-OS OTA",
+                "update ota software version upgrade আপডেট সিস্টেম"
+            ),
+            SettingsEntryMeta(
+                SettingsPage.ABOUT_PHONE, 4, Icons.Rounded.PhoneAndroid, Color(0xFF334155),
+                "ফোন সম্পর্কে (About Phone)", "About Phone",
+                "BharatOS 2.0 • ভারতের পতাকা UI • Android 17 Core", "BharatOS 2.0 • Tiranga UI • Android 17 Core",
+                "about phone bharatos tiranga android 17 model ram kernel ফোন সম্পর্কে ভারত"
+            )
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -96,716 +227,1217 @@ fun BharatOSSettingsScreen(
             transitionSpec = {
                 val forward = targetState != SettingsPage.ROOT
                 if (forward) {
-                    (slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(220))) togetherWith
-                        (slideOutHorizontally(tween(240)) { -it / 5 } + fadeOut(tween(180)))
+                    (slideInHorizontally(tween(250)) { it / 3 } + fadeIn(tween(210))) togetherWith
+                        (slideOutHorizontally(tween(230)) { -it / 5 } + fadeOut(tween(170)))
                 } else {
-                    (slideInHorizontally(tween(260)) { -it / 3 } + fadeIn(tween(220))) togetherWith
-                        (slideOutHorizontally(tween(240)) { it / 3 } + fadeOut(tween(180)))
+                    (slideInHorizontally(tween(250)) { -it / 3 } + fadeIn(tween(210))) togetherWith
+                        (slideOutHorizontally(tween(230)) { it / 3 } + fadeOut(tween(170)))
                 }
             },
             label = "settings_nav"
         ) { page ->
-        when (page) {
-            SettingsPage.ROOT -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "BHARAT OS 2.0 • TIRANGA EDITION",
-                            color = Color.White.copy(alpha = 0.58f),
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 1.4.sp
-                        )
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
-                        }
+            when (page) {
+                SettingsPage.ROOT -> {
+                    val q = searchQuery.trim().lowercase()
+                    val filtered = if (q.isEmpty()) entries else entries.filter {
+                        it.titleBn.lowercase().contains(q) ||
+                            it.titleEn.lowercase().contains(q) ||
+                            it.subBn.lowercase().contains(q) ||
+                            it.subEn.lowercase().contains(q) ||
+                            it.keywords.contains(q)
                     }
 
-                    Text(
-                        text = if (bn) "সেটিংস" else "Settings",
-                        color = Color.White,
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = {
-                            Text(if (bn) "সেটিংস খুঁজুন..." else "Search settings...", color = Color.White.copy(alpha = 0.45f), fontSize = 13.sp)
-                        },
-                        leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Color.White.copy(alpha = 0.6f)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(18.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            focusedBorderColor = Color.White.copy(alpha = 0.3f),
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
-                            focusedContainerColor = SettingsCard,
-                            unfocusedContainerColor = SettingsCard
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    // BharatOS Profile Card -> About Phone (Tiranga UI)
-                    Row(
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(26.dp))
-                            .background(Brush.horizontalGradient(listOf(Color(0xFF281910), Color(0xFF171C26), Color(0xFF0E2318))))
-                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp))
-                            .clickable { currentPage = SettingsPage.ABOUT_PHONE }
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        TirangaMiniEmblem(size = 48.dp)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("BharatOS", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = if (bn) "ভারত ওএস ২.০ • তিরঙ্গা এডিশন (Android 17)" else "BharatOS 2.0 • Tiranga Edition (Android 17)",
-                                color = Color.White.copy(alpha = 0.72f),
-                                fontSize = 12.sp
+                                text = "BHARAT OS 2.0 • TIRANGA EDITION",
+                                color = Color.White.copy(alpha = 0.58f),
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 1.4.sp
+                            )
+                            IconButton(onClick = onDismiss) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
+                            }
+                        }
+
+                        Text(
+                            text = if (bn) "সেটিংস" else "Settings",
+                            color = Color.White,
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = {
+                                Text(
+                                    if (bn) "সব সেটিংস খুঁজুন (ওয়ালপেপার, ডাবল ট্যাপ, সাউন্ড, লক...)" else "Search all OS settings...",
+                                    color = Color.White.copy(alpha = 0.45f),
+                                    fontSize = 13.sp,
+                                    maxLines = 1
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Color.White.copy(alpha = 0.6f)) },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(Icons.Rounded.Close, null, tint = Color.White.copy(alpha = 0.6f))
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(18.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedBorderColor = Saffron,
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
+                                focusedContainerColor = SettingsCard,
+                                unfocusedContainerColor = SettingsCard
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        if (q.isEmpty()) {
+                            // BharatOS Profile Hero Card -> About Phone
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(26.dp))
+                                    .background(Brush.horizontalGradient(listOf(Color(0xFF281910), Color(0xFF171C26), Color(0xFF0E2318))))
+                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp))
+                                    .clickable { currentPage = SettingsPage.ABOUT_PHONE }
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                TirangaMiniEmblem(size = 48.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("BharatOS", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = if (bn) "ভারত ওএস ২.০ • তিরঙ্গা এডিশন (Android 17)" else "BharatOS 2.0 • Tiranga Edition (Android 17)",
+                                        color = Color.White.copy(alpha = 0.72f),
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.6f))
+                            }
+
+                            listOf(1, 2, 3, 4).forEach { grp ->
+                                val grpItems = entries.filter { it.group == grp }
+                                SettingsGroupCard {
+                                    grpItems.forEachIndexed { idx, item ->
+                                        if (idx > 0) SettingsDivider()
+                                        SettingsRowItem(
+                                            icon = item.icon,
+                                            iconBg = item.iconBg,
+                                            title = if (bn) item.titleBn else item.titleEn,
+                                            subtitle = if (bn) item.subBn else item.subEn,
+                                            onClick = { currentPage = item.page }
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            if (filtered.isEmpty()) {
+                                Text(
+                                    text = if (bn) "কোনো সেটিংস পাওয়া যায়নি" else "No matching settings found",
+                                    color = Color.White.copy(alpha = 0.6f),
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                            } else {
+                                SettingsGroupCard {
+                                    filtered.forEachIndexed { idx, item ->
+                                        if (idx > 0) SettingsDivider()
+                                        SettingsRowItem(
+                                            icon = item.icon,
+                                            iconBg = item.iconBg,
+                                            title = if (bn) item.titleBn else item.titleEn,
+                                            subtitle = if (bn) item.subBn else item.subEn,
+                                            onClick = { currentPage = item.page }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+                }
+
+                // 1. NETWORK & INTERNET
+                SettingsPage.CONNECTIONS -> {
+                    var wifiEnabled by remember { mutableStateOf(metrics.isWifiOn) }
+                    var btEnabled by remember { mutableStateOf(metrics.isBluetoothOn) }
+                    SubSettingsScaffold(if (bn) "নেটওয়ার্ক ও ইন্টারনেট" else "Network & Internet", { currentPage = SettingsPage.ROOT }) {
+                        SettingsGroupCard {
+                            SettingsToggleRow(
+                                title = "Wi-Fi",
+                                subtitle = if (wifiEnabled) (if (bn) "চালু আছে • নেটওয়ার্ক পাল্টাতে নিচে ট্যাপ করুন" else "Connected • Tap below for networks") else (if (bn) "বন্ধ আছে" else "Off"),
+                                checked = wifiEnabled,
+                                onCheckedChange = {
+                                    DeviceSystemHelper.toggleWifiDirect(context)
+                                    wifiEnabled = !wifiEnabled
+                                }
+                            )
+                            SettingsDivider()
+                            SettingsRowItem(Icons.Rounded.WifiFind, Color(0xFF0A84FF), if (bn) "Wi-Fi নেটওয়ার্ক তালিকা" else "Wi-Fi Networks", if (bn) "নতুন Wi-Fi কানেক্ট করুন" else "Choose Wi-Fi network") {
+                                DeviceSystemHelper.openInternetPanel(context)
+                            }
+                            SettingsDivider()
+                            SettingsToggleRow(
+                                title = if (bn) "ব্লুটুথ (Bluetooth)" else "Bluetooth",
+                                subtitle = if (btEnabled) (if (bn) "চালু আছে • সরাসরি অন/অফ" else "Active • Direct toggle") else (if (bn) "বন্ধ আছে" else "Off"),
+                                checked = btEnabled,
+                                onCheckedChange = {
+                                    DeviceSystemHelper.toggleBluetoothDirect(context)
+                                    btEnabled = !btEnabled
+                                }
+                            )
+                            SettingsDivider()
+                            SettingsRowItem(Icons.Rounded.Headphones, Color(0xFF2563EB), if (bn) "পেয়ার করা ব্লুটুথ ডিভাইস" else "Paired Bluetooth Devices", if (bn) "ইয়ারবাডস, স্পিকার ও ঘড়ি কানেক্ট করুন" else "Earbuds, speakers & watches") {
+                                DeviceSystemHelper.openBluetoothSettings(context)
+                            }
+                        }
+
+                        SettingsGroupCard {
+                            SettingsRowItem(Icons.Rounded.CellTower, Color(0xFF30D158), if (bn) "সিম ও 5G মোবাইল ডেটা" else "SIM & 5G Mobile Network", if (bn) "মোবাইল ডেটা, VoLTE ও রোমিং" else "5G data, SIMs & roaming") {
+                                DeviceSystemHelper.openMobileDataSettings(context)
+                            }
+                            SettingsDivider()
+                            SettingsRowItem(Icons.Rounded.WifiTethering, Saffron, if (bn) "পার্সোনাল হটস্পট ও টিথারিং" else "Personal Hotspot & Tethering", if (bn) "Wi-Fi হটস্পট নাম ও পাসওয়ার্ড" else "Share internet via Wi-Fi Hotspot") {
+                                DeviceSystemHelper.openHotspotSettings(context)
+                            }
+                            SettingsDivider()
+                            SettingsRowItem(Icons.Rounded.DataUsage, Color(0xFF06B6D4), if (bn) "ডেটা ব্যবহার ও ডেটা সেভার" else "Data Usage & Data Saver", if (bn) "কোন অ্যাপ কত ইন্টারনেট ব্যবহার করছে" else "Monitor mobile & Wi-Fi data usage") {
+                                DeviceSystemHelper.openDataUsageSettings(context)
+                            }
+                            SettingsDivider()
+                            SettingsRowItem(Icons.Rounded.VpnKey, Color(0xFF8B5CF6), if (bn) "VPN ও প্রাইভেট DNS" else "VPN & Private DNS", if (bn) "সুরক্ষিত নেটওয়ার্ক ও অ্যাড-ব্লক DNS" else "Manage VPN profiles & DNS") {
+                                DeviceSystemHelper.openVpnSettings(context)
+                            }
+                            SettingsDivider()
+                            SettingsRowItem(Icons.Rounded.AirplanemodeActive, Color(0xFFFF9F0A), if (bn) "এয়ারপ্লেন মোড" else "Airplane Mode", if (bn) "সব ওয়্যারলেস নেটওয়ার্ক নিয়ন্ত্রণ" else "Disable all wireless radios") {
+                                DeviceSystemHelper.openAirplaneSettings(context)
+                            }
+                        }
+                    }
+                }
+
+                // 2. WALLPAPERS & THEME STUDIO (288+ HD WALLPAPERS)
+                SettingsPage.WALLPAPER_THEME -> {
+                    SubSettingsScaffold(if (bn) "ওয়ালপেপার ও থিম স্টোর" else "Wallpapers & Theme Studio", { currentPage = SettingsPage.ROOT }) {
+                        // Hero Launch Card -> 288+ Wallpaper Store
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(26.dp))
+                                .background(SettingsCard)
+                                .border(1.dp, Saffron.copy(alpha = 0.45f), RoundedCornerShape(26.dp))
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(66.dp)
+                                        .height(126.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .border(1.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+                                ) {
+                                    BharatWallpaperBackdrop(
+                                        wallpaperId = config.wallpaperId,
+                                        weather = weather,
+                                        modifier = Modifier.fillMaxSize(),
+                                        rev = config.customWallpaperRev
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = if (bn) "বর্তমান ওয়ালপেপার" else "Active Wallpaper",
+                                        color = Saffron,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = WallpaperEngine.displayName(config.wallpaperId, bn),
+                                        color = Color.White,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = if (bn) "${WallpaperEngine.catalog.size}+ ইন-বিল্ট HD ওয়ালপেপার (ভারত, তাজমহল, মন্ডালা, iOS মেশ, অরোরা, প্রকৃতি, Nothing ও স্পেস) এবং ফোনের গ্যালারি ছবি!" else "${WallpaperEngine.catalog.size}+ Built-in HD Wallpapers + Gallery Photo support!",
+                                        color = Color.White.copy(alpha = 0.68f),
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = onOpenWallpaperGallery,
+                                    colors = ButtonDefaults.buttonColors(containerColor = Saffron),
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.weight(1f).height(46.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Wallpaper, null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = if (bn) "২৮৮+ ওয়ালপেপার স্টোর খুলুন" else "Open 288+ Wallpaper Store",
+                                        color = Color.Black,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        val pick = WallpaperEngine.catalog.random()
+                                        onUpdateConfig(config.copy(wallpaperId = pick.id))
+                                        DeviceSystemHelper.vibrateHaptic(context, 16L)
+                                    },
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.height(46.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Shuffle, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+
+                        // Live Weather & Auto-Shuffle
+                        SettingsGroupCard {
+                            SettingsToggleRow(
+                                title = if (bn) "লাইভ ওয়েদার অ্যানিমেটেড ওয়ালপেপার" else "Live Weather Animated Wallpaper",
+                                subtitle = "${if (bn) weather.city.nameBn else weather.city.nameEn} • ${weather.tempC}°C (${if (bn) weather.labelBn else weather.labelEn})",
+                                checked = config.wallpaperId == WallpaperEngine.WEATHER_LIVE,
+                                onCheckedChange = {
+                                    onUpdateConfig(config.copy(wallpaperId = if (it) WallpaperEngine.WEATHER_LIVE else WallpaperEngine.DEFAULT_ID))
+                                }
+                            )
+                            SettingsDivider()
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(if (bn) "আবহাওয়ার শহর নির্বাচন করুন" else "Weather City", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(IndianCity.entries) { city ->
+                                        val active = config.city == city
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (active) Color(0xFF0A84FF) else Color.White.copy(alpha = 0.1f))
+                                                .clickable { onUpdateConfig(config.copy(city = city)) }
+                                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                        ) {
+                                            Text(if (bn) city.nameBn else city.nameEn, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                        }
+                                    }
+                                }
+                            }
+                            SettingsDivider()
+                            SettingsToggleRow(
+                                title = if (bn) "অটো ওয়ালপেপার চেঞ্জ (আনলক করলে)" else "Auto-Shuffle Wallpaper on Unlock",
+                                subtitle = if (bn) "প্রতিবার ফোন আনলক করলে নতুন HD ওয়ালপেপার দেখাবে" else "Fresh HD wallpaper automatically when unlocking",
+                                checked = config.autoShuffleWallpaper,
+                                onCheckedChange = { onUpdateConfig(config.copy(autoShuffleWallpaper = it)) }
                             )
                         }
-                        Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.6f))
-                    }
 
-                    // Group 1: Personalization Studio, Connections, Display, Sound
-                    SettingsGroupCard {
-                        SettingsRowItem(
-                            icon = Icons.Rounded.AutoAwesome,
-                            iconBg = Saffron,
-                            title = if (bn) "ডেপ্থ ওয়ালপেপার, ফিঙ্গারপ্রিন্ট ও চার্জিং" else "Depth Wallpaper, Fingerprint & Charging",
-                            subtitle = if (bn) "ওয়েদার ওয়ালপেপার, ডেপ্থ ক্লক ও অ্যানিমেশন স্টুডিও" else "Weather backdrop, Depth clock & animations",
-                            onClick = { currentPage = SettingsPage.PERSONALIZATION }
-                        )
-                        SettingsDivider()
-                        SettingsRowItem(
-                            icon = Icons.Rounded.Wifi,
-                            iconBg = Color(0xFF0A84FF),
-                            title = if (bn) "নেটওয়ার্ক ও সংযোগ" else "Connections",
-                            subtitle = if (bn) "Wi-Fi, 5G মোবাইল ডেটা, ব্লুটুথ, এয়ারপ্লেন" else "Wi-Fi, 5G Data, Bluetooth, Airplane",
-                            onClick = { currentPage = SettingsPage.CONNECTIONS }
-                        )
-                        SettingsDivider()
-                        SettingsRowItem(
-                            icon = Icons.Rounded.WbSunny,
-                            iconBg = Color(0xFFFF9F0A),
-                            title = if (bn) "ডিসপ্লে ও আইকন স্টাইল" else "Display & Icons",
-                            subtitle = if (bn) "ব্রাইটনেস, Nothing মনোক্রোম, গ্রিড ও ওয়ালপেপার" else "Brightness, Nothing Mono, Grid & Wallpapers",
-                            onClick = { currentPage = SettingsPage.DISPLAY }
-                        )
-                        SettingsDivider()
-                        SettingsRowItem(
-                            icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                            iconBg = Color(0xFFFF375F),
-                            title = if (bn) "সাউন্ড ও ভাইব্রেশন" else "Sounds & Vibration",
-                            subtitle = if (bn) "মিডিয়া ভলিউম, রিংটোন ও সাউন্ড প্যানেল" else "Media Volume, Ringtone & Audio Panel",
-                            onClick = { currentPage = SettingsPage.SOUND }
-                        )
-                    }
-
-                    // Group 2: Security (App Lock/Hide + Media Listener), Features, Device Care
-                    SettingsGroupCard {
-                        SettingsRowItem(
-                            icon = Icons.Rounded.Lock,
-                            iconBg = Color(0xFF14B8A6),
-                            title = if (bn) "অ্যাপ লক, হাইড ও মিউজিক লিসেনার" else "App Lock, Hidden Space & Media Access",
-                            subtitle = if (bn) "লকড (${config.lockedPackages.size}) • হাইড (${config.hiddenPackages.size}) • লাইভ মিডিয়া" else "Locked (${config.lockedPackages.size}) • Hidden (${config.hiddenPackages.size}) • Live Media",
-                            onClick = { currentPage = SettingsPage.SECURITY_PRIVACY }
-                        )
-                        SettingsDivider()
-                        SettingsRowItem(
-                            icon = Icons.Rounded.Tune,
-                            iconBg = NothingRed,
-                            title = if (bn) "BharatOS স্পেশাল ফিচার" else "BharatOS Features",
-                            subtitle = if (bn) "One UI মোডস, ভাষা (বাংলা/EN), সিস্টেম হোম" else "One UI Modes, Language, Default System UI",
-                            onClick = { currentPage = SettingsPage.FEATURES }
-                        )
-                        SettingsDivider()
-                        SettingsRowItem(
-                            icon = Icons.Rounded.BatteryChargingFull,
-                            iconBg = Color(0xFF30D158),
-                            title = if (bn) "ব্যাটারি ও ডিভাইস কেয়ার" else "Battery & Device Care",
-                            subtitle = "${metrics.batteryPct}% • RAM ${String.format("%.1f/%.0f GB", metrics.ramUsedGb, metrics.ramTotalGb)}",
-                            onClick = { currentPage = SettingsPage.DEVICE_CARE }
-                        )
-                        SettingsDivider()
-                        SettingsRowItem(
-                            icon = Icons.Rounded.Apps,
-                            iconBg = Color(0xFF5E5CE6),
-                            title = if (bn) "অ্যাপ ম্যানেজার" else "Apps",
-                            subtitle = if (bn) "ডিফল্ট অ্যাপ, পারমিশন ও স্টোরেজ" else "Default apps, permissions & storage",
-                            onClick = { DeviceSystemHelper.openAppsSettings(context) }
-                        )
-                    }
-
-                    // Group 3: OTA System Update & About Phone
-                    SettingsGroupCard {
-                        SettingsRowItem(
-                            icon = Icons.Rounded.SystemUpdate,
-                            iconBg = IndiaGreen,
-                            title = if (bn) "সিস্টেম আপডেট (OTA)" else "System Update (OTA)",
-                            subtitle = "BharatOS ${OtaUpdateManager.currentVersionName(context)}",
-                            onClick = { currentPage = SettingsPage.SYSTEM_UPDATE }
-                        )
-                        SettingsDivider()
-                        SettingsRowItem(
-                            icon = Icons.Rounded.PhoneAndroid,
-                            iconBg = Color(0xFF334155),
-                            title = if (bn) "ফোন সম্পর্কে (About Phone)" else "About Phone",
-                            subtitle = if (bn) "BharatOS 2.0 • ভারতের পতাকা UI • Android 17" else "BharatOS 2.0 • Tiranga UI • Android 17",
-                            onClick = { currentPage = SettingsPage.ABOUT_PHONE }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                }
-            }
-
-            SettingsPage.PERSONALIZATION -> {
-                PersonalizationStudioPage(
-                    bn = bn,
-                    config = config,
-                    weather = weather,
-                    onUpdateConfig = onUpdateConfig,
-                    onPreviewLockScreen = {
-                        onDismiss()
-                        onPreviewLockScreen()
-                    },
-                    onPreviewCharging = {
-                        onDismiss()
-                        onPreviewCharging()
-                    },
-                    onBack = { currentPage = SettingsPage.ROOT }
-                )
-            }
-
-            SettingsPage.SECURITY_PRIVACY -> {
-                SecurityAndMediaPage(
-                    bn = bn,
-                    config = config,
-                    onUpdateConfig = onUpdateConfig,
-                    onOpenHiddenSpace = {
-                        onDismiss()
-                        onOpenHiddenSpace()
-                    },
-                    onBack = { currentPage = SettingsPage.ROOT }
-                )
-            }
-
-            SettingsPage.CONNECTIONS -> {
-                SubSettingsScaffold(if (bn) "নেটওয়ার্ক ও সংযোগ" else "Connections", { currentPage = SettingsPage.ROOT }) {
-                    SettingsGroupCard {
-                        SettingsRowItem(Icons.Rounded.Wifi, Color(0xFF0A84FF), "Wi-Fi", if (bn) "নেটওয়ার্ক ও ইন্টারনেট প্যানেল" else "Manage Wi-Fi") {
-                            DeviceSystemHelper.openInternetPanel(context)
-                        }
-                        SettingsDivider()
-                        SettingsRowItem(Icons.Rounded.Bluetooth, Color(0xFF2563EB), if (bn) "ব্লুটুথ" else "Bluetooth", if (bn) "পেয়ার করা ডিভাইস ও অডিও" else "Paired devices") {
-                            DeviceSystemHelper.openBluetoothSettings(context)
-                        }
-                        SettingsDivider()
-                        SettingsRowItem(Icons.Rounded.CellTower, Color(0xFF30D158), if (bn) "সিম ও 5G মোবাইল ডেটা" else "SIM & 5G Mobile Network", if (bn) "ডেটা ও রোমিং" else "5G data & roaming") {
-                            DeviceSystemHelper.openMobileDataSettings(context)
-                        }
-                        SettingsDivider()
-                        SettingsRowItem(Icons.Rounded.AirplanemodeActive, Color(0xFFFF9F0A), if (bn) "এয়ারপ্লেন মোড" else "Airplane Mode", if (bn) "সব ওয়্যারলেস সংযোগ" else "Wireless radios") {
-                            DeviceSystemHelper.openAirplaneSettings(context)
-                        }
-                    }
-                }
-            }
-
-            SettingsPage.DISPLAY -> {
-                var bright by remember(brightnessFraction) { mutableFloatStateOf(brightnessFraction) }
-                SubSettingsScaffold(if (bn) "ডিসপ্লে ও আইকন স্টাইল" else "Display & Icons", { currentPage = SettingsPage.ROOT }) {
-                    SettingsGroupCard {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(if (bn) "স্ক্রিন ব্রাইটনেস" else "Screen Brightness", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                Text("${(bright * 100).toInt()}%", color = Color(0xFFFF9F0A), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                        // Accent Color & Icon Pack/Shape
+                        SettingsGroupCard {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(if (bn) "সিস্টেম অ্যাকসেন্ট কালার (Theme Accent)" else "System Accent Color", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    OS_ACCENT_COLORS.forEachIndexed { idx, col ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(col)
+                                                .border(
+                                                    width = if (config.accentColorIndex == idx) 3.dp else 1.dp,
+                                                    color = if (config.accentColorIndex == idx) Color.White else Color.White.copy(alpha = 0.25f),
+                                                    shape = CircleShape
+                                                )
+                                                .clickable { onUpdateConfig(config.copy(accentColorIndex = idx)) }
+                                        )
+                                    }
+                                }
                             }
-                            Slider(value = bright, onValueChange = { bright = it; onBrightnessChange(it) }, valueRange = 0.1f..1f)
+                            SettingsDivider()
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(if (bn) "অ্যাপ আইকন শেপ (Icon Shape)" else "App Icon Shape", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                val shapes = if (bn) listOf("iOS স্কোয়ার্কল", "One UI", "গোল (Circle)", "শার্প") else listOf("iOS Squircle", "One UI", "Circle", "Sharp")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    shapes.forEachIndexed { idx, label ->
+                                        val active = config.iconShapeMode == idx
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (active) Color.White else Color.White.copy(alpha = 0.1f))
+                                                .clickable { onUpdateConfig(config.copy(iconShapeMode = idx)) }
+                                                .padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(label, color = if (active) Color.Black else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+                            SettingsDivider()
+                            SettingsToggleRow(
+                                title = if (bn) "Nothing মনোক্রোম আইকন থিম" else "Nothing Monochrome Icon Pack",
+                                subtitle = if (bn) "সব অ্যাপ আইকন মিনিমাল ব্ল্যাক-অ্যান্ড-হোয়াইট স্টাইলে" else "Minimal circular monochrome icon pack",
+                                checked = config.nothingMonochrome,
+                                onCheckedChange = { onUpdateConfig(config.copy(nothingMonochrome = it)) }
+                            )
                         }
-                        SettingsDivider()
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(if (bn) "ওয়ালপেপার ব্যাকড্রপ" else "Wallpaper Backdrop", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(WallpaperStyle.entries) { wp ->
-                                    val active = config.wallpaperStyle == wp
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(if (active) NothingRed else Color.White.copy(alpha = 0.1f))
-                                            .clickable { onUpdateConfig(config.copy(wallpaperStyle = wp)) }
-                                            .padding(horizontal = 14.dp, vertical = 9.dp)
+                    }
+                }
+
+                // 3. HOME SCREEN & GESTURES (DOUBLE-TAP LOCK & WAKE!)
+                SettingsPage.HOME_GESTURES -> {
+                    val accRunning = remember { BharatLockAccessibilityService.isRunning(context) }
+                    SubSettingsScaffold(if (bn) "হোম স্ক্রিন ও জেসচার" else "Home Screen & Gestures", { currentPage = SettingsPage.ROOT }) {
+                        SettingsGroupCard {
+                            SettingsToggleRow(
+                                title = if (bn) "ডাবল ট্যাপে স্ক্রিন লক (Double-Tap to Lock)" else "Double-Tap to Lock Screen",
+                                subtitle = if (bn) "হোম স্ক্রিন বা লক স্ক্রিনের ফাঁকা জায়গায় দুবার ট্যাপ করলে স্ক্রিন অফ/লক হবে" else "Double-tap empty space on Home or Lock Screen to sleep",
+                                checked = config.doubleTapToLock,
+                                onCheckedChange = { onUpdateConfig(config.copy(doubleTapToLock = it)) }
+                            )
+                            SettingsDivider()
+                            SettingsToggleRow(
+                                title = if (bn) "ডাবল ট্যাপে স্ক্রিন অন — লক স্ক্রিনে (Double-Tap Wake)" else "Double-Tap to Wake to Lock Screen",
+                                subtitle = if (bn) "স্ক্রিন অফ অবস্থায় দুবার ট্যাপ করলে আবার BharatOS লক স্ক্রিন অন হবে" else "Double-tap sleeping screen to turn on BharatOS Lock Screen",
+                                checked = config.doubleTapToWake,
+                                onCheckedChange = { onUpdateConfig(config.copy(doubleTapToWake = it)) }
+                            )
+                            SettingsDivider()
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(if (bn) "ডাবল ট্যাপ স্ক্রিন লক মোড" else "Double-Tap Sleep Mode", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    listOf(
+                                        1 to (if (bn) "OLED স্লিপ + ডাবল ট্যাপ অন" else "OLED Sleep + Double-Tap Wake"),
+                                        0 to (if (bn) "হার্ডওয়্যার লক" else "Hardware Screen Off")
+                                    ).forEach { (modeVal, label) ->
+                                        val active = config.doubleTapLockMode == modeVal
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (active) Saffron else Color.White.copy(alpha = 0.1f))
+                                                .clickable { onUpdateConfig(config.copy(doubleTapLockMode = modeVal)) }
+                                                .padding(vertical = 9.dp, horizontal = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(label, color = if (active) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                                        }
+                                    }
+                                }
+                                if (config.doubleTapLockMode == 0 && !accRunning) {
+                                    OutlinedButton(
+                                        onClick = { BharatLockAccessibilityService.openAccessibilitySettings(context) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text(wp.displayName, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                        Text(if (bn) "হার্ডওয়্যার লক পারমিশন চালু করুন (Accessibility)" else "Enable Hardware Lock Accessibility", color = Saffron, fontSize = 11.sp)
                                     }
                                 }
                             }
                         }
-                        SettingsDivider()
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(if (bn) "Nothing মনোক্রোম আইকন প্যাক" else "Nothing Monochrome Icons", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                Text(if (bn) "সব অ্যাপ আইকনকে মিনিমাল মনোক্রোম করুন" else "Minimal circular monochrome theme", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
-                            }
-                            Switch(checked = config.nothingMonochrome, onCheckedChange = { onUpdateConfig(config.copy(nothingMonochrome = it)) })
-                        }
-                        SettingsDivider()
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(if (bn) "হোম স্ক্রিন আইকন গ্রিড" else "Home Screen Grid", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(4, 5).forEach { cols ->
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(if (config.gridColumns == cols) NothingRed else Color.White.copy(alpha = 0.12f))
-                                            .clickable { onUpdateConfig(config.copy(gridColumns = cols)) }
-                                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                                    ) {
-                                        Text("${cols}x", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    SettingsGroupCard {
-                        SettingsRowItem(Icons.Rounded.Tune, Color(0xFF0A84FF), if (bn) "অ্যাডভান্সড ডিসপ্লে সেটিংস" else "Advanced Display Settings", if (bn) "রিফ্রেশ রেট, ডার্ক মোড ও ফন্ট সাইজ" else "Refresh rate & font size") {
-                            DeviceSystemHelper.openDisplaySettings(context)
-                        }
-                    }
-                }
-            }
 
-            SettingsPage.SOUND -> {
-                var vol by remember(metrics.volumeFraction) { mutableFloatStateOf(metrics.volumeFraction) }
-                SubSettingsScaffold(if (bn) "সাউন্ড ও ভাইব্রেশন" else "Sounds & Vibration", { currentPage = SettingsPage.ROOT }) {
-                    SettingsGroupCard {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(if (bn) "মিডিয়া ভলিউম" else "Media Volume", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                Text("${(vol * 100).toInt()}%", color = Color(0xFF30D158), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
-                            }
-                            Slider(value = vol, onValueChange = { vol = it; onVolumeChange(it) })
-                        }
-                        SettingsDivider()
-                        SettingsRowItem(Icons.AutoMirrored.Rounded.VolumeUp, Color(0xFFFF375F), if (bn) "ভলিউম প্যানেল ও রিংটোন" else "System Sound & Ringtones", if (bn) "কল, অ্যালার্ম ও সাউন্ড" else "Ringtone & haptics") {
-                            DeviceSystemHelper.openSoundSettings(context)
-                        }
-                    }
-                }
-            }
-
-            SettingsPage.FEATURES -> {
-                SubSettingsScaffold(if (bn) "BharatOS স্পেশাল ফিচার" else "BharatOS Features", { currentPage = SettingsPage.ROOT }) {
-                    SettingsGroupCard {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(if (bn) "One UI মোডস ও রুটিন" else "One UI Modes & Routines", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                RoutineMode.entries.forEach { mode ->
-                                    val active = config.routineMode == mode
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(if (active) Color.White else Color.White.copy(alpha = 0.1f))
-                                            .clickable { onUpdateConfig(config.copy(routineMode = mode)) }
-                                            .padding(vertical = 9.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(mode.label, color = if (active) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
-                        SettingsDivider()
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(if (bn) "সিস্টেম ভাষা (Language)" else "System Language", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                Text(if (bn) "বর্তমান: বাংলা" else "Current: English", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
-                            }
-                            OutlinedButton(
-                                onClick = { onUpdateConfig(config.copy(language = if (bn) "en" else "bn")) },
-                                shape = RoundedCornerShape(12.dp)
+                        SettingsGroupCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(if (bn) "English" else "বাংলা", color = Color.White, fontSize = 12.sp)
+                                Text(if (bn) "হোম স্ক্রিন অ্যাপ গ্রিড" else "Home Screen Grid", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(4, 5).forEach { cols ->
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (config.gridColumns == cols) Saffron else Color.White.copy(alpha = 0.12f))
+                                                .clickable { onUpdateConfig(config.copy(gridColumns = cols)) }
+                                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                                        ) {
+                                            Text("${cols}×4", color = if (config.gridColumns == cols) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
                             }
+                            SettingsDivider()
+                            SettingsToggleRow(
+                                title = if (bn) "হোম স্ক্রিনে অ্যাপের নাম দেখান" else "Show App Labels on Home Screen",
+                                subtitle = if (bn) "বন্ধ করলে শুধু ক্লিন আইকন দেখাবে (iOS Clean Mode)" else "Hide text below icons for minimal look",
+                                checked = config.showAppLabels,
+                                onCheckedChange = { onUpdateConfig(config.copy(showAppLabels = it)) }
+                            )
+                            SettingsDivider()
+                            SettingsToggleRow(
+                                title = if (bn) "ইমার্সিভ BharatOS স্ট্যাটাস বার" else "Immersive BharatOS Status Bar",
+                                subtitle = if (bn) "উপর থেকে নিচে টানলে সরাসরি BharatOS কন্ট্রোল ও নোটিফিকেশন খুলবে" else "Hide stock bar for full BharatOS swipe-down",
+                                checked = config.immersiveStatusBar,
+                                onCheckedChange = { onUpdateConfig(config.copy(immersiveStatusBar = it)) }
+                            )
+                            SettingsDivider()
+                            SettingsToggleRow(
+                                title = if (bn) "ডাইনামিক আইল্যান্ড (শুধু গান/Zomato/Swiggy)" else "Dynamic Island (Live Media/Delivery Only)",
+                                subtitle = if (bn) "ডিফল্ট বন্ধ • চালু করলে শুধু গান বা ডেলিভারি চললে দেখাবে" else "Appears only when music or delivery is active",
+                                checked = config.dynamicIslandEnabled,
+                                onCheckedChange = { onUpdateConfig(config.copy(dynamicIslandEnabled = it)) }
+                            )
                         }
-                        SettingsDivider()
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(if (bn) "BharatOS লক স্ক্রিন (স্ক্রিন অন হলে)" else "BharatOS Lock Screen on Wake", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                Text(if (bn) "স্ক্রিন চালু করলেই BharatOS ডেপ্থ লক স্ক্রিন দেখাবে" else "Show BharatOS Depth Lock Screen when screen wakes", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
-                            }
-                            Switch(checked = config.lockScreenOnWake, onCheckedChange = { onUpdateConfig(config.copy(lockScreenOnWake = it)) })
-                        }
-                        SettingsDivider()
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(if (bn) "লক স্ক্রিনে রিয়েল ফিঙ্গারপ্রিন্ট ও পিন" else "Lock Screen Real Fingerprint & PIN", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                Text(if (bn) "ফিঙ্গারপ্রিন্ট ম্যাচ বা সঠিক পিন ছাড়া আনলক হবে না" else "Require enrolled fingerprint match or 4-digit PIN to unlock", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
-                            }
-                            Switch(checked = config.lockScreenRequireAuth, onCheckedChange = { onUpdateConfig(config.copy(lockScreenRequireAuth = it)) })
-                        }
-                        SettingsDivider()
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(if (bn) "ইমার্সিভ BharatOS স্ট্যাটাস বার" else "Immersive BharatOS Status Bar", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                Text(if (bn) "অরিজিনাল স্ট্যাটাস বার লুকিয়ে BharatOS কন্ট্রোল সেন্টার চালু রাখবে" else "Hide stock bar so swipe-down opens BharatOS Control Center", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
-                            }
-                            Switch(checked = config.immersiveStatusBar, onCheckedChange = { onUpdateConfig(config.copy(immersiveStatusBar = it)) })
-                        }
-                        SettingsDivider()
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(if (bn) "ডাইনামিক আইল্যান্ড (শুধু গান/Zomato/Swiggy)" else "Dynamic Island (Music / Zomato / Swiggy)", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                Text(if (bn) "বন্ধ থাকলে ওপরের বার সম্পূর্ণ ফাঁকা থাকবে" else "Off by default for a clean top bar", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
-                            }
-                            Switch(checked = config.dynamicIslandEnabled, onCheckedChange = { onUpdateConfig(config.copy(dynamicIslandEnabled = it)) })
-                        }
-                    }
 
-                    SettingsGroupCard {
-                        SettingsRowItem(Icons.Rounded.Home, IndiaGreen, if (bn) "BharatOS-কে ডিফল্ট সিস্টেম হোম করুন" else "Set BharatOS as Default System UI", if (bn) "হোম বাটনে চাপলেই সরাসরি BharatOS খুলবে" else "Keep BharatOS active on Home press") {
-                            DeviceSystemHelper.openHomeLauncherSettings(context)
-                        }
-                        SettingsDivider()
-                        SettingsRowItem(Icons.Rounded.ExitToApp, Saffron, if (bn) "অরিজিনাল OS-এ ফিরে যান (Exit)" else "Exit to Phone's Original OS", if (bn) "BharatOS থেকে বেরিয়ে ফোনের অরিজিনাল OS-এ প্রবেশ করুন" else "Temporarily leave BharatOS for original OS") {
-                            DeviceSystemHelper.exitToOriginalOs(context)
+                        SettingsGroupCard {
+                            SettingsRowItem(Icons.Rounded.Home, IndiaGreen, if (bn) "BharatOS-কে ডিফল্ট সিস্টেম হোম করুন" else "Set BharatOS as Default Home OS", if (bn) "হোম বা ব্যাক করলেও ফোনের পুরনো লঞ্চারে যাবে না" else "Keep BharatOS locked as your primary OS") {
+                                DeviceSystemHelper.openHomeLauncherSettings(context)
+                            }
+                            SettingsDivider()
+                            SettingsRowItem(Icons.AutoMirrored.Rounded.ExitToApp, Saffron, if (bn) "ফোনের অরিজিনাল OS-এ যান" else "Switch to Phone's Original OS", if (bn) "সাময়িকভাবে অরিজিনাল সিস্টেম লঞ্চারে প্রবেশ করুন" else "Temporarily open stock launcher") {
+                                DeviceSystemHelper.exitToOriginalOs(context)
+                            }
                         }
                     }
                 }
-            }
 
-            SettingsPage.DEVICE_CARE -> {
-                var optimized by remember { mutableStateOf(false) }
-                SubSettingsScaffold(if (bn) "ব্যাটারি ও ডিভাইস কেয়ার" else "Battery & Device Care", { currentPage = SettingsPage.ROOT }) {
-                    SettingsGroupCard {
-                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Column {
-                                    Text(if (optimized) "100/100 • Excellent" else "97/100 • Great", color = Color(0xFF30D158), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                    Text(if (bn) "BharatOS সিস্টেম সম্পূর্ণ সুরক্ষিত" else "BharatOS system running smoothly", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                // 4. LOCK SCREEN & ALWAYS-ON DISPLAY
+                SettingsPage.LOCK_AOD -> {
+                    var ownerDraft by remember(config.lockScreenOwnerInfo) { mutableStateOf(config.lockScreenOwnerInfo) }
+                    SubSettingsScaffold(if (bn) "লক স্ক্রিন ও অলওয়েজ-অন" else "Lock Screen & Always-On", { currentPage = SettingsPage.ROOT }) {
+                        SettingsGroupCard {
+                            SettingsToggleRow(
+                                title = if (bn) "অলওয়েজ-অন ডিসপ্লে ঘড়ি (AOD)" else "Always-On Display (AOD) Clock",
+                                subtitle = if (bn) "চালু থাকলে স্লিপ স্ক্রিনে হালকা ঘড়ি দেখাবে, বন্ধ থাকলে ১০০% অন্ধকার স্ক্রিন থাকবে (দুবার ট্যাপে লক স্ক্রিন অন হবে)" else "Show dim clock when sleeping, or pure black OLED off",
+                                checked = config.aodEnabled,
+                                onCheckedChange = { onUpdateConfig(config.copy(aodEnabled = it)) }
+                            )
+                            SettingsDivider()
+                            SettingsToggleRow(
+                                title = if (bn) "স্ক্রিন অন হলেই BharatOS লক স্ক্রিন" else "BharatOS Lock Screen on Wake",
+                                subtitle = if (bn) "পাওয়ার বাটন বা ডাবল ট্যাপ করলে BharatOS ডেপ্থ লক স্ক্রিন খুলবে" else "Show BharatOS Lock Screen whenever screen turns on",
+                                checked = config.lockScreenOnWake,
+                                onCheckedChange = { onUpdateConfig(config.copy(lockScreenOnWake = it)) }
+                            )
+                            SettingsDivider()
+                            SettingsToggleRow(
+                                title = if (bn) "রিয়েল ফিঙ্গারপ্রিন্ট ও পাসকোড লক" else "Require Fingerprint or Passcode",
+                                subtitle = if (bn) "সঠিক ফিঙ্গারপ্রিন্ট বা ৪-সংখ্যার পিন ছাড়া আনলক হবে না" else "Verify enrolled fingerprint or 4-digit PIN",
+                                checked = config.lockScreenRequireAuth,
+                                onCheckedChange = { onUpdateConfig(config.copy(lockScreenRequireAuth = it)) }
+                            )
+                            SettingsDivider()
+                            SettingsToggleRow(
+                                title = if (bn) "লক স্ক্রিনে নোটিফিকেশন মেসেজ গোপন রাখুন" else "Hide Notification Content on Lock Screen",
+                                subtitle = if (bn) "আনলক না করা পর্যন্ত মেসেজের ভেতরের লেখা লুকানো থাকবে" else "Protect private messages on Lock Screen",
+                                checked = config.hideLockNotificationContent,
+                                onCheckedChange = { onUpdateConfig(config.copy(hideLockNotificationContent = it)) }
+                            )
+                        }
+
+                        // Depth Clock & Style
+                        SettingsGroupCard {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column {
+                                        Text(if (bn) "3D ডেপ্থ ওয়ালপেপার এফেক্ট" else "3D Depth Wallpaper Effect", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        Text(if (bn) "ঘড়ির ওপর ফোরগ্রাউন্ড সিলুয়েট লেয়ার" else "iOS Depth silhouette over clock", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+                                    }
+                                    Switch(checked = config.depthEffectEnabled, onCheckedChange = { onUpdateConfig(config.copy(depthEffectEnabled = it)) })
                                 }
-                                Button(
-                                    onClick = {
-                                        optimized = true
-                                        Toast.makeText(context, if (bn) "BharatOS অপ্টিমাইজড!" else "BharatOS Optimized!", Toast.LENGTH_SHORT).show()
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF30D158)),
-                                    shape = RoundedCornerShape(14.dp)
-                                ) {
-                                    Text(if (bn) "অপ্টিমাইজ" else "Optimize", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(DepthScene.entries) { scene ->
+                                        val active = config.depthScene == scene
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (active) Saffron else Color.White.copy(alpha = 0.1f))
+                                                .clickable { onUpdateConfig(config.copy(depthScene = scene)) }
+                                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                        ) {
+                                            Text(scene.label, color = if (active) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    LockClockStyle.entries.forEach { st ->
+                                        val active = config.lockClockStyle == st
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (active) Color.White else Color.White.copy(alpha = 0.1f))
+                                                .clickable { onUpdateConfig(config.copy(lockClockStyle = st)) }
+                                                .padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(st.label.substringBefore(" "), color = if (active) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    LOCK_CLOCK_COLORS.forEachIndexed { idx, col ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(col)
+                                                .border(if (config.lockClockColorIndex == idx) 3.dp else 1.dp, if (config.lockClockColorIndex == idx) NothingRed else Color.White.copy(alpha = 0.3f), CircleShape)
+                                                .clickable { onUpdateConfig(config.copy(lockClockColorIndex = idx)) }
+                                        )
+                                    }
                                 }
                             }
-                            DeviceCareBar(if (bn) "ব্যাটারি (${String.format("%.1f°C", metrics.batteryTempC)})" else "Battery (${String.format("%.1f°C", metrics.batteryTempC)})", "${metrics.batteryPct}%", metrics.batteryPct / 100f, Color(0xFF30D158))
-                            DeviceCareBar("RAM (Memory)", String.format("%.1f / %.1f GB", metrics.ramUsedGb, metrics.ramTotalGb), (metrics.ramUsedGb / metrics.ramTotalGb).coerceIn(0.1f, 1f), Color(0xFF0A84FF))
-                            DeviceCareBar(if (bn) "ইন্টারনাল স্টোরেজ" else "Internal Storage", String.format("%.1f / %.0f GB", metrics.storageUsedGb, metrics.storageTotalGb), (metrics.storageUsedGb / metrics.storageTotalGb).coerceIn(0.05f, 1f), Saffron)
                         }
-                        SettingsDivider()
-                        SettingsRowItem(Icons.Rounded.BatteryStd, Color(0xFF30D158), if (bn) "বিস্তারিত ব্যাটারি ব্যবহার" else "Detailed Battery Usage", if (bn) "অ্যাপ অনুযায়ী ব্যাটারি রিপোর্ট" else "Per-app battery consumption") {
-                            DeviceSystemHelper.openBatterySettings(context)
+
+                        // Fingerprint Animation + Owner Signature + Live Previews
+                        SettingsGroupCard {
+                            Column(modifier = Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(if (bn) "ইন-ডিসপ্লে ফিঙ্গারপ্রিন্ট অ্যানিমেশন" else "In-Display Fingerprint Animation", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
+                                var testPulse by remember { mutableStateOf(false) }
+                                InDisplayFingerprintSensor(style = config.fingerprintStyle, active = testPulse) { testPulse = !testPulse }
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(FingerprintStyle.entries) { fp ->
+                                        val active = config.fingerprintStyle == fp
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (active) NothingRed else Color.White.copy(alpha = 0.1f))
+                                                .clickable { onUpdateConfig(config.copy(fingerprintStyle = fp)) }
+                                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                        ) {
+                                            Text(fp.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                        }
+                                    }
+                                }
+
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                                Text(if (bn) "লক স্ক্রিনে আপনার নাম বা মেসেজ (Owner Info)" else "Lock Screen Signature / Owner Info", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.fillMaxWidth())
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(
+                                        value = ownerDraft,
+                                        onValueChange = { if (it.length <= 40) ownerDraft = it },
+                                        placeholder = { Text(if (bn) "যেমন: শুভ্র • BharatOS" else "e.g. Subha • BharatOS", color = Color.White.copy(alpha = 0.4f), fontSize = 12.sp) },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    Button(
+                                        onClick = {
+                                            onUpdateConfig(config.copy(lockScreenOwnerInfo = ownerDraft.trim()))
+                                            Toast.makeText(context, "✓ Saved", Toast.LENGTH_SHORT).show()
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color.White),
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        Text(if (bn) "সেভ" else "Save", color = Color.Black, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Button(
+                                        onClick = { onDismiss(); onPreviewLockScreen() },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color.White),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(if (bn) "🔒 লক স্ক্রিন দেখুন" else "🔒 Lock Preview", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Button(
+                                        onClick = { onDismiss(); onPreviewAodSleep() },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B)),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(if (bn) "🌙 স্লিপ/AOD টেস্ট" else "🌙 Test Sleep/AOD", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            }
 
-            SettingsPage.SYSTEM_UPDATE -> {
-                OtaSystemUpdatePage(
-                    bn = bn,
-                    config = config,
-                    onUpdateConfig = onUpdateConfig,
-                    onBack = { currentPage = SettingsPage.ROOT }
-                )
-            }
-
-            SettingsPage.ABOUT_PHONE -> {
-                AboutBharatOSPage(
-                    bn = bn,
-                    metrics = metrics,
-                    onOpenSystemUpdate = { currentPage = SettingsPage.SYSTEM_UPDATE },
-                    onBack = { currentPage = SettingsPage.ROOT }
-                )
-            }
-        }
-        }
-    }
-}
-
-@Composable
-private fun PersonalizationStudioPage(
-    bn: Boolean,
-    config: LauncherConfig,
-    weather: WeatherSnapshot,
-    onUpdateConfig: (LauncherConfig) -> Unit,
-    onPreviewLockScreen: () -> Unit,
-    onPreviewCharging: () -> Unit,
-    onBack: () -> Unit
-) {
-    SubSettingsScaffold(if (bn) "পার্সোনালাইজেশন স্টুডিও" else "Personalization Studio", onBack) {
-        // 1. Live Weather & Weather Wallpaper Card
-        SettingsGroupCard {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text(if (bn) "লাইভ ওয়েদার ওয়ালপেপার" else "Live Weather Wallpaper", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text("${if (bn) weather.city.nameBn else weather.city.nameEn} • ${weather.tempC}°C (${if (bn) weather.labelBn else weather.labelEn})", color = Color(0xFF38BDF8), fontSize = 12.sp)
-                    }
-                    Switch(
-                        checked = config.wallpaperStyle == WallpaperStyle.WEATHER_LIVE,
-                        onCheckedChange = {
-                            onUpdateConfig(config.copy(wallpaperStyle = if (it) WallpaperStyle.WEATHER_LIVE else WallpaperStyle.TIRANGA))
+                // 5. DISPLAY, 120Hz & EYE COMFORT
+                SettingsPage.DISPLAY_EYE -> {
+                    var bright by remember(brightnessFraction) { mutableFloatStateOf(brightnessFraction) }
+                    SubSettingsScaffold(if (bn) "ডিসপ্লে, 120Hz ও আই কমফোর্ট" else "Display & Eye Comfort", { currentPage = SettingsPage.ROOT }) {
+                        SettingsGroupCard {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(if (bn) "স্ক্রিন ব্রাইটনেস" else "Screen Brightness", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                    Text("${(bright * 100).toInt()}%", color = Color(0xFFFF9F0A), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                                }
+                                Slider(value = bright, onValueChange = { bright = it; onBrightnessChange(it) }, valueRange = 0.08f..1f)
+                            }
+                            SettingsDivider()
+                            SettingsToggleRow(
+                                title = if (bn) "আই কমফোর্ট / নাইট শিল্ড (Eye Comfort)" else "Eye Comfort Shield (Night Shift)",
+                                subtitle = if (bn) "চোখের সুরক্ষায় নীল আলো কমিয়ে উষ্ণ রঙ চালু করবে" else "Warm amber blue-light filter for eye protection",
+                                checked = config.eyeComfortEnabled,
+                                onCheckedChange = { onUpdateConfig(config.copy(eyeComfortEnabled = it)) }
+                            )
+                            if (config.eyeComfortEnabled) {
+                                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                    Text(if (bn) "উষ্ণতার মাত্রা (Warmth): ${(config.eyeComfortIntensity * 100).toInt()}%" else "Warmth Intensity: ${(config.eyeComfortIntensity * 100).toInt()}%", color = Saffron, fontSize = 12.sp)
+                                    Slider(
+                                        value = config.eyeComfortIntensity,
+                                        onValueChange = { onUpdateConfig(config.copy(eyeComfortIntensity = it)) },
+                                        valueRange = 0.10f..0.55f
+                                    )
+                                }
+                            }
+                            SettingsDivider()
+                            SettingsToggleRow(
+                                title = if (bn) "120Hz আলট্রা-স্মুথ রিফ্রেশ রেট" else "120Hz High Refresh Rate",
+                                subtitle = if (bn) "ফোনের সর্বোচ্চ 90Hz/120Hz/144Hz ফ্লুইড অ্যানিমেশন চালু রাখবে" else "Run BharatOS animations at maximum display refresh rate",
+                                checked = config.highRefreshRate120Hz,
+                                onCheckedChange = { onUpdateConfig(config.copy(highRefreshRate120Hz = it)) }
+                            )
+                            SettingsDivider()
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(if (bn) "অটো স্ক্রিন স্লিপ টাইমআউট" else "Auto Screen Sleep Timeout", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                val timeouts = listOf(15 to "15s", 30 to "30s", 60 to "1m", 120 to "2m", 300 to "5m", 0 to (if (bn) "কখনোই না" else "Never"))
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(timeouts) { (sec, lbl) ->
+                                        val active = config.screenTimeoutSeconds == sec
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (active) Saffron else Color.White.copy(alpha = 0.1f))
+                                                .clickable { onUpdateConfig(config.copy(screenTimeoutSeconds = sec)) }
+                                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                                        ) {
+                                            Text(lbl, color = if (active) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
                         }
+
+                        SettingsGroupCard {
+                            SettingsRowItem(Icons.Rounded.Wallpaper, Saffron, if (bn) "ওয়ালপেপার স্টোর খুলুন (২৮৮+)" else "Open 288+ Wallpaper Store", WallpaperEngine.displayName(config.wallpaperId, bn)) {
+                                onOpenWallpaperGallery()
+                            }
+                            SettingsDivider()
+                            SettingsRowItem(Icons.Rounded.DisplaySettings, Color(0xFF0A84FF), if (bn) "সিস্টেম ফন্ট ও ডিসপ্লে স্কেল" else "System Font & Display Size", if (bn) "ফোনের হার্ডওয়্যার ডিসপ্লে সেটিংস" else "Hardware display options") {
+                                DeviceSystemHelper.openDisplaySettings(context)
+                            }
+                        }
+                    }
+                }
+
+                // 6. SOUND, VIBRATION & DND
+                SettingsPage.SOUND_VIBRATION -> {
+                    var mediaVol by remember { mutableFloatStateOf(DeviceSystemHelper.getStreamVolumeFraction(context, AudioManager.STREAM_MUSIC)) }
+                    var ringVol by remember { mutableFloatStateOf(DeviceSystemHelper.getStreamVolumeFraction(context, AudioManager.STREAM_RING)) }
+                    var notifVol by remember { mutableFloatStateOf(DeviceSystemHelper.getStreamVolumeFraction(context, AudioManager.STREAM_NOTIFICATION)) }
+                    var alarmVol by remember { mutableFloatStateOf(DeviceSystemHelper.getStreamVolumeFraction(context, AudioManager.STREAM_ALARM)) }
+                    var ringerMode by remember { mutableIntStateOf(DeviceSystemHelper.getRingerMode(context)) }
+
+                    SubSettingsScaffold(if (bn) "সাউন্ড, ভাইব্রেশন ও DND" else "Sound, Vibration & DND", { currentPage = SettingsPage.ROOT }) {
+                        // 1-Tap Sound Profile Switcher
+                        SettingsGroupCard {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(if (bn) "সাউন্ড মোড" else "Sound Profile", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    listOf(
+                                        Triple(AudioManager.RINGER_MODE_NORMAL, Icons.AutoMirrored.Rounded.VolumeUp, if (bn) "রিং" else "Ring"),
+                                        Triple(AudioManager.RINGER_MODE_VIBRATE, Icons.Rounded.Vibration, if (bn) "ভাইব্রেট" else "Vibrate"),
+                                        Triple(AudioManager.RINGER_MODE_SILENT, Icons.Rounded.VolumeOff, if (bn) "সাইলেন্ট" else "Silent")
+                                    ).forEach { (mode, ic, lbl) ->
+                                        val active = ringerMode == mode
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(if (active) Saffron else Color.White.copy(alpha = 0.1f))
+                                                .clickable {
+                                                    DeviceSystemHelper.setRingerModeDirect(context, mode)
+                                                    ringerMode = DeviceSystemHelper.getRingerMode(context)
+                                                }
+                                                .padding(vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(ic, null, tint = if (active) Color.Black else Color.White, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(lbl, color = if (active) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Multi-Stream Volume Sliders
+                        SettingsGroupCard {
+                            VolumeSliderBlock(if (bn) "মিডিয়া ও গান ভলিউম" else "Media & Music", mediaVol, Color(0xFF30D158)) {
+                                mediaVol = it; onVolumeChange(it)
+                            }
+                            SettingsDivider()
+                            VolumeSliderBlock(if (bn) "কল রিংটোন ভলিউম" else "Ringtone Volume", ringVol, Color(0xFF0A84FF)) {
+                                ringVol = it; DeviceSystemHelper.setStreamVolumeFraction(context, AudioManager.STREAM_RING, it)
+                            }
+                            SettingsDivider()
+                            VolumeSliderBlock(if (bn) "নোটিফিকেশন ভলিউম" else "Notification Volume", notifVol, Saffron) {
+                                notifVol = it; DeviceSystemHelper.setStreamVolumeFraction(context, AudioManager.STREAM_NOTIFICATION, it)
+                            }
+                            SettingsDivider()
+                            VolumeSliderBlock(if (bn) "অ্যালার্ম ভলিউম" else "Alarm Volume", alarmVol, Color(0xFFFF375F)) {
+                                alarmVol = it; DeviceSystemHelper.setStreamVolumeFraction(context, AudioManager.STREAM_ALARM, it)
+                            }
+                        }
+
+                        SettingsGroupCard {
+                            SettingsToggleRow(
+                                title = if (bn) "টাচ হ্যাপটিক ভাইব্রেশন" else "System Touch Haptics",
+                                subtitle = if (bn) "জেসচার ও বাটনে মৃদু ভাইব্রেশন ফিডব্যাক" else "Tactile vibration feedback on gestures & controls",
+                                checked = config.hapticFeedbackEnabled,
+                                onCheckedChange = { onUpdateConfig(config.copy(hapticFeedbackEnabled = it)) }
+                            )
+                            SettingsDivider()
+                            SettingsRowItem(Icons.Rounded.DoNotDisturbOn, Color(0xFF8B5CF6), if (bn) "ডু নট ডিস্টার্ব (DND) পারমিশন" else "Do Not Disturb Access", if (bn) "সরাসরি সাইলেন্ট মোড নিয়ন্ত্রণের অনুমতি" else "Allow BharatOS direct silent/DND control") {
+                                DeviceSystemHelper.openDndPolicySettings(context)
+                            }
+                            SettingsDivider()
+                            SettingsRowItem(Icons.Rounded.LibraryMusic, Color(0xFFFF375F), if (bn) "রিংটোন ও নোটিফিকেশন টোন" else "Phone Ringtone & Sounds", if (bn) "সিম রিংটোন ও অ্যালার্ম টোন নির্বাচন করুন" else "Change call ringtone & notification sound") {
+                                DeviceSystemHelper.openSoundSettings(context)
+                            }
+                        }
+                    }
+                }
+
+                // 7. NOTIFICATIONS & CONTROL CENTER
+                SettingsPage.NOTIFICATIONS_CC -> {
+                    val listenerEnabled = remember { LiveMediaAndNotifBus.isListenerEnabled(context) }
+                    SubSettingsScaffold(if (bn) "নোটিফিকেশন ও কন্ট্রোল সেন্টার" else "Notifications & Control Center", { currentPage = SettingsPage.ROOT }) {
+                        SettingsGroupCard {
+                            SettingsRowItem(
+                                icon = Icons.Rounded.NotificationsActive,
+                                iconBg = if (listenerEnabled) Color(0xFF30D158) else Saffron,
+                                title = if (bn) "লাইভ নোটিফিকেশন ও মিউজিক অ্যাক্সেস" else "Live Notifications & Media Access",
+                                subtitle = if (listenerEnabled) (if (bn) "সক্রিয় আছে ✓ (নোটিফিকেশন সেন্টার ও গান যুক্ত)" else "Active ✓") else (if (bn) "ট্যাপ করে BharatOS-কে Allow দিন" else "Tap to grant Notification Listener access")
+                            ) {
+                                LiveMediaAndNotifBus.openListenerSettings(context)
+                            }
+                            SettingsDivider()
+                            SettingsToggleRow(
+                                title = if (bn) "লক স্ক্রিনে মেসেজ প্রাইভেসি" else "Hide Lock Screen Message Content",
+                                subtitle = if (bn) "লক অবস্থায় নোটিফিকেশনের গোপন লেখা লুকিয়ে রাখবে" else "Mask message text until fingerprint unlock",
+                                checked = config.hideLockNotificationContent,
+                                onCheckedChange = { onUpdateConfig(config.copy(hideLockNotificationContent = it)) }
+                            )
+                        }
+
+                        // iOS Control Center Customizer
+                        SettingsGroupCard {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(if (bn) "iOS কন্ট্রোল সেন্টার স্টাইল ও বাটন" else "iOS Control Center Customizer", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    listOf("Frosted", "Crystal", "Tiranga").forEachIndexed { idx, label ->
+                                        val active = config.ccGlassStyle == idx
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (active) Color.White else Color.White.copy(alpha = 0.1f))
+                                                .clickable { onUpdateConfig(config.copy(ccGlassStyle = idx)) }
+                                                .padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(label, color = if (active) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (bn) "মিডিয়া প্লেয়ার কার্ড" else "Now Playing Media Card", color = Color.White, fontSize = 13.sp)
+                                    Switch(checked = config.ccShowMedia, onCheckedChange = { onUpdateConfig(config.copy(ccShowMedia = it)) })
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (bn) "ব্রাইটনেস ও ভলিউম স্লাইডার" else "Brightness & Volume Sliders", color = Color.White, fontSize = 13.sp)
+                                    Switch(checked = config.ccShowSliders, onCheckedChange = { onUpdateConfig(config.copy(ccShowSliders = it)) })
+                                }
+                                Text(if (bn) "শর্টকাট বোতাম (${config.ccShortcutIds.size}/12):" else "Shortcut Toggles (${config.ccShortcutIds.size}/12):", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                                ControlShortcut.entries.chunked(3).forEach { row ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                        row.forEach { sc ->
+                                            val enabled = sc.id in config.ccShortcutIds
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(if (enabled) Color(0xFF0A84FF) else Color.White.copy(alpha = 0.1f))
+                                                    .clickable {
+                                                        val next = if (enabled) {
+                                                            if (config.ccShortcutIds.size > 1) config.ccShortcutIds - sc.id else config.ccShortcutIds
+                                                        } else config.ccShortcutIds + sc.id
+                                                        onUpdateConfig(config.copy(ccShortcutIds = next))
+                                                    }
+                                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = (if (enabled) "✓ " else "+ ") + (if (bn) sc.labelBn else sc.labelEn),
+                                                    color = Color.White,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 8. SECURITY, PRIVACY & APP LOCK
+                SettingsPage.SECURITY_PRIVACY -> {
+                    SecurityAndMediaPage(
+                        bn = bn,
+                        config = config,
+                        allApps = allApps,
+                        onUpdateConfig = onUpdateConfig,
+                        onOpenHiddenSpace = {
+                            onDismiss()
+                            onOpenHiddenSpace()
+                        },
+                        onBack = { currentPage = SettingsPage.ROOT }
                     )
                 }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(IndianCity.entries) { city ->
-                        val active = config.city == city
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (active) Color(0xFF0A84FF) else Color.White.copy(alpha = 0.1f))
-                                .clickable { onUpdateConfig(config.copy(city = city)) }
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
-                        ) {
-                            Text(if (bn) city.nameBn else city.nameEn, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-            }
-        }
 
-        // 2. Depth Wallpaper & Lock Clock Customizer (iOS Depth Style)
-        SettingsGroupCard {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text(if (bn) "ডেপ্থ ওয়ালপেপার কাস্টমাইজ" else "Depth Wallpaper Effect", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text(if (bn) "ঘড়ির ওপর 3D ডেপ্থ ফোরগ্রাউন্ড সিলুয়েট" else "3D foreground depth silhouette over lock clock", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
-                    }
-                    Switch(checked = config.depthEffectEnabled, onCheckedChange = { onUpdateConfig(config.copy(depthEffectEnabled = it)) })
-                }
-
-                Text(if (bn) "ডেপ্থ সিন নির্বাচন করুন" else "Depth Foreground Scene", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(DepthScene.entries) { scene ->
-                        val active = config.depthScene == scene
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (active) Saffron else Color.White.copy(alpha = 0.1f))
-                                .clickable { onUpdateConfig(config.copy(depthScene = scene)) }
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
-                        ) {
-                            Text(scene.label, color = if (active) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-
-                Text(if (bn) "লক স্ক্রিন ঘড়ির ফন্ট ও রঙ" else "Lock Clock Font & Color", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    LockClockStyle.entries.forEach { st ->
-                        val active = config.lockClockStyle == st
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (active) Color.White else Color.White.copy(alpha = 0.1f))
-                                .clickable { onUpdateConfig(config.copy(lockClockStyle = st)) }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(st.label.substringBefore(" "), color = if (active) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LOCK_CLOCK_COLORS.forEachIndexed { idx, col ->
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(col)
-                                .border(if (config.lockClockColorIndex == idx) 3.dp else 1.dp, if (config.lockClockColorIndex == idx) NothingRed else Color.White.copy(alpha = 0.3f), CircleShape)
-                                .clickable { onUpdateConfig(config.copy(lockClockColorIndex = idx)) }
-                        )
-                    }
-                }
-
-                Button(
-                    onClick = onPreviewLockScreen,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (bn) "🔒 ডেপ্থ লক স্ক্রিন প্রিভিউ দেখুন" else "🔒 Preview Depth Lock Screen", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        // 3. Fingerprint Animation Selector + Live Pad Preview
-        SettingsGroupCard {
-            Column(modifier = Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(if (bn) "ফিঙ্গারপ্রিন্ট অ্যানিমেশন" else "In-Display Fingerprint Animation", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
-                var testPulse by remember { mutableStateOf(false) }
-                InDisplayFingerprintSensor(style = config.fingerprintStyle, active = testPulse) {
-                    testPulse = !testPulse
-                }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(FingerprintStyle.entries) { fp ->
-                        val active = config.fingerprintStyle == fp
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (active) NothingRed else Color.White.copy(alpha = 0.1f))
-                                .clickable { onUpdateConfig(config.copy(fingerprintStyle = fp)) }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Text(fp.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Charging Animation Selector + Live Preview
-        SettingsGroupCard {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text(if (bn) "চার্জিং অ্যানিমেশন" else "Charging Animation", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text(if (bn) "চার্জার লাগালেই অটো-অ্যানিমেশন" else "Auto-play on charger plug-in", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
-                    }
-                    Switch(checked = config.showChargingAnimOnPlug, onCheckedChange = { onUpdateConfig(config.copy(showChargingAnimOnPlug = it)) })
-                }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(ChargingStyle.entries) { cs ->
-                        val active = config.chargingStyle == cs
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (active) IndiaGreen else Color.White.copy(alpha = 0.1f))
-                                .clickable { onUpdateConfig(config.copy(chargingStyle = cs)) }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Text(cs.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-                Button(
-                    onClick = onPreviewCharging,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF30D158)),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (bn) "⚡ চার্জিং অ্যানিমেশন প্রিভিউ দেখুন" else "⚡ Preview Charging Animation", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        // 5. iOS Control Center Customizer Card
-        SettingsGroupCard {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(if (bn) "iOS কন্ট্রোল সেন্টার কাস্টমাইজ" else "Customize iOS Control Center", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf("Frosted", "Crystal", "Tiranga").forEachIndexed { idx, label ->
-                        val active = config.ccGlassStyle == idx
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (active) Color.White else Color.White.copy(alpha = 0.1f))
-                                .clickable { onUpdateConfig(config.copy(ccGlassStyle = idx)) }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(label, color = if (active) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (bn) "মিডিয়া প্লেয়ার কার্ড" else "Now Playing Card", color = Color.White, fontSize = 13.sp)
-                    Switch(checked = config.ccShowMedia, onCheckedChange = { onUpdateConfig(config.copy(ccShowMedia = it)) })
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (bn) "ব্রাইটনেস ও ভলিউম স্লাইডার" else "Brightness & Volume Sliders", color = Color.White, fontSize = 13.sp)
-                    Switch(checked = config.ccShowSliders, onCheckedChange = { onUpdateConfig(config.copy(ccShowSliders = it)) })
-                }
-                Text(if (bn) "শর্টকাট বোতাম বেছে নিন (${config.ccShortcutIds.size}/12):" else "Select Shortcut Buttons (${config.ccShortcutIds.size}/12):", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
-                ControlShortcut.entries.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        row.forEach { sc ->
-                            val enabled = sc.id in config.ccShortcutIds
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (enabled) Color(0xFF0A84FF) else Color.White.copy(alpha = 0.1f))
-                                    .clickable {
-                                        val next = if (enabled) {
-                                            if (config.ccShortcutIds.size > 1) config.ccShortcutIds - sc.id else config.ccShortcutIds
-                                        } else {
-                                            config.ccShortcutIds + sc.id
-                                        }
-                                        onUpdateConfig(config.copy(ccShortcutIds = next))
+                // 9. BATTERY, CHARGING & DEVICE CARE
+                SettingsPage.DEVICE_CARE -> {
+                    var optimized by remember { mutableStateOf(false) }
+                    SubSettingsScaffold(if (bn) "ব্যাটারি, চার্জিং ও ডিভাইস কেয়ার" else "Battery, Charging & Care", { currentPage = SettingsPage.ROOT }) {
+                        SettingsGroupCard {
+                            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column {
+                                        Text(if (optimized) "100/100 • Boosted ✓" else "97/100 • Healthy", color = Color(0xFF30D158), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                        Text(if (bn) "র‍্যাম ও ব্যাকগ্রাউন্ড ক্যাশ অপ্টিমাইজার" else "RAM & System Cache Optimizer", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                                     }
-                                    .padding(vertical = 8.dp, horizontal = 4.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
+                                    Button(
+                                        onClick = {
+                                            System.gc()
+                                            optimized = true
+                                            DeviceSystemHelper.vibrateHaptic(context, 22L)
+                                            Toast.makeText(context, if (bn) "✓ BharatOS RAM ও সিস্টেম বুস্ট সম্পন্ন!" else "✓ BharatOS RAM Boosted!", Toast.LENGTH_SHORT).show()
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF30D158)),
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        Text(if (bn) "বুস্ট করুন" else "Boost Now", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                DeviceCareBar(if (bn) "ব্যাটারি (${String.format("%.1f°C", metrics.batteryTempC)}${if (metrics.isCharging) " • চার্জ হচ্ছে ⚡" else ""})" else "Battery (${String.format("%.1f°C", metrics.batteryTempC)})", "${metrics.batteryPct}%", metrics.batteryPct / 100f, Color(0xFF30D158))
+                                DeviceCareBar("RAM (Memory)", String.format("%.1f / %.1f GB", metrics.ramUsedGb, metrics.ramTotalGb), (metrics.ramUsedGb / metrics.ramTotalGb).coerceIn(0.1f, 1f), Color(0xFF0A84FF))
+                                DeviceCareBar(if (bn) "ইন্টারনাল স্টোরেজ" else "Internal Storage", String.format("%.1f / %.0f GB", metrics.storageUsedGb, metrics.storageTotalGb), (metrics.storageUsedGb / metrics.storageTotalGb).coerceIn(0.05f, 1f), Saffron)
+                            }
+                        }
+
+                        // Super-Fast Charging Animation Card
+                        SettingsGroupCard {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column {
+                                        Text(if (bn) "টার্বো চার্জিং অ্যানিমেশন" else "Turbo Charging Animation", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        Text(if (bn) "চার্জার লাগালেই অটো-অ্যানিমেশন দেখাবে" else "Play animation on charger plug-in", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+                                    }
+                                    Switch(checked = config.showChargingAnimOnPlug, onCheckedChange = { onUpdateConfig(config.copy(showChargingAnimOnPlug = it)) })
+                                }
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(ChargingStyle.entries) { cs ->
+                                        val active = config.chargingStyle == cs
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (active) IndiaGreen else Color.White.copy(alpha = 0.1f))
+                                                .clickable { onUpdateConfig(config.copy(chargingStyle = cs)) }
+                                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                        ) {
+                                            Text(cs.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                        }
+                                    }
+                                }
+                                Button(
+                                    onClick = { onDismiss(); onPreviewCharging() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF30D158)),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(if (bn) "⚡ চার্জিং অ্যানিমেশন প্রিভিউ" else "⚡ Preview Charging Animation", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        SettingsGroupCard {
+                            SettingsRowItem(Icons.Rounded.EnergySavingsLeaf, Color(0xFF22C55E), if (bn) "ব্যাটারি সেভার মোড" else "Battery Saver Mode", if (bn) "ব্যাটারি ব্যাকআপ বাড়াতে পাওয়ার সেভার" else "Extend battery life") {
+                                DeviceSystemHelper.openBatterySaverSettings(context)
+                            }
+                            SettingsDivider()
+                            SettingsRowItem(Icons.Rounded.BatteryStd, Color(0xFF30D158), if (bn) "বিস্তারিত ব্যাটারি রিপোর্ট" else "Detailed Battery Usage", if (bn) "কোন অ্যাপ কত ব্যাটারি খরচ করছে" else "Per-app battery stats") {
+                                DeviceSystemHelper.openBatterySettings(context)
+                            }
+                            SettingsDivider()
+                            SettingsRowItem(Icons.Rounded.Folder, Saffron, if (bn) "স্টোরেজ ও ফাইল ম্যানেজার" else "Storage Manager", if (bn) "ফ্রি স্পেস ও বড় ফাইল পরিচালনা করুন" else "Manage storage space") {
+                                DeviceSystemHelper.openStorageSettings(context)
+                            }
+                        }
+                    }
+                }
+
+                // 10. IN-OS APPS MANAGER
+                SettingsPage.APPS_MANAGER -> {
+                    var appQuery by remember { mutableStateOf("") }
+                    val shownApps = remember(allApps, appQuery) {
+                        val q = appQuery.trim().lowercase()
+                        if (q.isEmpty()) allApps else allApps.filter { it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
+                    }
+                    SubSettingsScaffold(if (bn) "অ্যাপ ম্যানেজার (${allApps.size})" else "Apps Manager (${allApps.size})", { currentPage = SettingsPage.ROOT }) {
+                        SettingsGroupCard {
+                            SettingsRowItem(Icons.Rounded.Home, IndiaGreen, if (bn) "ডিফল্ট হোম OS সেটিংস" else "Default Home OS App", if (bn) "BharatOS ডিফল্ট হিসেবে সেট করুন" else "Keep BharatOS as default Home") {
+                                DeviceSystemHelper.openHomeLauncherSettings(context)
+                            }
+                            SettingsDivider()
+                            SettingsRowItem(Icons.Rounded.AppSettingsAlt, Color(0xFF5E5CE6), if (bn) "সিস্টেম পারমিশন ও ডিফল্ট অ্যাপস" else "System App Permissions & Defaults", if (bn) "ব্রাউজার, ফোন ও পারমিশন কন্ট্রোল" else "Manage default browser, phone & permissions") {
+                                DeviceSystemHelper.openAppsSettings(context)
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = appQuery,
+                            onValueChange = { appQuery = it },
+                            placeholder = { Text(if (bn) "ইনস্টল করা অ্যাপ খুঁজুন..." else "Search installed apps...", color = Color.White.copy(alpha = 0.45f), fontSize = 12.sp) },
+                            leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Color.White.copy(alpha = 0.6f)) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedContainerColor = SettingsCard,
+                                unfocusedContainerColor = SettingsCard
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        SettingsGroupCard {
+                            shownApps.take(60).forEachIndexed { idx, app ->
+                                if (idx > 0) SettingsDivider()
+                                val isLocked = app.packageName in config.lockedPackages
+                                val isHidden = app.packageName in config.hiddenPackages
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { AppRepository.openAppInfo(context, app.packageName) }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(app.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(app.packageName, color = Color.White.copy(alpha = 0.45f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    IconButton(onClick = {
+                                        val next = if (isLocked) config.lockedPackages - app.packageName else config.lockedPackages + app.packageName
+                                        onUpdateConfig(config.copy(lockedPackages = next))
+                                    }) {
+                                        Icon(
+                                            if (isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                            contentDescription = "Lock",
+                                            tint = if (isLocked) Saffron else Color.White.copy(alpha = 0.4f),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    IconButton(onClick = {
+                                        val next = if (isHidden) config.hiddenPackages - app.packageName else config.hiddenPackages + app.packageName
+                                        onUpdateConfig(config.copy(hiddenPackages = next))
+                                    }) {
+                                        Icon(
+                                            if (isHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                            contentDescription = "Hide",
+                                            tint = if (isHidden) Color(0xFFA855F7) else Color.White.copy(alpha = 0.4f),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    if (app.packageName != "com.android.settings") {
+                                        IconButton(onClick = { AppRepository.requestUninstall(context, app.packageName) }) {
+                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Uninstall", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 11. MODES, ROUTINES & FOCUS
+                SettingsPage.MODES_WELLBEING -> {
+                    var noteDraft by remember(config.quickNote) { mutableStateOf(config.quickNote) }
+                    SubSettingsScaffold(if (bn) "মোডস, ফোকাস ও ওয়েলবিয়িং" else "Modes, Routines & Focus", { currentPage = SettingsPage.ROOT }) {
+                        SettingsGroupCard {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(if (bn) "One UI মোডস ও ফোকাস প্রোফাইল" else "One UI Modes & Routines", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    RoutineMode.entries.forEach { mode ->
+                                        val active = config.routineMode == mode
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (active) Saffron else Color.White.copy(alpha = 0.1f))
+                                                .clickable {
+                                                    onUpdateConfig(
+                                                        config.copy(
+                                                            routineMode = mode,
+                                                            eyeComfortEnabled = if (mode == RoutineMode.SLEEP) true else config.eyeComfortEnabled
+                                                        )
+                                                    )
+                                                }
+                                                .padding(vertical = 10.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(mode.label, color = if (active) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
                                 Text(
-                                    text = (if (enabled) "✓ " else "+ ") + (if (bn) sc.labelBn else sc.labelEn),
-                                    color = Color.White,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1
+                                    text = if (bn) "টিপ: Sleep মোড চালু করলে অটোমেটিক আই কমফোর্ট ওয়ার্ম শিল্ড অন হবে।" else "Tip: Sleep mode automatically activates Eye Comfort warm filter.",
+                                    color = Color.White.copy(alpha = 0.55f),
+                                    fontSize = 11.sp
                                 )
                             }
                         }
+
+                        SettingsGroupCard {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(if (bn) "হোম উইজেট কুইক নোট" else "Home Smart Widget Note", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                OutlinedTextField(
+                                    value = noteDraft,
+                                    onValueChange = { noteDraft = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                Button(
+                                    onClick = {
+                                        onUpdateConfig(config.copy(quickNote = noteDraft))
+                                        Toast.makeText(context, "✓ Saved", Toast.LENGTH_SHORT).show()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color.White),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Text(if (bn) "নোট সেভ করুন" else "Save Quick Note", color = Color.Black, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                     }
+                }
+
+                // 12. SYSTEM, LANGUAGE, TIME & RESET
+                SettingsPage.SYSTEM_GENERAL -> {
+                    var confirmReset by remember { mutableStateOf(false) }
+                    SubSettingsScaffold(if (bn) "সিস্টেম, ভাষা, সময় ও রিসেট" else "System, Language & Time", { currentPage = SettingsPage.ROOT }) {
+                        SettingsGroupCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(if (bn) "সিস্টেম ভাষা (System Language)" else "System Language", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                    Text(if (bn) "বর্তমান ভাষা: বাংলা" else "Current: English", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+                                }
+                                Button(
+                                    onClick = { onUpdateConfig(config.copy(language = if (bn) "en" else "bn")) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Saffron),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text(if (bn) "Switch to English" else "বাংলা চালু করুন", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            SettingsDivider()
+                            SettingsToggleRow(
+                                title = if (bn) "২৪-ঘণ্টার ঘড়ি ফরম্যাট (24-Hour Clock)" else "24-Hour Clock Format",
+                                subtitle = if (bn) "বন্ধ করলে ১২-ঘণ্টা (AM/PM) ঘড়ি দেখাবে" else "Turn off for 12-hour clock",
+                                checked = config.use24HourClock,
+                                onCheckedChange = { onUpdateConfig(config.copy(use24HourClock = it)) }
+                            )
+                            SettingsDivider()
+                            SettingsRowItem(Icons.Rounded.Schedule, Color(0xFF0A84FF), if (bn) "তারিখ ও টাইম জোন" else "Date & Time Zone", if (bn) "সিস্টেম সময় ও অটো টাইমজোন" else "Automatic date & time zone") {
+                                DeviceSystemHelper.openDateSettings(context)
+                            }
+                        }
+
+                        SettingsGroupCard {
+                            SettingsRowItem(Icons.Rounded.AccessibilityNew, Color(0xFF10B981), if (bn) "অ্যাক্সেসিবিলিটি সার্ভিস" else "Accessibility Services", if (bn) "ডাবল-ট্যাপ হার্ডওয়্যার লক ও অ্যাসিস্ট্যান্স" else "Manage accessibility features") {
+                                BharatLockAccessibilityService.openAccessibilitySettings(context)
+                            }
+                            SettingsDivider()
+                            SettingsRowItem(Icons.Rounded.Code, Color(0xFF6366F1), if (bn) "ডেভেলপার অপশনস (Developer Options)" else "Developer Options", if (bn) "USB ডিবাগিং ও অ্যানিমেশন স্কেল" else "USB debugging & hardware acceleration") {
+                                DeviceSystemHelper.openDeveloperSettings(context)
+                            }
+                            SettingsDivider()
+                            SettingsRowItem(Icons.Rounded.RestartAlt, Color(0xFFEF4444), if (bn) "BharatOS ডিফল্ট সেটিংস রিসেট" else "Reset BharatOS Preferences", if (bn) "সব কাস্টমাইজেশন তিরঙ্গা ডিফল্টে ফিরিয়ে আনুন" else "Restore default Tiranga Edition configuration") {
+                                confirmReset = true
+                            }
+                        }
+                    }
+
+                    if (confirmReset) {
+                        AlertDialog(
+                            onDismissRequest = { confirmReset = false },
+                            containerColor = Color(0xFF141822),
+                            title = { Text(if (bn) "ডিফল্ট সেটিংসে রিসেট করবেন?" else "Reset BharatOS Settings?", color = Color.White, fontWeight = FontWeight.Bold) },
+                            text = { Text(if (bn) "আপনার কোনো অ্যাপ বা ছবি ডিলিট হবে না, শুধু BharatOS-এর সেটিংস তিরঙ্গা ডিফল্টে ফিরে যাবে।" else "No apps or files will be deleted; BharatOS settings will reset to Tiranga defaults.", color = Color.White.copy(alpha = 0.78f)) },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    onUpdateConfig(LauncherConfig(language = config.language))
+                                    confirmReset = false
+                                    Toast.makeText(context, if (bn) "✓ রিসেট সম্পন্ন!" else "✓ Reset complete!", Toast.LENGTH_SHORT).show()
+                                }) {
+                                    Text(if (bn) "রিসেট করুন" else "Reset", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { confirmReset = false }) {
+                                    Text(if (bn) "বাতিল" else "Cancel", color = Color.White)
+                                }
+                            }
+                        )
+                    }
+                }
+
+                // 13. SILENT IN-OS SYSTEM UPDATE (OTA)
+                SettingsPage.SYSTEM_UPDATE -> {
+                    OtaSystemUpdatePage(
+                        bn = bn,
+                        onBack = { currentPage = SettingsPage.ROOT }
+                    )
+                }
+
+                // 14. ABOUT PHONE (TIRANGA UI)
+                SettingsPage.ABOUT_PHONE -> {
+                    AboutBharatOSPage(
+                        bn = bn,
+                        metrics = metrics,
+                        onOpenSystemUpdate = { currentPage = SettingsPage.SYSTEM_UPDATE },
+                        onBack = { currentPage = SettingsPage.ROOT }
+                    )
                 }
             }
         }
@@ -816,40 +1448,34 @@ private fun PersonalizationStudioPage(
 private fun SecurityAndMediaPage(
     bn: Boolean,
     config: LauncherConfig,
+    allApps: List<InstalledApp>,
     onUpdateConfig: (LauncherConfig) -> Unit,
     onOpenHiddenSpace: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val listenerEnabled = remember { LiveMediaAndNotifBus.isListenerEnabled(context) }
     var pinDraft by remember(config.appLockPin) { mutableStateOf(config.appLockPin) }
+    var appFilter by remember { mutableStateOf("") }
 
-    SubSettingsScaffold(if (bn) "অ্যাপ লক, হাইড ও মিডিয়া" else "App Lock, Hidden Space & Media", onBack) {
-        // Live Music & Notification Listener Access Card
-        SettingsGroupCard {
-            SettingsRowItem(
-                icon = Icons.Rounded.MusicNote,
-                iconBg = if (listenerEnabled) Color(0xFF30D158) else Saffron,
-                title = if (bn) "লাইভ মিউজিক ও নোটিফিকেশন লিসেনার" else "Live Music & Notification Listener",
-                subtitle = if (listenerEnabled) {
-                    if (bn) "সক্রিয় আছে ✓ (Dynamic Island ও Control Center যুক্ত)" else "Active ✓ (Dynamic Island & Control Center synced)"
-                } else {
-                    if (bn) "Spotify/YouTube গান দেখতে এখানে ট্যাপ করে Allow দিন" else "Tap to allow live song title & album art"
-                }
-            ) {
-                LiveMediaAndNotifBus.openListenerSettings(context)
-            }
-        }
-
+    SubSettingsScaffold(if (bn) "সিকিউরিটি, প্রাইভেসি ও অ্যাপ লক" else "Security, Privacy & App Lock", onBack) {
         // Hidden Space Vault Card
         SettingsGroupCard {
             SettingsRowItem(
                 icon = Icons.Rounded.VisibilityOff,
                 iconBg = Color(0xFF5E5CE6),
                 title = if (bn) "হাইডেন স্পেস ভল্ট খুলুন (${config.hiddenPackages.size})" else "Open Hidden Space Vault (${config.hiddenPackages.size})",
-                subtitle = if (bn) "লুকানো অ্যাপগুলো দেখতে পিন বা ফিঙ্গারপ্রিন্ট দিন" else "Protected by PIN or Fingerprint"
+                subtitle = if (bn) "লুকানো অ্যাপগুলো পিন বা ফিঙ্গারপ্রিন্ট দিয়ে খুলুন" else "Protected by PIN or Fingerprint"
             ) {
                 onOpenHiddenSpace()
+            }
+            SettingsDivider()
+            SettingsRowItem(
+                icon = Icons.Rounded.PrivacyTip,
+                iconBg = Color(0xFF14B8A6),
+                title = if (bn) "প্রাইভেসি ও সিকিউরিটি ড্যাশবোর্ড" else "Privacy & Device Security",
+                subtitle = if (bn) "ক্যামেরা, মাইক্রোফোন ও লোকেশন পারমিশন কন্ট্রোল" else "Manage camera, mic & device security"
+            ) {
+                DeviceSystemHelper.openPrivacySettings(context)
             }
         }
 
@@ -858,13 +1484,13 @@ private fun SecurityAndMediaPage(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(if (bn) "ফিঙ্গারপ্রিন্ট দিয়ে অ্যাপ আনলক" else "Biometric Fingerprint Unlock", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text(if (bn) "লক করা অ্যাপ খুলতে ফিঙ্গারপ্রিন্ট ব্যবহার করুন" else "Use device fingerprint for locked apps", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+                        Text(if (bn) "বায়োমেট্রিক ফিঙ্গারপ্রিন্ট আনলক" else "Biometric Fingerprint Unlock", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(if (bn) "লক স্ক্রিন ও অ্যাপ লকে ফিঙ্গারপ্রিন্ট ব্যবহার করুন" else "Use enrolled fingerprint for locked apps & Vault", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
                     }
                     Switch(checked = config.useBiometricLock, onCheckedChange = { onUpdateConfig(config.copy(useBiometricLock = it)) })
                 }
-                SettingsDivider()
-                Text(if (bn) "৪-সংখ্যার অ্যাপ লক পিন পরিবর্তন করুন" else "Change 4-Digit App Lock PIN", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                Text(if (bn) "৪-সংখ্যার সিস্টেম ও অ্যাপ লক পিন পরিবর্তন করুন" else "Change 4-Digit System & App Lock PIN", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = pinDraft,
@@ -878,7 +1504,7 @@ private fun SecurityAndMediaPage(
                         onClick = {
                             if (pinDraft.length == 4) {
                                 onUpdateConfig(config.copy(appLockPin = pinDraft))
-                                Toast.makeText(context, if (bn) "নতুন পিন সেভ হয়েছে ✓" else "PIN Saved ✓", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, if (bn) "✓ নতুন পিন সেভ হয়েছে" else "✓ PIN Saved", Toast.LENGTH_SHORT).show()
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White),
@@ -887,11 +1513,52 @@ private fun SecurityAndMediaPage(
                         Text(if (bn) "সেভ" else "Save", color = Color.Black, fontWeight = FontWeight.Bold)
                     }
                 }
-                Text(
-                    text = if (bn) "হোমে যেকোনো অ্যাপে লং-প্রেস করে Lock বা Hide করতে পারবেন।" else "Tip: Long-press any app on Home to Lock or Hide it.",
-                    color = Color.White.copy(alpha = 0.55f),
-                    fontSize = 11.sp
-                )
+            }
+        }
+
+        // Quick App Lock Toggle List right inside Security Settings
+        Text(
+            text = if (bn) "সরাসরি অ্যাপ লক বা হাইড করুন:" else "Quick App Lock & Hide:",
+            color = Color.White.copy(alpha = 0.75f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold
+        )
+        OutlinedTextField(
+            value = appFilter,
+            onValueChange = { appFilter = it },
+            placeholder = { Text(if (bn) "অ্যাপের নাম লিখুন..." else "Filter apps...", color = Color.White.copy(alpha = 0.45f), fontSize = 12.sp) },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                focusedContainerColor = SettingsCard,
+                unfocusedContainerColor = SettingsCard
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+        val filteredApps = remember(allApps, appFilter) {
+            val q = appFilter.trim().lowercase()
+            if (q.isEmpty()) allApps.take(30) else allApps.filter { it.label.lowercase().contains(q) }.take(40)
+        }
+        SettingsGroupCard {
+            filteredApps.forEachIndexed { idx, app ->
+                if (idx > 0) SettingsDivider()
+                val locked = app.packageName in config.lockedPackages
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(app.label, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Switch(
+                        checked = locked,
+                        onCheckedChange = { wantLock ->
+                            val next = if (wantLock) config.lockedPackages + app.packageName else config.lockedPackages - app.packageName
+                            onUpdateConfig(config.copy(lockedPackages = next))
+                        }
+                    )
+                }
             }
         }
     }
@@ -900,19 +1567,18 @@ private fun SecurityAndMediaPage(
 @Composable
 private fun OtaSystemUpdatePage(
     bn: Boolean,
-    config: LauncherConfig,
-    onUpdateConfig: (LauncherConfig) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val installState by OtaUpdateManager.installState.collectAsState()
     var checking by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableFloatStateOf(0f) }
     var releaseInfo by remember { mutableStateOf<OtaReleaseInfo?>(null) }
     var statusMsg by remember {
         mutableStateOf(
-            if (bn) "BharatOS ${OtaUpdateManager.currentVersionName(context)} ইনস্টল আছে।"
+            if (bn) "BharatOS ${OtaUpdateManager.currentVersionName(context)} সক্রিয় আছে।"
             else "Running BharatOS ${OtaUpdateManager.currentVersionName(context)}."
         )
     }
@@ -936,7 +1602,7 @@ private fun OtaSystemUpdatePage(
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace
             )
-            Text(text = statusMsg, color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp, textAlign = TextAlign.Center)
+            Text(text = statusMsg, color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp, textAlign = TextAlign.Center)
 
             if (downloading) {
                 LinearProgressIndicator(
@@ -944,21 +1610,60 @@ private fun OtaSystemUpdatePage(
                     modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
                     color = Color(0xFF34D399)
                 )
-                Text("${(downloadProgress * 100).toInt()}%", color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                Text(
+                    text = if (bn) "BharatOS সিস্টেম প্যাকেজ ডাউনলোড হচ্ছে: ${(downloadProgress * 100).toInt()}%" else "Downloading OTA package: ${(downloadProgress * 100).toInt()}%",
+                    color = Color.White,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp
+                )
+            }
+
+            when (val st = installState) {
+                is OtaInstallState.Committing -> {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(color = Saffron, strokeWidth = 2.5.dp, modifier = Modifier.size(20.dp))
+                        Text(
+                            text = if (bn) "BharatOS ব্যাকগ্রাউন্ডে সাইলেন্ট আপডেট ইনস্টল করছে..." else "Installing BharatOS silently in background...",
+                            color = Saffron,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                is OtaInstallState.NeedsUnknownSourceGrant -> {
+                    Button(
+                        onClick = { OtaUpdateManager.openInstallPermissionSettings(context) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Saffron),
+                        shape = RoundedCornerShape(50.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (bn) "১ বার অটো-আপডেট পারমিশন চালু করুন" else "Grant 1-Time Silent Update Permission",
+                            color = Color.Black,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+                is OtaInstallState.Error -> {
+                    Text(st.message, color = Color(0xFFF87171), fontSize = 11.sp, textAlign = TextAlign.Center)
+                }
+                else -> {}
             }
 
             Button(
                 onClick = {
                     if (checking || downloading) return@Button
                     checking = true
-                    statusMsg = if (bn) "নতুন BharatOS আপডেট খোঁজা হচ্ছে..." else "Checking for BharatOS updates..."
+                    OtaUpdateManager.updateInstallState(OtaInstallState.Idle)
+                    statusMsg = if (bn) "নতুন BharatOS সিস্টেম আপডেট খোঁজা হচ্ছে..." else "Checking for BharatOS system updates..."
                     scope.launch {
                         val res = OtaUpdateManager.checkForUpdate(context, DEFAULT_OTA_MANIFEST_URL)
                         checking = false
                         res.onSuccess { info ->
                             releaseInfo = info
                             statusMsg = if (info.isUpdateAvailable) {
-                                if (bn) "নতুন আপডেট পাওয়া গেছে: ${info.versionName}!" else "New Update Available: ${info.versionName}!"
+                                if (bn) "নতুন সিস্টেম আপডেট পাওয়া গেছে: ${info.versionName}!" else "New System Update Available: ${info.versionName}!"
                             } else {
                                 if (bn) "✓ আপনার BharatOS সর্বশেষ সংস্করণে আপ-টু-ডেট আছে।" else "✓ Your BharatOS is up to date."
                             }
@@ -983,14 +1688,18 @@ private fun OtaSystemUpdatePage(
                 Text(info.changelog, color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp, textAlign = TextAlign.Center)
                 Button(
                     onClick = {
+                        if (!OtaUpdateManager.canSilentInstallPackages(context)) {
+                            OtaUpdateManager.updateInstallState(OtaInstallState.NeedsUnknownSourceGrant)
+                            return@Button
+                        }
                         downloading = true
                         downloadProgress = 0f
                         scope.launch {
                             val dl = OtaUpdateManager.downloadUpdateApk(context, info.apkUrl) { p -> downloadProgress = p }
                             downloading = false
                             dl.onSuccess { file ->
-                                statusMsg = if (bn) "ডাউনলোড সম্পূর্ণ! আপডেট ইনস্টল হচ্ছে..." else "Download complete! Installing update..."
-                                OtaUpdateManager.launchApkInstaller(context, file)
+                                statusMsg = if (bn) "ডাউনলোড সম্পূর্ণ! BharatOS সাইলেন্ট সিস্টেম আপডেট প্রয়োগ করছে..." else "Download complete! Applying silent BharatOS system update..."
+                                OtaUpdateManager.installSilentOta(context, file)
                             }.onFailure { err ->
                                 statusMsg = "Download error: ${err.message}"
                             }
@@ -1000,7 +1709,11 @@ private fun OtaSystemUpdatePage(
                     shape = RoundedCornerShape(50.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
-                    Text(if (bn) "ডাউনলোড ও ইনস্টল করুন (${info.versionName})" else "Download & Install (${info.versionName})", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (bn) "সিস্টেম আপডেট ইনস্টল করুন (${info.versionName})" else "Install System Update (${info.versionName})",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
@@ -1014,6 +1727,7 @@ private fun AboutBharatOSPage(
     onOpenSystemUpdate: () -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     var tapCount by remember { mutableIntStateOf(0) }
     var showEasterEgg by remember { mutableStateOf(false) }
 
@@ -1057,9 +1771,9 @@ private fun AboutBharatOSPage(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            SpecGridCard(if (bn) "ইউআই ভার্সন" else "UI Version", "BharatOS 2.0", Saffron, Modifier.weight(1f))
+            SpecGridCard(if (bn) "ইউআই ভার্সন" else "UI Version", "BharatOS 2.6", Saffron, Modifier.weight(1f))
             SpecGridCard(
-                if (bn) "অ্যান্ড্রয়েড ভার্সন" else "Android Base",
+                if (bn) "অ্যান্ড্রয়েড ভার্সন" else "Android Base",
                 "Android 17",
                 Color(0xFF30D158),
                 Modifier.weight(1f).clickable {
@@ -1079,17 +1793,17 @@ private fun AboutBharatOSPage(
             SettingsDivider()
             SpecRow(if (bn) "অপারেটিং সিস্টেম" else "Operating System", "BharatOS 2.0 • Tiranga Edition")
             SettingsDivider()
-            SpecRow(if (bn) "সিস্টেম ইউআই" else "System UI", "BharatOS Tiranga UI 2.0")
+            SpecRow(if (bn) "বিল্ড নম্বর" else "Build Number", "${OtaUpdateManager.currentVersionName(context)} (${OtaUpdateManager.currentVersionCode(context)})")
             SettingsDivider()
-            SpecRow(if (bn) "অ্যান্ড্রয়েড কোর" else "Android Version", "Android 17 (API 37)")
+            SpecRow(if (bn) "অ্যান্ড্রয়েড কোর" else "Android Version", "Android 17 (API 37)")
             SettingsDivider()
-            SpecRow(if (bn) "প্রসেসর / হার্ডওয়্যার" else "Processor / SoC", metrics.hardwareName.uppercase())
+            SpecRow(if (bn) "প্রসেসর / হার্ডওয়্যার" else "Processor / SoC", metrics.hardwareName.uppercase())
+            SettingsDivider()
+            SpecRow(if (bn) "ওয়ালপেপার ইঞ্জিন" else "Wallpaper Engine", "${WallpaperEngine.catalog.size}+ Procedural HD")
             SettingsDivider()
             SpecRow(if (bn) "সিকিউরিটি প্যাচ" else "Security Patch", "December 2026")
             SettingsDivider()
             SpecRow(if (bn) "কার্নেল ভার্সন" else "Kernel Version", metrics.kernelVersion)
-            SettingsDivider()
-            SpecRow(if (bn) "আর্কিটেকচার" else "UI Architecture", "iOS × One UI × Nothing")
         }
     }
 
@@ -1101,15 +1815,15 @@ private fun AboutBharatOSPage(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     TirangaMiniEmblem(size = 64.dp)
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text("BharatOS 2.0 × Android 17", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("BharatOS 2.6 × Android 17", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 }
             },
             text = {
                 Text(
                     text = if (bn) {
-                        "ভারত ওএস ২.০ (তিরঙ্গা এডিশন)\niOS কন্ট্রোল সেন্টার, ডেপ্থ ওয়ালপেপার, ফিঙ্গারপ্রিন্ট ও চার্জিং অ্যানিমেশন, ফোল্ডার, অ্যাপ লক এবং OTA সিস্টেম আপডেট।"
+                        "ভারত ওএস ২.০ (তিরঙ্গা এডিশন)\n২৮৮+ HD ওয়ালপেপার, ডাবল-ট্যাপ লক ও ওয়েক, iOS কন্ট্রোল সেন্টার, ডেপ্থ লক স্ক্রিন, ফিঙ্গারপ্রিন্ট ও সাইলেন্ট OTA আপডেট।"
                     } else {
-                        "BharatOS 2.0 (Tiranga Edition)\niOS Control Center, Depth Wallpaper, Fingerprint & Charging Animations, Folders, App Lock & OTA Updates."
+                        "BharatOS 2.0 (Tiranga Edition)\n288+ HD Wallpapers, Double-Tap Lock & Wake, iOS Control Center, Depth Lock Screen & Silent OTA Updates."
                     },
                     color = Color.White.copy(alpha = 0.8f),
                     fontSize = 13.sp,
@@ -1122,6 +1836,40 @@ private fun AboutBharatOSPage(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = Color.White.copy(alpha = 0.56f), fontSize = 11.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun VolumeSliderBlock(label: String, value: Float, accent: Color, onChange: (Float) -> Unit) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text("${(value * 100).toInt()}%", color = accent, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+        }
+        Slider(value = value, onValueChange = onChange)
     }
 }
 
@@ -1159,7 +1907,7 @@ fun TirangaFlagHeroCard(modifier: Modifier = Modifier) {
                 .background(Color.Black.copy(alpha = 0.48f))
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
-            Text("v2.0 • A17", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+            Text("v2.6 • A17", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
         }
     }
 }
@@ -1247,7 +1995,7 @@ private fun SettingsRowItem(icon: ImageVector, iconBg: Color, title: String, sub
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp, maxLines = 1)
+            Text(subtitle, color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))
     }
