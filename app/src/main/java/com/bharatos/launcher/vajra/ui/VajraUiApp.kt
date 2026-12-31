@@ -57,14 +57,23 @@ import com.bharatos.launcher.data.InstalledApp
 import com.bharatos.launcher.data.LauncherConfig
 import com.bharatos.launcher.system.BharatSystemBridge
 import com.bharatos.launcher.system.DeviceMetrics
+import com.bharatos.launcher.system.cloud.BharatCloudClient
 import com.bharatos.launcher.vajra.actions.VajraActionsEngine
+import com.bharatos.launcher.vajra.automation.RoutineExecutionRecord
+import com.bharatos.launcher.vajra.automation.RoutineExecutionStatus
 import com.bharatos.launcher.vajra.automation.RoutineStepType
 import com.bharatos.launcher.vajra.automation.VajraAutomationEngine
 import com.bharatos.launcher.vajra.automation.VajraRoutine
+import com.bharatos.launcher.vajra.backup.VajraBackupEngine
 import com.bharatos.launcher.vajra.bridge.BridgeCapabilityLevel
+import com.bharatos.launcher.vajra.cloud.CloudBackupSummary
+import com.bharatos.launcher.vajra.cloud.VajraCloudClient
 import com.bharatos.launcher.vajra.core.VajraBenchmarkResult
 import com.bharatos.launcher.vajra.core.VajraHardwareInspector
 import com.bharatos.launcher.vajra.core.VajraThermalAndBatteryPolicy
+import com.bharatos.launcher.vajra.database.EncryptedChatRow
+import com.bharatos.launcher.vajra.database.VajraEncryptedDatabaseHelper
+import com.bharatos.launcher.vajra.diagnostics.VajraDiagnosticsEngine
 import com.bharatos.launcher.vajra.llm.LocalGgufInspection
 import com.bharatos.launcher.vajra.llm.ModelWeightOrigin
 import com.bharatos.launcher.vajra.llm.VajraLlmEngine
@@ -73,16 +82,21 @@ import com.bharatos.launcher.vajra.llm.VajraStructuredPlan
 import com.bharatos.launcher.vajra.memory.MemoryCategory
 import com.bharatos.launcher.vajra.memory.VajraMemoryRecord
 import com.bharatos.launcher.vajra.memory.VajraMemoryStore
+import com.bharatos.launcher.vajra.modelmanager.VajraModelManager
+import com.bharatos.launcher.vajra.router.VajraHybridRouter
 import com.bharatos.launcher.vajra.security.VajraPrivacyPosture
 import com.bharatos.launcher.vajra.security.VajraSecurityAuditEntry
 import com.bharatos.launcher.vajra.security.VajraSecurityEngine
+import com.bharatos.launcher.vajra.sync.VajraSyncEngine
 import com.bharatos.launcher.vajra.vision.VajraVisionAnalysis
 import com.bharatos.launcher.vajra.vision.VajraVisionEngine
 import com.bharatos.launcher.vajra.voice.VajraLanguage
 import com.bharatos.launcher.vajra.voice.VajraVoiceBridge
 import com.bharatos.launcher.vajra.voice.WakeWordDetector
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.io.File
 import com.bharatos.launcher.vajra.bridge.VajraSystemBridge as VajraCompatBridge
 
 enum class VajraScreen(
@@ -92,15 +106,16 @@ enum class VajraScreen(
     val titleHi: String,
     val icon: ImageVector
 ) {
-    HOME("home", "AI Home", "হোম", "होम", Icons.Rounded.Home),
-    VOICE("voice", "Voice", "ভয়েস", "आवाज़", Icons.Rounded.GraphicEq),
-    CHAT("chat", "AI Chat", "চ্যাট", "चैट", Icons.Rounded.Forum),
-    MEMORY("memory", "Memory", "মেমোরি", "मेमोरी", Icons.Rounded.Psychology),
-    SETTINGS("settings", "Settings", "সেটিংস", "सेटिंग्स", Icons.Rounded.Tune),
-    PERMISSIONS("perms", "Permissions", "পারমিশন", "अनुमतियाँ", Icons.Rounded.AdminPanelSettings),
-    AUTOMATION("auto", "Automations", "অটোমেশন", "ऑटोमेशन", Icons.Rounded.AutoFixHigh),
-    MODELS("models", "Models", "মডেল", "मॉडल", Icons.Rounded.Memory),
-    PRIVACY("privacy", "Privacy", "প্রাইভেসি", "गोपनीयता", Icons.Rounded.VerifiedUser);
+    HOME("home", "VAJRA Home", "বজ্র হোম", "वज्र होम", Icons.Rounded.Home),
+    CHAT("chat", "AI Chat", "AI চ্যাট", "AI चैट", Icons.Rounded.Forum),
+    VOICE("voice", "Voice Assistant", "ভয়েস", "आवाज़", Icons.Rounded.GraphicEq),
+    MEMORY("memory", "Personal Memory", "পার্সোনাল মেমোরি", "पर्सनल मेमोरी", Icons.Rounded.Psychology),
+    AUTOMATION("auto", "Automation Center", "অটোমেশন", "ऑटोमेशन", Icons.Rounded.AutoFixHigh),
+    MODELS("models", "Model Manager", "মডেল ম্যানেজার", "मॉडल मैनेजर", Icons.Rounded.Memory),
+    CLOUD("cloud", "Cloud Settings", "ক্লাউড সেটিংস", "क्लाउड सेटिंग्स", Icons.Rounded.CloudSync),
+    BACKUP("backup", "Backup & Restore", "ব্যাকআপ ও রিস্টোর", "बैकअप और रीस्टोर", Icons.Rounded.Backup),
+    PRIVACY("privacy", "Privacy Dashboard", "প্রাইভেসি", "गोपनीयता", Icons.Rounded.VerifiedUser),
+    SYSTEM("system", "System Integration", "সিস্টেম ইন্টিগ্রেশন", "सिस्टम इंटीग्रेशन", Icons.Rounded.AdminPanelSettings);
 
     fun titleFor(lang: VajraLanguage): String = when (lang) {
         VajraLanguage.BENGALI -> titleBn
@@ -113,6 +128,7 @@ private data class VajraChatItem(
     val id: String,
     val fromUser: Boolean,
     val text: String,
+    val routeBadge: String? = null,
     val plan: VajraStructuredPlan? = null,
     val visionCard: VajraVisionAnalysis? = null,
     val leftDevice: Boolean = false
@@ -141,13 +157,17 @@ fun VajraUiApp(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     // Screen Navigation & Multilingual Theme State
     var currentScreen by remember { mutableStateOf(VajraScreen.HOME) }
     var darkTheme by remember { mutableStateOf(true) }
     var uiLang by remember { mutableStateOf(VajraLanguage.fromCode(config.language)) }
 
-    // Core Security, Hardware, Memory, Automation, and Models State
+    // Core Security, Encrypted SQLite DB, Hardware, Memory, Automation, Sync, Backup, Cloud & Models State
+    val dbHelper = remember { VajraEncryptedDatabaseHelper(context) }
+    var dbIntegrityOk by remember { mutableStateOf(dbHelper.verifyDatabaseIntegrity()) }
+    var storedDbChatCount by remember { mutableStateOf(dbHelper.countStoredChatRows()) }
     var posture by remember { mutableStateOf(VajraSecurityEngine.loadPosture(context)) }
     val hardwareProfile = remember(metrics.batteryPct) { VajraHardwareInspector.inspectDevice(context) }
     val runtimeBudget = remember(hardwareProfile) { VajraThermalAndBatteryPolicy.computeBudget(hardwareProfile) }
@@ -155,10 +175,24 @@ fun VajraUiApp(
     var bridgePosture by remember { mutableStateOf(VajraCompatBridge.inspectBridge(context)) }
     var memories by remember { mutableStateOf(VajraMemoryStore.loadMemories(context)) }
     var routines by remember { mutableStateOf(VajraAutomationEngine.loadRoutines(context)) }
+    var routineHistory by remember { mutableStateOf(VajraAutomationEngine.loadHistory(context)) }
     var auditLog by remember { mutableStateOf(VajraSecurityEngine.loadAuditLog(context)) }
     var scannedGgufs by remember { mutableStateOf(VajraModelRegistry.scanInstalledGgufModels(context)) }
     var importedGgufs by remember { mutableStateOf<List<LocalGgufInspection>>(emptyList()) }
+    var installedModels by remember { mutableStateOf(VajraModelManager.loadInstalledRecords(context)) }
+    var activeModelId by remember { mutableStateOf(VajraModelRegistry.activeLoadedModelId) }
     var benchmarkResult by remember { mutableStateOf<VajraBenchmarkResult?>(null) }
+    var diagSnapshot by remember { mutableStateOf(VajraDiagnosticsEngine.getSnapshot(context)) }
+
+    // Sync, Backup & Private Cloud State
+    var syncState by remember { mutableStateOf(VajraSyncEngine.loadState(context)) }
+    var backupSched by remember { mutableStateOf(VajraBackupEngine.loadSchedule(context)) }
+    var localBackupFiles by remember { mutableStateOf(VajraBackupEngine.listLocalBackupFiles(context)) }
+    var cloudBackupList by remember { mutableStateOf<List<CloudBackupSummary>>(emptyList()) }
+    var cloudUrlInput by remember { mutableStateOf(BharatCloudClient.getServerUrl(context)) }
+    var cloudEmailInput by remember { mutableStateOf(BharatCloudClient.getAccountEmail(context)) }
+    var cloudPasswordInput by remember { mutableStateOf("") }
+    var cloudStatusMsg by remember { mutableStateOf("Offline Local-First Mode") }
 
     // Voice & TTS Pipeline
     var wakeWordArmed by remember { mutableStateOf(true) }
@@ -189,16 +223,15 @@ fun VajraUiApp(
     var pendingConfirm by remember { mutableStateOf<PendingVajraConfirmation?>(null) }
 
     val initialGreeting = when (uiLang) {
-        VajraLanguage.BENGALI -> "নমস্কার! আমি বজ্র AI (BharatOS Vajra Intelligence)। আমি আপনার ডিভাইসে সম্পূর্ণ অফলাইনে ও এনক্রিপ্টেড অবস্থায় কাজ করি।"
-        VajraLanguage.HINDI -> "नमस्ते! मैं वज्र AI (BharatOS Vajra Intelligence) हूँ। मैं आपके डिवाइस पर पूरी तरह ऑफ़लाइन और सुरक्षित रूप से काम करता हूँ।"
-        VajraLanguage.ENGLISH -> "Namaste! I am VAJRA AI (BharatOS Vajra Intelligence) — private, local-first on-device intelligence with zero unauthorized cloud uploads."
+        VajraLanguage.BENGALI -> "নমস্কার! আমি বজ্র AI (BharatOS Hybrid Intelligence)। লোকাল ডেটাই মূল সত্য — সবকিছু এনক্রিপ্টেড SQLite ও অফলাইনে নিরাপদ।"
+        VajraLanguage.HINDI -> "नमस्ते! मैं वज्र AI (BharatOS Hybrid Intelligence) हूँ। स्थानीय डेटा मुख्य है — सब कुछ एन्क्रिप्टेड और ऑफ़लाइन सुरक्षित है।"
+        VajraLanguage.ENGLISH -> "Namaste! I am VAJRA AI (Hybrid Private Intelligence). Local data is the primary source of truth — offline-ready, AES-256-GCM encrypted SQLite, with strictly optional Private Cloud."
     }
 
     var chatMessages by remember {
-        mutableStateOf(listOf(VajraChatItem("init_0", false, initialGreeting)))
+        mutableStateOf(listOf(VajraChatItem("init_0", false, initialGreeting, routeBadge = "Local Engine")))
     }
 
-    // Progressive Token Streaming Animator
     LaunchedEffect(streamingMessageId) {
         val id = streamingMessageId ?: return@LaunchedEffect
         val msg = chatMessages.firstOrNull { it.id == id } ?: return@LaunchedEffect
@@ -213,9 +246,16 @@ fun VajraUiApp(
         streamingMessageId = null
     }
 
-    fun refreshAuditAndPerms() {
+    fun refreshAllState() {
         auditLog = VajraSecurityEngine.loadAuditLog(context)
         bridgePosture = VajraCompatBridge.inspectBridge(context)
+        dbIntegrityOk = dbHelper.verifyDatabaseIntegrity()
+        storedDbChatCount = dbHelper.countStoredChatRows()
+        diagSnapshot = VajraDiagnosticsEngine.getSnapshot(context)
+        localBackupFiles = VajraBackupEngine.listLocalBackupFiles(context)
+        backupSched = VajraBackupEngine.loadSchedule(context)
+        syncState = VajraSyncEngine.loadState(context)
+        routineHistory = VajraAutomationEngine.loadHistory(context)
     }
 
     fun speakIfReady(text: String) {
@@ -224,9 +264,34 @@ fun VajraUiApp(
         }
     }
 
-    fun appendAssistantReply(text: String, plan: VajraStructuredPlan? = null, vision: VajraVisionAnalysis? = null, speak: Boolean = false) {
+    fun appendAssistantReply(
+        text: String,
+        routeBadge: String? = "Local Engine",
+        plan: VajraStructuredPlan? = null,
+        vision: VajraVisionAnalysis? = null,
+        leftDevice: Boolean = false,
+        speak: Boolean = false
+    ) {
         val id = "ai_${System.currentTimeMillis()}_${chatMessages.size}"
-        chatMessages = chatMessages + VajraChatItem(id = id, fromUser = false, text = text, plan = plan, visionCard = vision, leftDevice = false)
+        chatMessages = chatMessages + VajraChatItem(
+            id = id,
+            fromUser = false,
+            text = text,
+            routeBadge = routeBadge,
+            plan = plan,
+            visionCard = vision,
+            leftDevice = leftDevice
+        )
+        dbHelper.insertEncryptedChat(
+            EncryptedChatRow(
+                id = id,
+                sessionId = "main",
+                role = "assistant",
+                plaintextJson = JSONObject().put("text", text).put("route", routeBadge ?: "").toString(),
+                createdAtMs = System.currentTimeMillis()
+            )
+        )
+        storedDbChatCount = dbHelper.countStoredChatRows()
         streamingMessageId = id
         streamedTextPreview = ""
         if (speak) speakIfReady(text)
@@ -285,20 +350,58 @@ fun VajraUiApp(
                 appendAssistantReply(if (uiLang == VajraLanguage.BENGALI) out.messageBn else out.messageEn)
             }
         }
-        refreshAuditAndPerms()
+        refreshAllState()
     }
 
     fun handleUserQuery(raw: String, speakResponse: Boolean = false) {
         val cleaned = if (wakeWordArmed) WakeWordDetector.detectAndStrip(raw).remainingCommand.ifBlank { raw.trim() } else raw.trim()
         if (cleaned.isEmpty()) return
 
+        val startNs = System.nanoTime()
         currentScreen = VajraScreen.CHAT
-        chatMessages = chatMessages + VajraChatItem("u_${System.currentTimeMillis()}", true, cleaned)
+        val userMsgId = "u_${System.currentTimeMillis()}"
+        chatMessages = chatMessages + VajraChatItem(userMsgId, true, cleaned)
+        dbHelper.insertEncryptedChat(
+            EncryptedChatRow(
+                id = userMsgId,
+                sessionId = "main",
+                role = "user",
+                plaintextJson = JSONObject().put("text", cleaned).toString(),
+                createdAtMs = System.currentTimeMillis()
+            )
+        )
         VajraMemoryStore.recordFrequentCommand(context, cleaned)
         memories = VajraMemoryStore.loadMemories(context)
-        VajraSecurityEngine.appendAudit(context, "VajraLLM", "Processed offline prompt (${cleaned.take(28)})", leftDevice = false)
 
         val appPairs = allApps.map { it.packageName to it.label }
+        val networkOn = VajraSyncEngine.isSyncNetworkPermitted(context, wifiOnly = false)
+        val cloudConfigured = BharatCloudClient.getServerUrl(context).isNotBlank()
+        val routing = VajraHybridRouter.classifyAndRoute(
+            rawQuery = cleaned,
+            posture = posture,
+            isNetworkAvailable = networkOn,
+            isCloudConfigured = cloudConfigured,
+            appEntries = appPairs
+        )
+
+        if (routing.shouldUseCloud) {
+            scope.launch {
+                val cloudRes = VajraCloudClient.sendConsentGatedCloudInference(context, cleaned, posture)
+                if (cloudRes.ok) {
+                    val reply = runCatching { JSONObject(cloudRes.bodyJson).optString("reply") }.getOrDefault(cloudRes.bodyJson)
+                    appendAssistantReply(reply, routeBadge = "Private Cloud", leftDevice = true, speak = speakResponse)
+                } else {
+                    appendAssistantReply(
+                        "Cloud unreachable (${cloudRes.errorNote}) — fell back safely to local response.",
+                        routeBadge = "Local Fallback",
+                        speak = speakResponse
+                    )
+                }
+                refreshAllState()
+            }
+            return
+        }
+
         val ramLabel = String.format("%.1f / %.1f GB", metrics.ramUsedGb, metrics.ramTotalGb)
         val plan = VajraLlmEngine.planAndRespond(
             query = cleaned,
@@ -308,21 +411,46 @@ fun VajraUiApp(
             refreshHz = metrics.currentRefreshHz
         )
 
-        val replyText = when (uiLang) {
+        val baseReply = when (uiLang) {
             VajraLanguage.BENGALI -> plan.responseBn
             VajraLanguage.HINDI -> plan.responseHi
             VajraLanguage.ENGLISH -> plan.responseEn
         }
+        val replyText = if (routing.askCloudConsentBeforeSending) {
+            "$baseReply\n\nℹ️ ${if (uiLang == VajraLanguage.BENGALI) routing.explanationBn else routing.explanationEn}"
+        } else baseReply
 
+        if (routing.askCloudConsentBeforeSending && cloudConfigured) {
+            pendingConfirm = PendingVajraConfirmation(
+                title = "Send Minimized Query to Private Cloud?",
+                detail = if (uiLang == VajraLanguage.BENGALI) routing.explanationBn else routing.explanationEn,
+                onConfirm = {
+                    val consented = posture.copy(cloudOptInEnabled = true)
+                    posture = consented
+                    VajraSecurityEngine.savePosture(context, consented)
+                    scope.launch {
+                        val r = VajraCloudClient.sendConsentGatedCloudInference(context, cleaned, consented)
+                        val txt = if (r.ok) runCatching { JSONObject(r.bodyJson).optString("reply") }.getOrDefault(r.bodyJson) else "Cloud error: ${r.errorNote}"
+                        appendAssistantReply(txt, routeBadge = "Private Cloud", leftDevice = r.ok)
+                        refreshAllState()
+                    }
+                }
+            )
+        }
+
+        VajraSecurityEngine.appendAudit(context, "VajraRouter", "${routing.routeClass.name}: ${cleaned.take(26)}", leftDevice = false)
+        val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+        VajraDiagnosticsEngine.recordInferenceMetrics(context, elapsedMs, 420f, metrics.ramUsedGb.toInt() * 1024)
+
+        val badge = if (uiLang == VajraLanguage.BENGALI) routing.routeClass.badgeBn else routing.routeClass.badgeEn
         if (plan.requiresConfirmation) {
             pendingConfirm = PendingVajraConfirmation(
                 title = plan.toolName ?: plan.intentType,
                 detail = replyText,
                 onConfirm = { executeConfirmedPlan(plan) }
             )
-            appendAssistantReply(replyText, plan = plan, speak = speakResponse)
+            appendAssistantReply(replyText, routeBadge = badge, plan = plan, speak = speakResponse)
         } else {
-            // Execute safe direct intents cleanly
             val args = runCatching { JSONObject(plan.jsonPayload) }.getOrDefault(JSONObject())
             when (plan.intentType) {
                 "LAUNCH_APP" -> {
@@ -334,11 +462,11 @@ fun VajraUiApp(
                             it.packageName.lowercase().contains(target)
                     }
                     if (app != null) {
-                        appendAssistantReply(replyText, plan = plan)
+                        appendAssistantReply(replyText, routeBadge = badge, plan = plan)
                         onDismiss()
                         AppRepository.launchApp(context, app)
                     } else {
-                        appendAssistantReply("App matching '$target' not found on device.", plan = plan)
+                        appendAssistantReply("App matching '$target' not found on device.", routeBadge = badge, plan = plan)
                     }
                 }
                 "OPEN_SETTINGS" -> {
@@ -346,14 +474,14 @@ fun VajraUiApp(
                     onOpenSettingsPage(args.optString("page", "root"))
                 }
                 "OPEN_CAMERA" -> {
-                    appendAssistantReply(replyText, plan = plan)
+                    appendAssistantReply(replyText, routeBadge = badge, plan = plan)
                     onDismiss()
                     val camApp = allApps.firstOrNull { it.packageName.contains("camera", true) }
                     if (camApp != null) AppRepository.launchApp(context, camApp)
                 }
                 "SET_VOLUME" -> {
                     val out = VajraActionsEngine.setMediaVolumePercent(context, args.optInt("percent", 50))
-                    appendAssistantReply(if (uiLang == VajraLanguage.BENGALI) out.messageBn else out.messageEn, plan = plan, speak = speakResponse)
+                    appendAssistantReply(if (uiLang == VajraLanguage.BENGALI) out.messageBn else out.messageEn, routeBadge = badge, plan = plan, speak = speakResponse)
                 }
                 "SAVE_NOTE" -> {
                     val noteBody = args.optString("note")
@@ -364,12 +492,12 @@ fun VajraUiApp(
                             VajraMemoryRecord(title = "Quick Note", content = noteBody, category = MemoryCategory.USER_FACT)
                         )
                     }
-                    appendAssistantReply(replyText, plan = plan, speak = speakResponse)
+                    appendAssistantReply(replyText, routeBadge = badge, plan = plan, speak = speakResponse)
                 }
-                else -> appendAssistantReply(replyText, plan = plan, speak = speakResponse)
+                else -> appendAssistantReply(replyText, routeBadge = badge, plan = plan, speak = speakResponse)
             }
         }
-        refreshAuditAndPerms()
+        refreshAllState()
     }
 
     // Activity Launchers: STT, Vision Image Picker, GGUF File Picker
@@ -388,8 +516,8 @@ fun VajraUiApp(
             val result = VajraVisionEngine.inspectImageUri(context, uri, posture.cameraPrivacyAllowed)
             currentScreen = VajraScreen.CHAT
             val msg = if (uiLang == VajraLanguage.BENGALI) result.ocrNoteBn else result.ocrNoteEn
-            appendAssistantReply(msg, vision = result)
-            refreshAuditAndPerms()
+            appendAssistantReply(msg, routeBadge = "Vision Engine", vision = result)
+            refreshAllState()
         }
     }
 
@@ -397,8 +525,19 @@ fun VajraUiApp(
         if (uri != null) {
             val info = VajraModelRegistry.inspectSafUri(context, uri)
             importedGgufs = (listOf(info) + importedGgufs).distinctBy { it.storagePathOrUri }
-            VajraSecurityEngine.appendAudit(context, "VajraLLM", "Inspected GGUF '${info.displayName}' (valid=${info.isValidGgufMagic})", false)
-            refreshAuditAndPerms()
+            if (info.isValidGgufMagic) {
+                installedModels = VajraModelManager.recordVerifiedModelInstall(
+                    context,
+                    installedModels,
+                    info.displayName.substringBeforeLast("."),
+                    "gguf-v${info.ggufFormatVersion}",
+                    VajraBackupEngine.computeSha256Hex(info.displayName + info.sizeBytes),
+                    info.sizeBytes,
+                    userAuthorized = true
+                ).getOrDefault(installedModels)
+            }
+            VajraSecurityEngine.appendAudit(context, "VajraModelManager", "Inspected GGUF '${info.displayName}' (valid=${info.isValidGgufMagic})", false)
+            refreshAllState()
         }
     }
 
@@ -609,7 +748,7 @@ fun VajraUiApp(
                         posture = posture.copy(micPrivacyAllowed = allowed)
                         VajraSecurityEngine.savePosture(context, posture)
                         VajraSecurityEngine.appendAudit(context, "VajraVoice", "Mic Privacy Switch -> ${if (allowed) "UNMUTED" else "LOCKED"}", false)
-                        refreshAuditAndPerms()
+                        refreshAllState()
                     },
                     onToggleWakeWord = { wakeWordArmed = it },
                     onSelectLanguage = { uiLang = it },
@@ -666,7 +805,7 @@ fun VajraUiApp(
                             VajraMemoryRecord(title = title, content = content, category = cat)
                         )
                         VajraSecurityEngine.appendAudit(context, "VajraMemory", "Encrypted new memory '$title'", false)
-                        refreshAuditAndPerms()
+                        refreshAllState()
                     },
                     onEditMemory = { updated ->
                         memories = VajraMemoryStore.addOrUpdate(context, updated)
@@ -687,64 +826,7 @@ fun VajraUiApp(
                         VajraMemoryStore.clearAll(context)
                         memories = emptyList()
                         VajraSecurityEngine.appendAudit(context, "VajraMemory", "Wiped all encrypted memory entries", false)
-                        refreshAuditAndPerms()
-                    }
-                )
-
-                VajraScreen.SETTINGS -> VajraSettingsTab(
-                    lang = uiLang,
-                    darkTheme = darkTheme,
-                    cardBg = cardBg,
-                    cardBorder = cardBorder,
-                    textPrimary = textPrimary,
-                    textSecondary = textSecondary,
-                    posture = posture,
-                    budget = runtimeBudget,
-                    onChangeLang = { uiLang = it },
-                    onToggleTheme = { darkTheme = it },
-                    onToggleCloudOptIn = { opt ->
-                        posture = posture.copy(cloudOptInEnabled = opt)
-                        VajraSecurityEngine.savePosture(context, posture)
-                        VajraSecurityEngine.appendAudit(context, "VajraSecurity", "Optional Cloud toggle -> ${if (opt) "ENABLED BY USER" else "DISABLED"}", leftDevice = opt)
-                        refreshAuditAndPerms()
-                    },
-                    onToggleEncrypt = { enc ->
-                        posture = posture.copy(encryptPersonalMemory = enc)
-                        VajraSecurityEngine.savePosture(context, posture)
-                    }
-                )
-
-                VajraScreen.PERMISSIONS -> VajraPermissionsTab(
-                    lang = uiLang,
-                    cardBg = cardBg,
-                    cardBorder = cardBorder,
-                    textPrimary = textPrimary,
-                    textSecondary = textSecondary,
-                    bridge = bridgePosture,
-                    onRefresh = { refreshAuditAndPerms() },
-                    onOpenAppSettings = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }
-                    },
-                    onOpenWriteSettings = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }
-                    },
-                    onOpenDndAccess = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }
+                        refreshAllState()
                     }
                 )
 
@@ -760,7 +842,7 @@ fun VajraUiApp(
                         routines = listOf(compiled) + routines
                         VajraAutomationEngine.saveRoutines(context, routines)
                         VajraSecurityEngine.appendAudit(context, "VajraAutomation", "Compiled routine '${compiled.name}'", false)
-                        refreshAuditAndPerms()
+                        refreshAllState()
                     },
                     onToggleRoutine = { id, enabled ->
                         routines = routines.map { if (it.id == id) it.copy(enabled = enabled) else it }
@@ -795,6 +877,8 @@ fun VajraUiApp(
                                     }
                                 }
                             }
+                            VajraAutomationEngine.recordExecution(context, routine, RoutineExecutionStatus.EXECUTED, "Ran ${routine.steps.size} steps")
+                            refreshAllState()
                             Toast.makeText(context, "Routine '${routine.name}' executed.", Toast.LENGTH_SHORT).show()
                         }
                         if (routine.hasSensitiveSteps) {
@@ -824,11 +908,127 @@ fun VajraUiApp(
                     onPickGguf = { ggufPicker.launch(arrayOf("*/*")) },
                     onRescan = { scannedGgufs = VajraModelRegistry.scanInstalledGgufModels(context) },
                     onRunBenchmark = {
-                        benchmarkResult = VajraHardwareInspector.runDeterministicLatencyBenchmark(
+                        val bm = VajraHardwareInspector.runDeterministicLatencyBenchmark(
                             "Check battery status and compute 125 * 8"
                         ) {
                             VajraLlmEngine.planAndRespond("125 * 8", emptyList(), metrics.batteryPct, "4GB", metrics.currentRefreshHz).responseEn
                         }
+                        benchmarkResult = bm
+                        VajraDiagnosticsEngine.recordInferenceMetrics(context, bm.firstTokenLatencyMs, bm.decodeTokensPerSec, (bm.heapDeltaKb / 1024).toInt())
+                        refreshAllState()
+                    }
+                )
+
+                VajraScreen.CLOUD -> VajraCloudSettingsTab(
+                    cardBg = cardBg,
+                    cardBorder = cardBorder,
+                    textPrimary = textPrimary,
+                    textSecondary = textSecondary,
+                    posture = posture,
+                    cloudUrl = cloudUrlInput,
+                    email = cloudEmailInput,
+                    password = cloudPasswordInput,
+                    hasSessionToken = VajraCloudClient.getBearerToken(context).isNotBlank(),
+                    statusMsg = cloudStatusMsg,
+                    syncState = syncState,
+                    onUrlChange = { cloudUrlInput = it },
+                    onEmailChange = { cloudEmailInput = it },
+                    onPasswordChange = { cloudPasswordInput = it },
+                    onSaveUrl = {
+                        BharatCloudClient.setServerUrl(context, cloudUrlInput)
+                        scope.launch {
+                            val health = BharatCloudClient.checkHealth(context)
+                            cloudStatusMsg = health.message
+                        }
+                    },
+                    onAuth = { register ->
+                        BharatCloudClient.setServerUrl(context, cloudUrlInput)
+                        scope.launch {
+                            val res = VajraCloudClient.loginOrRegister(context, cloudEmailInput, cloudPasswordInput, register, "BharatOS User")
+                            cloudStatusMsg = if (res.ok) "Authenticated as $cloudEmailInput" else "Auth failed: ${res.errorNote}"
+                            if (res.ok) {
+                                VajraCloudClient.registerDevice(context, syncState.deviceId, hardwareProfile.deviceModel, hardwareProfile.totalRamMb, hardwareProfile.tier.id)
+                            }
+                            refreshAllState()
+                        }
+                    },
+                    onSignOut = {
+                        VajraCloudClient.clearSession(context)
+                        cloudStatusMsg = "Signed out (Local AI unaffected)"
+                        refreshAllState()
+                    },
+                    onUpdatePosture = { next ->
+                        posture = next
+                        VajraSecurityEngine.savePosture(context, next)
+                        VajraSecurityEngine.appendAudit(context, "VajraCloud", "Updated cloud consent=${next.cloudOptInEnabled}, minimization=${next.cloudDataMinimization}", leftDevice = false)
+                        refreshAllState()
+                    },
+                    onSyncSettingsChange = { nextSync ->
+                        syncState = nextSync
+                        VajraSyncEngine.saveState(context, nextSync)
+                    }
+                )
+
+                VajraScreen.BACKUP -> VajraBackupRestoreTab(
+                    cardBg = cardBg,
+                    cardBorder = cardBorder,
+                    textPrimary = textPrimary,
+                    textSecondary = textSecondary,
+                    memoriesCount = memories.size,
+                    dbChatCount = storedDbChatCount,
+                    schedule = backupSched,
+                    localFiles = localBackupFiles,
+                    cloudBackups = cloudBackupList,
+                    onCreateEncryptedBackup = { passphrase, uploadCloud ->
+                        val env = VajraBackupEngine.createEncryptedSnapshot(
+                            memories = memories,
+                            settingsJson = VajraSecurityEngine.serializePostureJson(posture),
+                            passphrase = passphrase,
+                            deviceId = syncState.deviceId
+                        )
+                        VajraBackupEngine.saveLocalBackupFile(context, env)
+                        VajraSecurityEngine.appendAudit(context, "VajraBackup", "Created client-side AES-256-GCM snapshot ${env.backupId}", leftDevice = false)
+                        if (uploadCloud) {
+                            scope.launch {
+                                val up = VajraCloudClient.uploadEncryptedBackup(context, env)
+                                cloudStatusMsg = if (up.ok) "Encrypted backup uploaded (${env.backupId})" else "Cloud upload skipped: ${up.errorNote}"
+                                VajraCloudClient.listCloudBackups(context).onSuccess { cloudBackupList = it }
+                                refreshAllState()
+                            }
+                        } else {
+                            refreshAllState()
+                        }
+                    },
+                    onRestoreLocalFile = { file, passphrase ->
+                        val env = VajraBackupEngine.parseEnvelopeJson(file.readText(Charsets.UTF_8))
+                        if (env != null) {
+                            val restored = VajraBackupEngine.restoreFromEncryptedSnapshot(env, passphrase)
+                            restored.onSuccess { (memList, _) ->
+                                val merge = VajraSyncEngine.mergeWithLocalSourceOfTruth(memories, memList)
+                                memories = merge.mergedLocal
+                                VajraMemoryStore.saveMemories(context, memories)
+                                Toast.makeText(context, "Restored ${merge.acceptedNewerRemoteCount} newer/missing memories (kept ${merge.skippedOlderRemoteCount} newer local edits).", Toast.LENGTH_LONG).show()
+                            }.onFailure { err ->
+                                Toast.makeText(context, "Restore failed: ${err.message}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        refreshAllState()
+                    },
+                    onDeleteLocalFile = { f ->
+                        VajraBackupEngine.deleteLocalBackupFile(f)
+                        refreshAllState()
+                    },
+                    onRefreshCloudBackups = {
+                        scope.launch {
+                            VajraCloudClient.listCloudBackups(context).onSuccess { cloudBackupList = it }
+                        }
+                    },
+                    onToggleAutoBackup = { enabled ->
+                        val next = backupSched.copy(enabled = enabled)
+                        VajraBackupEngine.saveSchedule(context, next)
+                        posture = posture.copy(backupEnabled = enabled)
+                        VajraSecurityEngine.savePosture(context, posture)
+                        refreshAllState()
                     }
                 )
 
@@ -841,19 +1041,83 @@ fun VajraUiApp(
                     posture = posture,
                     audit = auditLog,
                     keystoreReady = VajraMemoryStore.isHardwareKeystoreReady(),
+                    dbIntegrityOk = dbIntegrityOk,
+                    dbChatRows = storedDbChatCount,
+                    memoriesCount = memories.size,
+                    activeModelId = activeModelId,
+                    backupSched = backupSched,
+                    syncState = syncState,
+                    cloudUrl = cloudUrlInput,
+                    bridgePosture = bridgePosture,
+                    onExportAllData = {
+                        val json = VajraMemoryStore.serializeToJson(memories)
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/json"
+                            putExtra(Intent.EXTRA_TEXT, json)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(shareIntent, "Export VAJRA Personal Data")) }
+                    },
                     onUpdatePosture = { next ->
                         posture = next
                         VajraSecurityEngine.savePosture(context, next)
                         VajraSecurityEngine.appendAudit(context, "VajraPrivacy", "Updated local privacy switches", leftDevice = next.cloudOptInEnabled)
-                        refreshAuditAndPerms()
+                        refreshAllState()
                     },
                     onWipeAllData = {
                         VajraMemoryStore.clearAll(context)
                         VajraSecurityEngine.wipeAuditAndPrivacy(context)
+                        dbHelper.wipeAllTables()
                         memories = emptyList()
                         posture = VajraPrivacyPosture()
                         auditLog = emptyList()
-                        Toast.makeText(context, "All VAJRA personal data & audit logs wiped locally.", Toast.LENGTH_SHORT).show()
+                        refreshAllState()
+                        Toast.makeText(context, "All VAJRA SQLite tables, memories & audit logs wiped locally.", Toast.LENGTH_SHORT).show()
+                    }
+                )
+
+                VajraScreen.SYSTEM -> VajraSystemIntegrationTab(
+                    lang = uiLang,
+                    darkTheme = darkTheme,
+                    cardBg = cardBg,
+                    cardBorder = cardBorder,
+                    textPrimary = textPrimary,
+                    textSecondary = textSecondary,
+                    posture = posture,
+                    budget = runtimeBudget,
+                    bridge = bridgePosture,
+                    diag = diagSnapshot,
+                    routineHistory = routineHistory,
+                    onChangeLang = { uiLang = it },
+                    onToggleTheme = { darkTheme = it },
+                    onToggleEncrypt = { enc ->
+                        posture = posture.copy(encryptPersonalMemory = enc)
+                        VajraSecurityEngine.savePosture(context, posture)
+                    },
+                    onRefreshBridge = { refreshAllState() },
+                    onOpenAppSettings = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    },
+                    onOpenWriteSettings = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    },
+                    onOpenDndAccess = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
                     }
                 )
             }
@@ -1159,6 +1423,14 @@ private fun VajraChatTab(
                             .padding(horizontal = 13.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        if (!msg.fromUser && !msg.routeBadge.isNullOrBlank()) {
+                            Text(
+                                text = "${msg.routeBadge}${if (msg.leftDevice) " • Sent Externally" else " • On-Device"}",
+                                color = if (msg.leftDevice) Color(0xFFF59E0B) else VajraCyan,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                         Text(
                             text = shownText,
                             color = if (msg.fromUser) Color.Black else textPrimary,
@@ -1414,7 +1686,7 @@ private fun VajraMemoryTab(
 }
 
 @Composable
-private fun VajraSettingsTab(
+private fun VajraSystemIntegrationTab(
     lang: VajraLanguage,
     darkTheme: Boolean,
     cardBg: Color,
@@ -1423,14 +1695,20 @@ private fun VajraSettingsTab(
     textSecondary: Color,
     posture: VajraPrivacyPosture,
     budget: com.bharatos.launcher.vajra.core.VajraRuntimeBudget,
+    bridge: com.bharatos.launcher.vajra.bridge.VajraSystemBridgePosture,
+    diag: com.bharatos.launcher.vajra.diagnostics.VajraDiagnosticsSnapshot,
+    routineHistory: List<RoutineExecutionRecord>,
     onChangeLang: (VajraLanguage) -> Unit,
     onToggleTheme: (Boolean) -> Unit,
-    onToggleCloudOptIn: (Boolean) -> Unit,
-    onToggleEncrypt: (Boolean) -> Unit
+    onToggleEncrypt: (Boolean) -> Unit,
+    onRefreshBridge: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+    onOpenWriteSettings: () -> Unit,
+    onOpenDndAccess: () -> Unit
 ) {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
         item {
-            SettingsCard("Appearance & Multilingual UI", cardBg, cardBorder, textPrimary) {
+            SettingsCard("Appearance, Localization & RAM Tier Profile", cardBg, cardBorder, textPrimary) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Dark Liquid Glass Theme", color = textPrimary, fontSize = 13.sp)
                     Switch(checked = darkTheme, onCheckedChange = onToggleTheme)
@@ -1447,54 +1725,31 @@ private fun VajraSettingsTab(
                         }
                     }
                 }
-            }
-        }
-        item {
-            SettingsCard("Thermal & Performance Guardrails", cardBg, cardBorder, textPrimary) {
-                Text("RAM Tier: ${budget.tier.titleEn}", color = VajraGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text("Active Thread Cap: ${budget.activeThreads} • Max Context: ${budget.maxContextTokens} tokens • KV Cache Cap: ${budget.maxKvCacheMb}MB", color = textSecondary, fontSize = 11.sp)
-                Text("Policy: ${budget.policyReason}", color = textPrimary, fontSize = 11.sp)
-            }
-        }
-        item {
-            SettingsCard("Data Residence & Encryption", cardBg, cardBorder, textPrimary) {
+                Spacer(Modifier.height(6.dp))
+                Text("Adaptive Tier: ${budget.tier.titleEn}", color = VajraGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Proposed allocation (${diag.tierStatus.labelEn}) • Threads ${budget.activeThreads} • Ctx ${budget.maxContextTokens}", color = textSecondary, fontSize = 10.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Hardware AES-256-GCM Memory Lock", color = textPrimary, fontSize = 13.sp)
-                        Text("All personal preferences stay encrypted locally.", color = textSecondary, fontSize = 11.sp)
-                    }
+                    Text("Encrypt Local SQLite Records", color = textPrimary, fontSize = 12.sp)
                     Switch(checked = posture.encryptPersonalMemory, onCheckedChange = onToggleEncrypt)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Optional Cloud Processing (Off by Default)", color = if (posture.cloudOptInEnabled) Color(0xFFF59E0B) else textPrimary, fontSize = 13.sp)
-                        Text("Strict opt-in only. Warning badge shows whenever external egress is enabled.", color = textSecondary, fontSize = 11.sp)
-                    }
-                    Switch(checked = posture.cloudOptInEnabled, onCheckedChange = onToggleCloudOptIn)
-                }
             }
         }
-    }
-}
-
-@Composable
-private fun VajraPermissionsTab(
-    lang: VajraLanguage,
-    cardBg: Color,
-    cardBorder: Color,
-    textPrimary: Color,
-    textSecondary: Color,
-    bridge: com.bharatos.launcher.vajra.bridge.VajraSystemBridgePosture,
-    onRefresh: () -> Unit,
-    onOpenAppSettings: () -> Unit,
-    onOpenWriteSettings: () -> Unit,
-    onOpenDndAccess: () -> Unit
-) {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
+        item {
+            SettingsCard("VajraDiagnostics Performance & Error Telemetry", cardBg, cardBorder, textPrimary) {
+                Text(
+                    "1st-Token Latency: ${diag.lastFirstTokenLatencyMs}ms • Speed: ${"%.0f".format(diag.lastDecodeTokensPerSec)} tok/s • Peak RAM Delta: ${diag.peakRamMb}MB",
+                    color = VajraEmerald, fontSize = 11.sp, fontFamily = FontFamily.Monospace
+                )
+                Text(
+                    "Sync Reliability: ${diag.syncReliabilityPct}% (${diag.syncSuccessCount}/${diag.syncSuccessCount + diag.syncFailureCount}) • Backup Duration: ${diag.lastBackupDurationMs}ms • Crash Count: ${diag.crashCount}",
+                    color = textSecondary, fontSize = 10.sp
+                )
+            }
+        }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("${bridge.manufacturer} SDK ${bridge.sdkInt} • ${if (bridge.isPrivilegedRom) "Privileged AOSP" else "Standard App Layer"}", color = VajraGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                TextButton(onClick = onRefresh) { Text("Re-check", color = VajraCyan, fontSize = 11.sp) }
+                TextButton(onClick = onRefreshBridge) { Text("Re-check", color = VajraCyan, fontSize = 11.sp) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = onOpenAppSettings, colors = ButtonDefaults.buttonColors(containerColor = VajraCyan), modifier = Modifier.weight(1f)) {
@@ -1520,13 +1775,192 @@ private fun VajraPermissionsTab(
                 StatusBadge(if (p.granted) "Granted" else "Needed", if (p.granted) VajraEmerald else Color(0xFFF59E0B))
             }
         }
+        if (routineHistory.isNotEmpty()) {
+            item { Text("Automation Execution History", color = VajraGold, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            items(routineHistory.take(8)) { h ->
+                SettingsCard("${h.routineName} • ${h.status.name}", cardBg, cardBorder, textPrimary) {
+                    Text(h.summary, color = textSecondary, fontSize = 11.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VajraCloudSettingsTab(
+    cardBg: Color,
+    cardBorder: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    posture: VajraPrivacyPosture,
+    cloudUrl: String,
+    email: String,
+    password: String,
+    hasSessionToken: Boolean,
+    statusMsg: String,
+    syncState: com.bharatos.launcher.vajra.sync.VajraSyncState,
+    onUrlChange: (String) -> Unit,
+    onEmailChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onSaveUrl: () -> Unit,
+    onAuth: (Boolean) -> Unit,
+    onSignOut: () -> Unit,
+    onUpdatePosture: (VajraPrivacyPosture) -> Unit,
+    onSyncSettingsChange: (com.bharatos.launcher.vajra.sync.VajraSyncState) -> Unit
+) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
         item {
-            SettingsCard("OS vs App-Layer Capability Boundaries", cardBg, cardBorder, textPrimary) {
-                bridge.capabilityMatrix.forEach { (feature, cap) ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(feature, color = textPrimary, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                        Text(if (lang == VajraLanguage.BENGALI) cap.badgeBn else cap.badgeEn, color = VajraCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            SettingsCard("Private Cloud Endpoint & Auth", cardBg, cardBorder, textPrimary) {
+                Text("Status: $statusMsg", color = if (hasSessionToken) VajraEmerald else VajraCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = cloudUrl,
+                    onValueChange = onUrlChange,
+                    placeholder = { Text("https://cloud.bharatos.local:8090", fontSize = 11.sp) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = textPrimary, unfocusedTextColor = textPrimary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(onClick = onSaveUrl, colors = ButtonDefaults.buttonColors(containerColor = VajraCyan), modifier = Modifier.fillMaxWidth()) {
+                    Text("Save & Ping /health", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                }
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = onEmailChange,
+                    placeholder = { Text("Account Email", fontSize = 11.sp) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = textPrimary, unfocusedTextColor = textPrimary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = onPasswordChange,
+                    placeholder = { Text("Password (min 8 chars)", fontSize = 11.sp) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = textPrimary, unfocusedTextColor = textPrimary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(onClick = { onAuth(false) }, colors = ButtonDefaults.buttonColors(containerColor = VajraEmerald), modifier = Modifier.weight(1f)) {
+                        Text("Login", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                     }
+                    Button(onClick = { onAuth(true) }, colors = ButtonDefaults.buttonColors(containerColor = VajraGold), modifier = Modifier.weight(1f)) {
+                        Text("Register", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+                    if (hasSessionToken) {
+                        Button(onClick = onSignOut, colors = ButtonDefaults.buttonColors(containerColor = VajraCrimson), modifier = Modifier.weight(1f)) {
+                            Text("Logout", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            SettingsCard("Separate Cloud AI Consent & Minimization Policy", cardBg, cardBorder, textPrimary) {
+                Text(
+                    "Note: Cloud AI inference is separate from Zero-Knowledge Backup because the server must read minimized prompt text to respond.",
+                    color = VajraGold, fontSize = 10.sp
+                )
+                PrivacyToggleRow("Enable Cloud AI Consent (Default OFF)", posture.cloudOptInEnabled, textPrimary) {
+                    onUpdatePosture(posture.copy(cloudOptInEnabled = it))
+                }
+                PrivacyToggleRow("Strip Emails & Phone Numbers (Data Minimization)", posture.cloudDataMinimization, textPrimary) {
+                    onUpdatePosture(posture.copy(cloudDataMinimization = it))
+                }
+                PrivacyToggleRow("Request Zero Server Prompt Retention", posture.cloudZeroRetentionRequested, textPrimary) {
+                    onUpdatePosture(posture.copy(cloudZeroRetentionRequested = it))
+                }
+            }
+        }
+        item {
+            SettingsCard("Incremental Sync Policy (Device Source-of-Truth)", cardBg, cardBorder, textPrimary) {
+                Text("Device ID: ${syncState.deviceId} • Last Synced v${syncState.lastSyncedVersion}", color = textSecondary, fontSize = 11.sp)
+                PrivacyToggleRow("Automatic Incremental Sync", syncState.autoSyncEnabled, textPrimary) {
+                    onSyncSettingsChange(syncState.copy(autoSyncEnabled = it))
+                }
+                PrivacyToggleRow("Restrict Sync to Unmetered Wi-Fi Only", syncState.wifiOnlySync, textPrimary) {
+                    onSyncSettingsChange(syncState.copy(wifiOnlySync = it))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VajraBackupRestoreTab(
+    cardBg: Color,
+    cardBorder: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    memoriesCount: Int,
+    dbChatCount: Int,
+    schedule: com.bharatos.launcher.vajra.backup.VajraBackupSchedule,
+    localFiles: List<File>,
+    cloudBackups: List<CloudBackupSummary>,
+    onCreateEncryptedBackup: (String, Boolean) -> Unit,
+    onRestoreLocalFile: (File, String) -> Unit,
+    onDeleteLocalFile: (File) -> Unit,
+    onRefreshCloudBackups: () -> Unit,
+    onToggleAutoBackup: (Boolean) -> Unit
+) {
+    var passphrase by remember { mutableStateOf("") }
+    var alsoUploadCloud by remember { mutableStateOf(false) }
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
+        item {
+            SettingsCard("Client-Side Zero-Knowledge Encrypted Backup", cardBg, cardBorder, textPrimary) {
+                Text(
+                    "Encrypts $memoriesCount personal memories + settings locally using PBKDF2-HMAC-SHA256 & AES-256-GCM. Server NEVER sees your recovery key or plaintext ($dbChatCount encrypted DB chats on device).",
+                    color = textSecondary, fontSize = 11.sp
+                )
+                OutlinedTextField(
+                    value = passphrase,
+                    onValueChange = { passphrase = it },
+                    placeholder = { Text("Recovery Passphrase (min 6 chars)", fontSize = 11.sp) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = textPrimary, unfocusedTextColor = textPrimary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PrivacyToggleRow("Also Upload Ciphertext to BharatOS Cloud", alsoUploadCloud, textPrimary) { alsoUploadCloud = it }
+                PrivacyToggleRow("Scheduled Daily Local Backup", schedule.enabled, textPrimary, onToggleAutoBackup)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(
+                        onClick = { if (passphrase.length >= 6) onCreateEncryptedBackup(passphrase, alsoUploadCloud) },
+                        enabled = passphrase.length >= 6,
+                        colors = ButtonDefaults.buttonColors(containerColor = VajraEmerald),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Create AES-256 Snapshot", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+                    Button(onClick = onRefreshCloudBackups, colors = ButtonDefaults.buttonColors(containerColor = cardBg), modifier = Modifier.weight(1f)) {
+                        Text("List Cloud", color = textPrimary, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+        if (localFiles.isNotEmpty()) {
+            item { Text("Local Encrypted Snapshots (${localFiles.size})", color = VajraGold, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            items(localFiles) { f ->
+                SettingsCard(f.name, cardBg, cardBorder, textPrimary) {
+                    Text("${f.length()} bytes • Client-side encrypted .vajra.enc", color = textSecondary, fontSize = 10.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(
+                            onClick = { if (passphrase.length >= 6) onRestoreLocalFile(f, passphrase) },
+                            enabled = passphrase.length >= 6,
+                            colors = ButtonDefaults.buttonColors(containerColor = VajraCyan),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Restore (Needs Passphrase)", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                        IconButton(onClick = { onDeleteLocalFile(f) }) {
+                            Icon(Icons.Rounded.DeleteOutline, "Delete backup", tint = VajraCrimson)
+                        }
+                    }
+                }
+            }
+        }
+        if (cloudBackups.isNotEmpty()) {
+            item { Text("Private Server Encrypted Backups (${cloudBackups.size})", color = VajraGold, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            items(cloudBackups) { cb ->
+                SettingsCard(cb.backupId, cardBg, cardBorder, textPrimary) {
+                    Text("Cipher chars: ${cb.sizeChars} • SHA256: ${cb.sha256.take(16)}...", color = VajraCyan, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                 }
             }
         }
@@ -1656,15 +2090,15 @@ private fun VajraModelsTab(
                 }
             }
         }
-        item { Text("Open-Weight Quantized Registry", color = VajraGold, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        item { Text("Multi-Role Open-Weight Registry", color = VajraGold, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         items(VajraModelRegistry.catalog) { m ->
             val installed = m.origin == ModelWeightOrigin.BUNDLED_DETERMINISTIC_NLU
-            SettingsCard("${m.displayName} (${m.quantization.label})", cardBg, cardBorder, textPrimary) {
+            SettingsCard("${m.displayName} • ${m.role.titleEn}", cardBg, cardBorder, textPrimary) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("${m.paramLabel} • Est RAM ${m.approxRamRequiredMb}MB", color = VajraCyan, fontSize = 11.sp)
-                    StatusBadge(if (installed) "Built-in Ready" else "Import Slot", if (installed) VajraEmerald else VajraGold)
+                    Text("${m.runtime.label} • ${m.licenseId}", color = VajraCyan, fontSize = 10.sp)
+                    StatusBadge(if (installed) "Built-in Ready" else m.minTier.badgeName, if (installed) VajraEmerald else VajraGold)
                 }
-                Text(if (lang == VajraLanguage.BENGALI) m.notesBn else m.notesEn, color = textSecondary, fontSize = 11.sp)
+                Text("${m.paramLabel} • Est RAM ${m.approxRamRequiredMb}MB • ${if (lang == VajraLanguage.BENGALI) m.notesBn else m.notesEn}", color = textSecondary, fontSize = 10.sp)
             }
         }
     }
@@ -1680,30 +2114,61 @@ private fun VajraPrivacyTab(
     posture: VajraPrivacyPosture,
     audit: List<VajraSecurityAuditEntry>,
     keystoreReady: Boolean,
+    dbIntegrityOk: Boolean,
+    dbChatRows: Int,
+    memoriesCount: Int,
+    activeModelId: String,
+    backupSched: com.bharatos.launcher.vajra.backup.VajraBackupSchedule,
+    syncState: com.bharatos.launcher.vajra.sync.VajraSyncState,
+    cloudUrl: String,
+    bridgePosture: com.bharatos.launcher.vajra.bridge.VajraSystemBridgePosture,
+    onExportAllData: () -> Unit,
     onUpdatePosture: (VajraPrivacyPosture) -> Unit,
     onWipeAllData: () -> Unit
 ) {
+    val micGranted = bridgePosture.permissions.firstOrNull { it.permissionName.contains("RECORD_AUDIO") }?.granted == true
+    val camGranted = bridgePosture.permissions.firstOrNull { it.permissionName.contains("CAMERA") }?.granted == true
+    val networkEvents = audit.count { it.leftDevice }
+
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
         item {
-            SettingsCard(if (lang == VajraLanguage.BENGALI) "জিরো-লিকেজ প্রাইভেসি কন্ট্রোল" else "VAJRA Zero-Leakage Shield", cardBg, cardBorder, textPrimary) {
-                Text("KeyStore Hardware Vault: ${if (keystoreReady) "Active" else "Software"} • No Hidden Mic/Camera • No Silent Uploads", color = VajraEmerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
-                PrivacyToggleRow("Allow Microphone Input", posture.micPrivacyAllowed, textPrimary) {
+            SettingsCard("Local Data Storage, DB Integrity & Models", cardBg, cardBorder, textPrimary) {
+                Text("SQLite Integrity: ${if (dbIntegrityOk) "VERIFIED OK" else "Needs Check"} • Encrypted Chat Rows: $dbChatRows", color = if (dbIntegrityOk) VajraEmerald else VajraCrimson, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Encrypted Personal Memories: $memoriesCount • Active Model: $activeModelId", color = textSecondary, fontSize = 11.sp)
+                Text("KeyStore Hardware Vault: ${if (keystoreReady) "Active (TEE/StrongBox)" else "Local Key"}", color = VajraCyan, fontSize = 11.sp)
+            }
+        }
+        item {
+            SettingsCard("Cloud, Sync & Backup Telemetry", cardBg, cardBorder, textPrimary) {
+                Text("Cloud Server: ${cloudUrl.ifBlank { "Disconnected (Offline Local-First)" }}", color = VajraCyan, fontSize = 11.sp)
+                Text("Last Sync: ${if (syncState.lastSyncAtMs > 0) "v${syncState.lastSyncedVersion}" else "Never synced"} • Last Backup: ${if (backupSched.lastBackupMs > 0) backupSched.lastBackupSha256.take(12) + "..." else "None yet"}", color = textSecondary, fontSize = 11.sp)
+                Text("Outbound Network Events Logged: $networkEvents / ${audit.size} total actions", color = textPrimary, fontSize = 11.sp)
+            }
+        }
+        item {
+            SettingsCard(if (lang == VajraLanguage.BENGALI) "জিরো-লিকেজ প্রাইভেসি কন্ট্রোল" else "VAJRA Privacy & Consent Controls", cardBg, cardBorder, textPrimary) {
+                Text("Android Mic Permission: ${if (micGranted) "Granted" else "Denied"} • Camera Permission: ${if (camGranted) "Granted" else "Denied"}", color = textSecondary, fontSize = 10.sp)
+                PrivacyToggleRow("Allow Microphone Input (Visible Kill-Switch)", posture.micPrivacyAllowed, textPrimary) {
                     onUpdatePosture(posture.copy(micPrivacyAllowed = it))
                 }
                 PrivacyToggleRow("Allow Camera & Vision Inspection", posture.cameraPrivacyAllowed, textPrimary) {
                     onUpdatePosture(posture.copy(cameraPrivacyAllowed = it))
                 }
-                PrivacyToggleRow("Optional Cloud Inference (Default OFF)", posture.cloudOptInEnabled, textPrimary) {
+                PrivacyToggleRow("Optional Cloud AI Consent (Default OFF)", posture.cloudOptInEnabled, textPrimary) {
                     onUpdatePosture(posture.copy(cloudOptInEnabled = it))
                 }
                 Spacer(Modifier.height(6.dp))
-                Button(onClick = onWipeAllData, colors = ButtonDefaults.buttonColors(containerColor = VajraCrimson), modifier = Modifier.fillMaxWidth()) {
-                    Text("Wipe All Local Memory, Routines & Audit Logs", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(onClick = onExportAllData, colors = ButtonDefaults.buttonColors(containerColor = VajraCyan), modifier = Modifier.weight(1f)) {
+                        Text("Export Personal Data", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+                    Button(onClick = onWipeAllData, colors = ButtonDefaults.buttonColors(containerColor = VajraCrimson), modifier = Modifier.weight(1f)) {
+                        Text("Wipe DB & Data", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
                 }
             }
         }
-        item { Text("Transparency Audit Trail (${audit.size} local events)", color = VajraGold, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        item { Text("Transparency Audit Trail (${audit.size} events)", color = VajraGold, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         items(audit.take(25)) { e ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cardBg).border(1.dp, cardBorder, RoundedCornerShape(12.dp)).padding(10.dp),

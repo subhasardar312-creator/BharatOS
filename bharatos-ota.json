@@ -1,7 +1,7 @@
 {
-  "versionCode": 27,
-  "versionName": "3.5.0-Kranti1857",
+  "versionCode": 28,
+  "versionName": "3.6.0-Kranti1857",
   "releaseDate": "2026-12-31",
-  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.5.0-Kranti1857.apk",
-  "changelog": "Bharat OS 3.5.0 — Kranti 1857 (Build 27 • VAJRA AI Intelligence): 1) Introduces native private on-device VAJRA AI across 10 modular engines (VajraCore, VajraLLM, VajraVoice, VajraMemory AES-256-GCM, VajraVision, VajraActions, VajraAutomation, VajraSecurity, VajraSystemBridge, VajraUI), 2) Adds 9-screen VAJRA AI interface with glowing Cyan-Lotus Golden Emblem icon, offline multilingual NLU (English/Bengali/Hindi), GGUF Model Manager & hardware RAM tiering (4GB/6-8GB/12-16GB+), Microphone & Camera privacy kill-switches, and default-OFF cloud telemetry."
+  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.6.0-Kranti1857.apk",
+  "changelog": "Bharat OS 3.6.0 — Kranti 1857 (Build 28 • VAJRA Hybrid Private Intelligence): 1) Expands VAJRA AI across all 15 independent modules (+VajraRouter, VajraDatabase encrypted SQLite, VajraSync local-first conflict resolver, VajraBackup client-side PBKDF2+AES-256-GCM snapshots, VajraCloud consent-gated inference, VajraModelManager license/checksum/rollback, VajraDiagnostics telemetry), 2) Implements 5-Tier Adaptive RAM profiles (4GB Nano, 6GB Lite, 8GB Standard, 12GB Advanced, 16GB+ Pro), 3) Upgrades VAJRA UI to all 10 required native screens."
 }

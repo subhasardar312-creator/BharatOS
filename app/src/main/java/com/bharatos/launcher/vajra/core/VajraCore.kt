@@ -21,60 +21,103 @@ import kotlin.math.min
  */
 enum class VajraRamTier(
     val id: String,
+    val badgeName: String,
     val titleEn: String,
     val titleBn: String,
     val titleHi: String,
     val minRamMb: Int,
     val recommendedModelId: String,
     val maxContextTokens: Int,
-    val threadCountHint: Int
+    val threadCountHint: Int,
+    val sequentialModelLoading: Boolean,
+    val maxConcurrentModules: Int
 ) {
     ULTRA_LOW_MEM(
         id = "ultra_low",
+        badgeName = "Emergency",
         titleEn = "Ultra-Compact (<4GB RAM)",
         titleBn = "আল্ট্রা-কম্প্যাক্ট (<৪ GB)",
         titleHi = "अल्ट्रा-कॉम्पैक्ट (<4GB)",
         minRamMb = 0,
         recommendedModelId = "vajra-nlu-deterministic",
         maxContextTokens = 1024,
-        threadCountHint = 2
+        threadCountHint = 2,
+        sequentialModelLoading = true,
+        maxConcurrentModules = 1
     ),
-    MIN_4GB(
-        id = "tier_4gb",
-        titleEn = "4GB Entry Tier (1B–1.5B Q4)",
-        titleBn = "৪ GB মিনিমাম (1B–1.5B Q4)",
-        titleHi = "4GB न्यूनतम (1B–1.5B Q4)",
+    NANO_4GB(
+        id = "nano_4gb",
+        badgeName = "Nano",
+        titleEn = "4GB RAM • Nano (Small Quantized LLM, Limited Context)",
+        titleBn = "৪ GB RAM • Nano (ছোট quantized LLM, সীমিত context)",
+        titleHi = "4GB RAM • Nano (छोटा quantized LLM, सीमित context)",
         minRamMb = 3500,
         recommendedModelId = "qwen2.5-1.5b-q4_k_m",
         maxContextTokens = 2048,
-        threadCountHint = 4
+        threadCountHint = 4,
+        sequentialModelLoading = true,
+        maxConcurrentModules = 1
     ),
-    RECOMMENDED_6_8GB(
-        id = "tier_6_8gb",
-        titleEn = "6–8GB Recommended (3B Q4)",
-        titleBn = "৬–৮ GB রেকমেন্ডেড (3B Q4)",
-        titleHi = "6–8GB अनुशंसित (3B Q4)",
-        minRamMb = 5500,
+    LITE_6GB(
+        id = "lite_6gb",
+        badgeName = "Lite",
+        titleEn = "6GB RAM • Lite (Conversational LLM + Voice + Memory)",
+        titleBn = "৬ GB RAM • Lite (উন্নত কথোপকথন, সাধারণ Voice ও Memory)",
+        titleHi = "6GB RAM • Lite (उन्नत बातचीत, Voice और Memory)",
+        minRamMb = 5200,
+        recommendedModelId = "qwen2.5-1.5b-q4_k_m",
+        maxContextTokens = 3072,
+        threadCountHint = 5,
+        sequentialModelLoading = true,
+        maxConcurrentModules = 2
+    ),
+    STANDARD_8GB(
+        id = "standard_8gb",
+        badgeName = "Standard",
+        titleEn = "8GB RAM • Standard (Expanded Context + Extra AI)",
+        titleBn = "৮ GB RAM • Standard (বেশি context এবং অতিরিক্ত AI ফিচার)",
+        titleHi = "8GB RAM • Standard (अधिक context और अतिरिक्त AI फ़ीचर)",
+        minRamMb = 7200,
         recommendedModelId = "llama3.2-3b-q4_k_m",
         maxContextTokens = 4096,
-        threadCountHint = 6
+        threadCountHint = 6,
+        sequentialModelLoading = false,
+        maxConcurrentModules = 2
     ),
-    ADVANCED_12_16GB(
-        id = "tier_12_plus",
-        titleEn = "12–16GB+ Flagship (7B–8B Q4/Q8)",
-        titleBn = "১২–১৬ GB+ ফ্ল্যাগশিপ (7B–8B)",
-        titleHi = "12–16GB+ फ्लैगशिप (7B–8B)",
+    ADVANCED_12GB(
+        id = "advanced_12gb",
+        badgeName = "Advanced",
+        titleEn = "12GB RAM • Advanced (Deep Reasoning + Vision OCR)",
+        titleBn = "১২ GB RAM • Advanced (উন্নত reasoning ও নির্বাচিত vision model)",
+        titleHi = "12GB RAM • Advanced (उन्नत reasoning और चयनित vision model)",
         minRamMb = 10500,
+        recommendedModelId = "qwen2.5-3b-q8_0",
+        maxContextTokens = 6144,
+        threadCountHint = 7,
+        sequentialModelLoading = false,
+        maxConcurrentModules = 3
+    ),
+    PRO_16GB_PLUS(
+        id = "pro_16gb_plus",
+        badgeName = "Pro",
+        titleEn = "16GB+ RAM • Pro (Multi-Module & Multimodal)",
+        titleBn = "১৬ GB+ RAM • Pro (একাধিক AI মডিউল ও উন্নত multimodal কাজ)",
+        titleHi = "16GB+ RAM • Pro (मल्टी-मॉड्यूल और उन्नत multimodal कार्य)",
+        minRamMb = 14000,
         recommendedModelId = "llama3.1-8b-q4_k_m",
         maxContextTokens = 8192,
-        threadCountHint = 8
+        threadCountHint = 8,
+        sequentialModelLoading = false,
+        maxConcurrentModules = 4
     );
 
     companion object {
         fun forRamMb(totalRamMb: Int): VajraRamTier = when {
-            totalRamMb >= ADVANCED_12_16GB.minRamMb -> ADVANCED_12_16GB
-            totalRamMb >= RECOMMENDED_6_8GB.minRamMb -> RECOMMENDED_6_8GB
-            totalRamMb >= MIN_4GB.minRamMb -> MIN_4GB
+            totalRamMb >= PRO_16GB_PLUS.minRamMb -> PRO_16GB_PLUS
+            totalRamMb >= ADVANCED_12GB.minRamMb -> ADVANCED_12GB
+            totalRamMb >= STANDARD_8GB.minRamMb -> STANDARD_8GB
+            totalRamMb >= LITE_6GB.minRamMb -> LITE_6GB
+            totalRamMb >= NANO_4GB.minRamMb -> NANO_4GB
             else -> ULTRA_LOW_MEM
         }
     }
@@ -196,9 +239,11 @@ object VajraThermalAndBatteryPolicy {
         }
 
         val kvCacheMb = when (tier) {
-            VajraRamTier.ADVANCED_12_16GB -> 1536
-            VajraRamTier.RECOMMENDED_6_8GB -> 768
-            VajraRamTier.MIN_4GB -> 384
+            VajraRamTier.PRO_16GB_PLUS -> 2048
+            VajraRamTier.ADVANCED_12GB -> 1536
+            VajraRamTier.STANDARD_8GB -> 768
+            VajraRamTier.LITE_6GB -> 512
+            VajraRamTier.NANO_4GB -> 384
             VajraRamTier.ULTRA_LOW_MEM -> 128
         }
 
@@ -209,9 +254,15 @@ object VajraThermalAndBatteryPolicy {
             maxKvCacheMb = kvCacheMb,
             thermalAction = VajraThermalAction.NORMAL,
             heavyInferenceAllowed = profile.isArm64 && profile.totalRamMb >= 3500,
-            policyReason = "${tier.titleEn} nominal (${cpuBoundedThreads} threads, ${tier.maxContextTokens} ctx)"
+            policyReason = "${tier.badgeName} (${cpuBoundedThreads} threads, ${tier.maxContextTokens} ctx)"
         )
     }
+
+    /**
+     * ComponentCallbacks2 trim-memory advisor: unloads heavy cached neural slots whenever Android signals OS memory pressure.
+     */
+    fun shouldUnloadNeuralModelsOnTrim(trimLevel: Int): Boolean =
+        trimLevel >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
 }
 
 object VajraContextCompressor {

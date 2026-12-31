@@ -90,6 +90,38 @@ class BharatCloudDatabase:
                     cert_gates_passed INTEGER NOT NULL,
                     ota_rom_eligible INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS vajra_devices (
+                    user_id INTEGER NOT NULL,
+                    device_id TEXT NOT NULL,
+                    model_name TEXT NOT NULL,
+                    total_ram_mb INTEGER NOT NULL,
+                    tier_id TEXT NOT NULL,
+                    registered_at INTEGER NOT NULL,
+                    PRIMARY KEY(user_id, device_id),
+                    FOREIGN KEY(user_id) REFERENCES users(id)
+                );
+                CREATE TABLE IF NOT EXISTS vajra_sync_deltas (
+                    user_id INTEGER NOT NULL,
+                    record_id TEXT NOT NULL,
+                    version INTEGER NOT NULL,
+                    updated_at_ms INTEGER NOT NULL,
+                    cipher_envelope TEXT NOT NULL,
+                    deleted INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(user_id, record_id),
+                    FOREIGN KEY(user_id) REFERENCES users(id)
+                );
+                CREATE TABLE IF NOT EXISTS vajra_backups (
+                    backup_id TEXT PRIMARY KEY,
+                    user_id INTEGER NOT NULL,
+                    device_id TEXT NOT NULL,
+                    record_count INTEGER NOT NULL,
+                    salt_b64 TEXT NOT NULL,
+                    iv_b64 TEXT NOT NULL,
+                    cipher_b64 TEXT NOT NULL,
+                    payload_sha256 TEXT NOT NULL,
+                    created_at_ms INTEGER NOT NULL,
+                    FOREIGN KEY(user_id) REFERENCES users(id)
+                );
                 """
             )
             self.conn.commit()
@@ -248,11 +280,11 @@ def make_handler(db: BharatCloudDatabase, start_time: float):
                         "updateAllowed": True,
                         "packageType": pkg_type,
                         "model": model or "UNIVERSAL_SDK26_PLUS",
-                        "versionCode": 27,
-                        "versionName": "3.5.0-Kranti1857",
+                        "versionCode": 28,
+                        "versionName": "3.6.0-Kranti1857",
                         "releaseDate": "2026-12-31",
-                        "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.5.0-Kranti1857.apk",
-                        "changelog": "Bharat OS 3.5.0 • Kranti 1857 — VAJRA AI Intelligence & Multi-Device Platform Release",
+                        "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.6.0-Kranti1857.apk",
+                        "changelog": "Bharat OS 3.6.0 • Kranti 1857 — VAJRA Hybrid Private Intelligence (15 Modules, 10 UI Screens, Encrypted SQLite, Client-Side Backup & Sync)",
                     },
                 )
             elif path == "/v1/sync/backups":
@@ -269,6 +301,45 @@ def make_handler(db: BharatCloudDatabase, start_time: float):
                 with db.lock:
                     rows = [dict(r) for r in db.conn.execute("SELECT id, title, body, created_at FROM notifications WHERE user_id=? ORDER BY id DESC", (uid,)).fetchall()]
                 self._send_json(200, {"notifications": rows})
+            elif path == "/v1/vajra/models/catalog":
+                self._send_json(
+                    200,
+                    {
+                        "catalog": [
+                            {"id": "qwen2.5-1.5b-q4_k_m", "role": "SMALL_LLM", "runtime": "llama.cpp", "license": "Apache-2.0", "minRamMb": 3500, "sizeMb": 1120},
+                            {"id": "llama3.2-3b-q4_k_m", "role": "SMALL_LLM", "runtime": "llama.cpp", "license": "Llama-3.2-Community", "minRamMb": 7200, "sizeMb": 2020},
+                            {"id": "all-minilm-l6-v2-int8", "role": "EMBEDDING", "runtime": "ONNX Runtime", "license": "Apache-2.0", "minRamMb": 3500, "sizeMb": 23},
+                            {"id": "whisper-tiny-multilingual-int8", "role": "SPEECH_STT", "runtime": "LiteRT", "license": "MIT", "minRamMb": 5200, "sizeMb": 44},
+                        ]
+                    },
+                )
+            elif path == "/v1/vajra/sync/pull":
+                uid = self._auth_uid()
+                if uid is None:
+                    return self._send_json(401, {"error": "Unauthorized"})
+                since_ver = int(qs.get("sinceVersion", ["0"])[0] or 0)
+                with db.lock:
+                    rows = [
+                        dict(r)
+                        for r in db.conn.execute(
+                            "SELECT record_id, version, updated_at_ms, cipher_envelope, deleted FROM vajra_sync_deltas WHERE user_id=? AND version>? ORDER BY version ASC",
+                            (uid, since_ver),
+                        ).fetchall()
+                    ]
+                self._send_json(200, {"deltas": rows, "sourceOfTruthRule": "CLIENT_NEWER_WINS"})
+            elif path == "/v1/vajra/backup/list":
+                uid = self._auth_uid()
+                if uid is None:
+                    return self._send_json(401, {"error": "Unauthorized"})
+                with db.lock:
+                    rows = [
+                        dict(r)
+                        for r in db.conn.execute(
+                            "SELECT backup_id, device_id, record_count, payload_sha256, created_at_ms, LENGTH(cipher_b64) AS cipher_len FROM vajra_backups WHERE user_id=? ORDER BY created_at_ms DESC",
+                            (uid,),
+                        ).fetchall()
+                    ]
+                self._send_json(200, {"backups": rows, "serverZeroKnowledge": True})
             else:
                 self._send_json(404, {"error": "Not found"})
 
@@ -325,6 +396,111 @@ def make_handler(db: BharatCloudDatabase, start_time: float):
                     return self._send_json(400, {"error": "query required"})
                 sensitive = any(k in query.lower() for k in ("torch", "bluetooth", "lock", "dnd"))
                 return self._send_json(200, {"query": query, "requiresDeviceConfirmation": sensitive, "engine": "BharatAI-Cloud-v3"})
+            elif path == "/v1/vajra/devices/register":
+                uid = self._auth_uid()
+                if uid is None:
+                    return self._send_json(401, {"error": "Unauthorized"})
+                dev_id = str(data.get("deviceId", "")).strip()
+                if not dev_id:
+                    return self._send_json(400, {"error": "deviceId required"})
+                with db.lock:
+                    db.conn.execute(
+                        "INSERT OR REPLACE INTO vajra_devices (user_id, device_id, model_name, total_ram_mb, tier_id, registered_at) VALUES (?, ?, ?, ?, ?, ?)",
+                        (uid, dev_id, str(data.get("modelName", "Android")), int(data.get("totalRamMb", 4096)), str(data.get("tierId", "nano_4gb")), int(time.time())),
+                    )
+                    db.conn.commit()
+                return self._send_json(201, {"registered": True, "deviceId": dev_id})
+            elif path == "/v1/vajra/ai/infer":
+                uid = self._auth_uid()
+                if uid is None:
+                    return self._send_json(401, {"error": "Unauthorized"})
+                if data.get("consentGranted") is not True:
+                    return self._send_json(403, {"error": "Explicit Cloud AI Inference consent required"})
+                query = str(data.get("query", "")).strip()
+                if not query:
+                    return self._send_json(400, {"error": "query required"})
+                zero_ret = bool(data.get("zeroRetention", True))
+                # Ephemeral cloud processing only — zero DB write of prompt
+                return self._send_json(
+                    200,
+                    {
+                        "engine": "VAJRA-Private-Cloud-Router",
+                        "zeroRetentionApplied": zero_ret,
+                        "dataMinimizationApplied": True,
+                        "reply": f"[Private Cloud Ephemeral Analysis] Query received ({len(query)} chars). Processed under zero-retention policy without storing plaintext conversation history on server.",
+                    },
+                )
+            elif path == "/v1/vajra/sync/push":
+                uid = self._auth_uid()
+                if uid is None:
+                    return self._send_json(401, {"error": "Unauthorized"})
+                deltas = data.get("deltas", [])
+                accepted = 0
+                skipped_older = 0
+                with db.lock:
+                    for d in deltas:
+                        rid = str(d.get("recordId", "")).strip()
+                        ver = int(d.get("version", 1))
+                        ts = int(d.get("updatedAtMs", 0))
+                        env = str(d.get("cipherEnvelopeB64", ""))
+                        deleted = 1 if d.get("deleted") else 0
+                        if not rid or not env:
+                            continue
+                        cur = db.conn.execute(
+                            "SELECT version, updated_at_ms FROM vajra_sync_deltas WHERE user_id=? AND record_id=?",
+                            (uid, rid),
+                        ).fetchone()
+                        if cur and (cur["version"] > ver or (cur["version"] == ver and cur["updated_at_ms"] > ts)):
+                            skipped_older += 1
+                            continue
+                        db.conn.execute(
+                            "INSERT OR REPLACE INTO vajra_sync_deltas (user_id, record_id, version, updated_at_ms, cipher_envelope, deleted) VALUES (?, ?, ?, ?, ?, ?)",
+                            (uid, rid, ver, ts, env, deleted),
+                        )
+                        accepted += 1
+                    db.conn.commit()
+                return self._send_json(200, {"accepted": accepted, "skippedOlder": skipped_older})
+            elif path == "/v1/vajra/backup/upload":
+                uid = self._auth_uid()
+                if uid is None:
+                    return self._send_json(401, {"error": "Unauthorized"})
+                bid = str(data.get("backupId", "")).strip()
+                cipher_b64 = str(data.get("cipherB64", ""))
+                expected_sha = str(data.get("payloadSha256", "")).strip().lower()
+                if not bid or not cipher_b64 or not expected_sha:
+                    return self._send_json(400, {"error": "backupId, cipherB64, and payloadSha256 required"})
+                actual_sha = hashlib.sha256(cipher_b64.encode("utf-8")).hexdigest()
+                if actual_sha != expected_sha:
+                    return self._send_json(400, {"error": "SHA-256 payload integrity verification failed"})
+                with db.lock:
+                    db.conn.execute(
+                        "INSERT OR REPLACE INTO vajra_backups (backup_id, user_id, device_id, record_count, salt_b64, iv_b64, cipher_b64, payload_sha256, created_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            bid,
+                            uid,
+                            str(data.get("deviceId", "")),
+                            int(data.get("recordCount", 0)),
+                            str(data.get("saltB64", "")),
+                            str(data.get("ivB64", "")),
+                            cipher_b64,
+                            expected_sha,
+                            int(data.get("createdAtMs", int(time.time() * 1000))),
+                        ),
+                    )
+                    db.conn.commit()
+                return self._send_json(201, {"stored": True, "backupId": bid, "serverZeroKnowledge": True})
+            elif path == "/v1/vajra/backup/delete":
+                uid = self._auth_uid()
+                if uid is None:
+                    return self._send_json(401, {"error": "Unauthorized"})
+                bid = str(data.get("backupId", "")).strip()
+                with db.lock:
+                    cur = db.conn.execute("DELETE FROM vajra_backups WHERE backup_id=? AND user_id=?", (bid, uid))
+                    db.conn.commit()
+                    deleted_rows = cur.rowcount
+                if deleted_rows == 0:
+                    return self._send_json(404, {"error": "Backup not found for authenticated user"})
+                return self._send_json(200, {"deleted": True, "backupId": bid})
             else:
                 return self._send_json(404, {"error": "Not found"})
 

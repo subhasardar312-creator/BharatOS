@@ -55,10 +55,70 @@ data class VajraRoutine(
     val hasSensitiveSteps: Boolean get() = steps.any { it.requiresExplicitConfirm }
 }
 
+enum class RoutineExecutionStatus {
+    EXECUTED,
+    CANCELLED,
+    BLOCKED_PERMISSION
+}
+
+data class RoutineExecutionRecord(
+    val runId: String = UUID.randomUUID().toString().take(8),
+    val routineId: String,
+    val routineName: String,
+    val status: RoutineExecutionStatus,
+    val executedAtMs: Long = System.currentTimeMillis(),
+    val summary: String
+)
+
 object VajraAutomationEngine {
 
     private const val PREF_NAME = "bharatos_vajra_automation"
     private const val KEY_ROUTINES = "routines_json"
+    private const val KEY_HISTORY = "routine_history_json"
+
+    fun recordExecution(
+        context: Context?,
+        routine: VajraRoutine,
+        status: RoutineExecutionStatus,
+        summary: String
+    ): List<RoutineExecutionRecord> {
+        val current = if (context != null) loadHistory(context) else emptyList()
+        val next = (listOf(RoutineExecutionRecord(routineId = routine.id, routineName = routine.name, status = status, summary = summary)) + current).take(40)
+        if (context != null) {
+            val arr = JSONArray()
+            next.forEach { rec ->
+                arr.put(
+                    JSONObject()
+                        .put("runId", rec.runId)
+                        .put("routineId", rec.routineId)
+                        .put("routineName", rec.routineName)
+                        .put("status", rec.status.name)
+                        .put("executedAtMs", rec.executedAtMs)
+                        .put("summary", rec.summary)
+                )
+            }
+            context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putString(KEY_HISTORY, arr.toString()).apply()
+        }
+        return next
+    }
+
+    fun loadHistory(context: Context): List<RoutineExecutionRecord> {
+        val raw = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString(KEY_HISTORY, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                RoutineExecutionRecord(
+                    runId = o.optString("runId"),
+                    routineId = o.optString("routineId"),
+                    routineName = o.optString("routineName"),
+                    status = runCatching { RoutineExecutionStatus.valueOf(o.optString("status")) }.getOrDefault(RoutineExecutionStatus.EXECUTED),
+                    executedAtMs = o.optLong("executedAtMs", 0L),
+                    summary = o.optString("summary", "")
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
 
     val builtInPresets: List<VajraRoutine> = listOf(
         VajraRoutine(

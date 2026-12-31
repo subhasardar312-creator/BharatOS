@@ -54,7 +54,7 @@ class TestBharatCloudBackend(unittest.TestCase):
 
         code_ota, ota = self._req("GET", "/v1/ota/manifest")
         self.assertEqual(code_ota, 200)
-        self.assertEqual(ota["versionCode"], 27)
+        self.assertEqual(ota["versionCode"], 28)
 
     def test_account_auth_and_per_user_backup_isolation(self):
         # Unauthenticated sync must fail with 401
@@ -117,6 +117,49 @@ class TestBharatCloudBackend(unittest.TestCase):
         app_code, app_body = self._req("GET", "/v1/ota/manifest?model=CPH2739&packageType=app")
         self.assertEqual(app_code, 200)
         self.assertTrue(app_body["updateAllowed"])
+
+    def test_vajra_hybrid_cloud_consent_sync_and_backup_isolation(self):
+        import hashlib
+        _, r1 = self._req("POST", "/v1/auth/register", {"email": "vajra1@bharatos.in", "password": "VajraStrong1857!"})
+        _, r2 = self._req("POST", "/v1/auth/register", {"email": "vajra2@bharatos.in", "password": "VajraOther1857!"})
+        t1, t2 = r1["token"], r2["token"]
+
+        # Model catalog works publicly
+        mc, mbody = self._req("GET", "/v1/vajra/models/catalog")
+        self.assertEqual(mc, 200)
+        self.assertGreaterEqual(len(mbody["catalog"]), 3)
+
+        # Device registration works with auth
+        dc, _ = self._req("POST", "/v1/vajra/devices/register", {"deviceId": "dev_cph", "modelName": "CPH2739", "totalRamMb": 8192, "tierId": "standard_8gb"}, token=t1)
+        self.assertEqual(dc, 201)
+
+        # Cloud inference MUST return 403 when consentGranted is false
+        no_consent, _ = self._req("POST", "/v1/vajra/ai/infer", {"query": "Explain thermodynamics", "consentGranted": False}, token=t1)
+        self.assertEqual(no_consent, 403)
+        ok_inf, inf_body = self._req("POST", "/v1/vajra/ai/infer", {"query": "Explain thermodynamics", "consentGranted": True, "zeroRetention": True}, token=t1)
+        self.assertEqual(ok_inf, 200)
+        self.assertTrue(inf_body["zeroRetentionApplied"])
+
+        # Zero-knowledge backup upload validates SHA-256 and enforces tenant isolation
+        cipher = "OPAQUE_AES256GCM_CIPHERTEXT_USER1"
+        sha = hashlib.sha256(cipher.encode("utf-8")).hexdigest()
+        bad_up, _ = self._req("POST", "/v1/vajra/backup/upload", {"backupId": "bk_1", "cipherB64": cipher, "payloadSha256": "deadbeef"}, token=t1)
+        self.assertEqual(bad_up, 400)
+        ok_up, _ = self._req("POST", "/v1/vajra/backup/upload", {"backupId": "bk_1", "deviceId": "dev_cph", "recordCount": 4, "saltB64": "c2FsdA==", "ivB64": "aXY=", "cipherB64": cipher, "payloadSha256": sha, "createdAtMs": 1000}, token=t1)
+        self.assertEqual(ok_up, 201)
+
+        # User 2 cannot list or delete User 1 backup
+        _, l2 = self._req("GET", "/v1/vajra/backup/list", token=t2)
+        self.assertEqual(len(l2["backups"]), 0)
+        del_unauth, _ = self._req("POST", "/v1/vajra/backup/delete", {"backupId": "bk_1"}, token=t2)
+        self.assertEqual(del_unauth, 404)
+
+        # Incremental sync delta keeps newer version
+        sc, sres = self._req("POST", "/v1/vajra/sync/push", {"deltas": [{"recordId": "mem_1", "version": 3, "updatedAtMs": 3000, "cipherEnvelopeB64": "enc_v3"}]}, token=t1)
+        self.assertEqual(sc, 200)
+        self.assertEqual(sres["accepted"], 1)
+        sc2, sres2 = self._req("POST", "/v1/vajra/sync/push", {"deltas": [{"recordId": "mem_1", "version": 1, "updatedAtMs": 1000, "cipherEnvelopeB64": "enc_v1"}]}, token=t1)
+        self.assertEqual(sres2["skippedOlder"], 1)
 
 
 if __name__ == "__main__":

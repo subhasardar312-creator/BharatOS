@@ -130,15 +130,15 @@ object OtaUpdateManager {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode.toInt()
             else @Suppress("DEPRECATION") pi.versionCode
         } catch (_: Throwable) {
-            27
+            28
         }
     }
 
     fun currentVersionName(context: Context): String {
         return try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "3.5.0-Kranti1857"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "3.6.0-Kranti1857"
         } catch (_: Throwable) {
-            "3.5.0-Kranti1857"
+            "3.6.0-Kranti1857"
         }
     }
 
@@ -150,7 +150,7 @@ object OtaUpdateManager {
                 readTimeout = readTimeoutMs
                 requestMethod = "GET"
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "BharatOS-OTA/3.5.0-Kranti1857")
+                setRequestProperty("User-Agent", "BharatOS-OTA/3.6.0-Kranti1857")
                 setRequestProperty("Cache-Control", "no-cache")
             }
             val code = conn.responseCode

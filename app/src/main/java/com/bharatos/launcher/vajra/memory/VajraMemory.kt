@@ -22,13 +22,25 @@ import javax.crypto.spec.GCMParameterSpec
  * Keyword Search Retrieval, Inline Edit, Delete, JSON Export, and Full Wipe.
  */
 enum class MemoryCategory(val id: String, val labelEn: String, val labelBn: String) {
-    PREFERENCE("pref", "Preference", "পছন্দ"),
-    USER_FACT("fact", "Personal Fact", "ব্যক্তিগত তথ্য"),
-    CONVERSATION_CONTEXT("context", "Conversation", "কথোপকথন"),
-    FREQUENT_COMMAND("command", "Frequent Cmd", "প্রচলিত কমান্ড");
+    PREFERENCE("pref", "User Preference", "পছন্দ"),
+    USER_FACT("fact", "Approved Personal Info", "ব্যক্তিগত তথ্য"),
+    CONVERSATION_SUMMARY("summary", "Conversation Summary", "সারাংশ"),
+    ASSISTANT_SETTINGS("settings", "Assistant Settings", "সেটিংস"),
+    FREQUENT_COMMAND("command", "Frequent Cmd", "প্রচলিত কমান্ড"),
+    USER_ROUTINE("routine", "User Routine", "রুটিন"),
+    CONTEXTUAL_INFO("context", "Contextual Info", "প্রসঙ্গিক তথ্য");
 
     companion object {
-        fun fromId(id: String): MemoryCategory = entries.firstOrNull { it.id == id } ?: USER_FACT
+        fun fromId(id: String): MemoryCategory = when (id.lowercase()) {
+            "pref" -> PREFERENCE
+            "fact" -> USER_FACT
+            "summary" -> CONVERSATION_SUMMARY
+            "settings" -> ASSISTANT_SETTINGS
+            "command" -> FREQUENT_COMMAND
+            "routine" -> USER_ROUTINE
+            "context" -> CONTEXTUAL_INFO
+            else -> USER_FACT
+        }
     }
 }
 
@@ -38,6 +50,8 @@ data class VajraMemoryRecord(
     val content: String,
     val category: MemoryCategory = MemoryCategory.USER_FACT,
     val useCount: Int = 1,
+    val version: Int = 1,
+    val retentionDays: Int = 0, // 0 = persist until user deletes
     val updatedAtMs: Long = System.currentTimeMillis()
 )
 
@@ -82,7 +96,7 @@ object VajraMemoryStore {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
             val plain = String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
-            parseFromJson(plain)
+            pruneExpired(parseFromJson(plain))
         }.getOrDefault(emptyList())
     }
 
@@ -105,7 +119,11 @@ object VajraMemoryStore {
         val current = loadMemories(context).toMutableList()
         val idx = current.indexOfFirst { it.id == record.id }
         if (idx >= 0) {
-            current[idx] = record.copy(updatedAtMs = System.currentTimeMillis())
+            val prev = current[idx]
+            current[idx] = record.copy(
+                version = prev.version + 1,
+                updatedAtMs = System.currentTimeMillis()
+            )
         } else {
             current.add(0, record.copy(updatedAtMs = System.currentTimeMillis()))
         }
@@ -122,7 +140,7 @@ object VajraMemoryStore {
         }
         if (idx >= 0) {
             val old = current[idx]
-            current[idx] = old.copy(useCount = old.useCount + 1, updatedAtMs = System.currentTimeMillis())
+            current[idx] = old.copy(useCount = old.useCount + 1, version = old.version + 1, updatedAtMs = System.currentTimeMillis())
         } else {
             current.add(
                 0,
@@ -134,7 +152,6 @@ object VajraMemoryStore {
                 )
             )
         }
-        // Keep bounded at most 120 memory entries cleanly
         val trimmedList = current.sortedByDescending { it.updatedAtMs }.take(120)
         saveMemories(context, trimmedList)
     }
@@ -151,6 +168,11 @@ object VajraMemoryStore {
 
     // ---- Pure functions testable on host JVM without KeyStore ----
 
+    fun pruneExpired(records: List<VajraMemoryRecord>, nowMs: Long = System.currentTimeMillis()): List<VajraMemoryRecord> =
+        records.filter { rec ->
+            rec.retentionDays <= 0 || (nowMs - rec.updatedAtMs) <= rec.retentionDays * 86_400_000L
+        }
+
     fun serializeToJson(list: List<VajraMemoryRecord>): String {
         val arr = JSONArray()
         list.forEach { rec ->
@@ -161,6 +183,8 @@ object VajraMemoryStore {
                     .put("content", rec.content)
                     .put("category", rec.category.id)
                     .put("useCount", rec.useCount)
+                    .put("version", rec.version)
+                    .put("retentionDays", rec.retentionDays)
                     .put("updatedAtMs", rec.updatedAtMs)
             )
         }
@@ -178,20 +202,35 @@ object VajraMemoryStore {
                     content = o.optString("content", ""),
                     category = MemoryCategory.fromId(o.optString("category", "fact")),
                     useCount = o.optInt("useCount", 1),
+                    version = o.optInt("version", 1),
+                    retentionDays = o.optInt("retentionDays", 0),
                     updatedAtMs = o.optLong("updatedAtMs", 0L)
                 )
             }
         }.getOrDefault(emptyList())
     }
 
+    /**
+     * Semantic trigram + token similarity scorer supporting offline retrieval across all 7 categories.
+     */
+    fun semanticSimilarityScore(query: String, record: VajraMemoryRecord): Int {
+        val q = query.trim().lowercase()
+        if (q.isBlank()) return 1
+        val hay = "${record.title} ${record.content} ${record.category.labelEn}".lowercase()
+        val tokens = q.split(Regex("\\s+")).filter { it.length >= 2 }
+        val exactHits = tokens.count { hay.contains(it) } * 12
+        val qGrams = q.windowed(3, 1, partialWindows = true).toSet()
+        val hGrams = hay.windowed(3, 1, partialWindows = true).toSet()
+        val overlap = qGrams.intersect(hGrams).size
+        return exactHits + (overlap * 2) + (if (hay.contains(q)) 28 else 0) + record.useCount.coerceAtMost(5)
+    }
+
     fun searchRelevant(records: List<VajraMemoryRecord>, query: String, limit: Int = 5): List<VajraMemoryRecord> {
         val q = query.trim().lowercase()
         if (q.isBlank()) return records.sortedByDescending { it.updatedAtMs }.take(limit)
-        val tokens = q.split(Regex("\\s+")).filter { it.length >= 2 }
         return records.mapNotNull { r ->
-            val hay = "${r.title} ${r.content} ${r.category.labelEn}".lowercase()
-            val score = tokens.count { hay.contains(it) } * 10 + (if (hay.contains(q)) 25 else 0) + r.useCount.coerceAtMost(5)
-            if (score > 0) r to score else null
+            val score = semanticSimilarityScore(q, r)
+            if (score >= 4) r to score else null
         }
             .sortedByDescending { it.second }
             .take(limit)

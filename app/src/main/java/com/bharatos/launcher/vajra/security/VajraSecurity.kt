@@ -16,7 +16,10 @@ import org.json.JSONObject
  */
 data class VajraPrivacyPosture(
     val localFirstMode: Boolean = true,
-    val cloudOptInEnabled: Boolean = false, // Disabled by default!
+    val cloudOptInEnabled: Boolean = false, // Strictly DISABLED by default — separate from Backup!
+    val backupEnabled: Boolean = false,     // Client-side zero-knowledge encrypted backup toggle
+    val cloudDataMinimization: Boolean = true,
+    val cloudZeroRetentionRequested: Boolean = true,
     val micPrivacyAllowed: Boolean = true,
     val cameraPrivacyAllowed: Boolean = true,
     val encryptPersonalMemory: Boolean = true
@@ -44,7 +47,6 @@ object VajraSecurityEngine {
     }
 
     fun savePosture(context: Context, posture: VajraPrivacyPosture) {
-        // Guardrail: localFirstMode always enforced true unless cloud opt-in explicitly toggled by user
         val enforced = posture.copy(localFirstMode = true)
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -57,6 +59,9 @@ object VajraSecurityEngine {
         VajraPrivacyPosture(
             localFirstMode = o.optBoolean("localFirstMode", true),
             cloudOptInEnabled = o.optBoolean("cloudOptInEnabled", false),
+            backupEnabled = o.optBoolean("backupEnabled", false),
+            cloudDataMinimization = o.optBoolean("cloudDataMinimization", true),
+            cloudZeroRetentionRequested = o.optBoolean("cloudZeroRetentionRequested", true),
             micPrivacyAllowed = o.optBoolean("micPrivacyAllowed", true),
             cameraPrivacyAllowed = o.optBoolean("cameraPrivacyAllowed", true),
             encryptPersonalMemory = o.optBoolean("encryptPersonalMemory", true)
@@ -66,16 +71,29 @@ object VajraSecurityEngine {
     fun serializePostureJson(p: VajraPrivacyPosture): String = JSONObject()
         .put("localFirstMode", p.localFirstMode)
         .put("cloudOptInEnabled", p.cloudOptInEnabled)
+        .put("backupEnabled", p.backupEnabled)
+        .put("cloudDataMinimization", p.cloudDataMinimization)
+        .put("cloudZeroRetentionRequested", p.cloudZeroRetentionRequested)
         .put("micPrivacyAllowed", p.micPrivacyAllowed)
         .put("cameraPrivacyAllowed", p.cameraPrivacyAllowed)
         .put("encryptPersonalMemory", p.encryptPersonalMemory)
         .toString()
 
     /**
-     * Never permits remote egress unless user explicitly opted in inside Privacy Dashboard/AI Settings.
+     * Cloud inference requires separate explicit user consent (never implicitly unlocked by Backup!).
      */
     fun canSendRemoteInference(posture: VajraPrivacyPosture): Boolean =
         posture.cloudOptInEnabled
+
+    /**
+     * Strips sensitive identifiers (emails, long digit phone/ID strings) before any optional cloud inference.
+     */
+    fun minimizePromptForCloud(rawPrompt: String, enabled: Boolean): String {
+        if (!enabled) return rawPrompt
+        var out = rawPrompt.replace(Regex("[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}"), "[EMAIL_REDACTED]")
+        out = out.replace(Regex("\\b\\+?\\d[\\d\\s-]{8,14}\\d\\b"), "[NUMBER_REDACTED]")
+        return out.trim()
+    }
 
     fun loadAuditLog(context: Context): List<VajraSecurityAuditEntry> {
         val raw = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString(KEY_AUDIT, null)

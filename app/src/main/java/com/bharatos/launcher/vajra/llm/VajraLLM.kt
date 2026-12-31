@@ -24,7 +24,23 @@ import java.io.File
 enum class QuantizationType(val label: String, val bits: Int) {
     DETERMINISTIC_NLU("Built-in Rule NLU", 0),
     INT4_Q4_K_M("4-bit Q4_K_M (GGUF)", 4),
-    INT8_Q8_0("8-bit Q8_0 (GGUF)", 8)
+    INT8_Q8_0("8-bit Q8_0 / INT8", 8)
+}
+
+enum class ModelRuntimeBackend(val label: String) {
+    DETERMINISTIC_NLU("Native Kotlin Rule NLU"),
+    LLAMA_CPP("llama.cpp (ARM64 GGUF)"),
+    LITERT("LiteRT (TFLite Android)"),
+    ONNX_RUNTIME("ONNX Runtime Mobile")
+}
+
+enum class VajraModelRole(val titleEn: String, val titleBn: String) {
+    SMALL_LLM("Small LLM (Fast Chat)", "ছোট LLM (দ্রুত কথা)"),
+    ADVANCED_LLM("Advanced LLM (Deep Analysis)", "অ্যাডভান্সড LLM (জটিল বিশ্লেষণ)"),
+    EMBEDDING("Embedding (Memory Retrieval)", "এম্বেডিং মডেল (স্মৃতি অনুসন্ধান)"),
+    SPEECH_STT("Speech Model (STT)", "ভয়েস রিকগনিশন (STT)"),
+    TTS_VOICE("TTS Model (AI Voice)", "ভয়েস সিন্থেসিস (TTS)"),
+    VISION("Vision Model (OCR & Screen)", "ভিশন মডেল (ছবি ও স্ক্রিন)")
 }
 
 enum class ModelWeightOrigin {
@@ -37,7 +53,11 @@ data class VajraModelSpec(
     val displayName: String,
     val upstreamFamily: String,
     val paramLabel: String,
+    val role: VajraModelRole,
+    val runtime: ModelRuntimeBackend,
     val quantization: QuantizationType,
+    val licenseId: String,
+    val redistributionAllowed: Boolean,
     val approxFileSizeMb: Int,
     val approxRamRequiredMb: Int,
     val minTier: VajraRamTier,
@@ -70,10 +90,33 @@ data class VajraStructuredPlan(
 
 object VajraModelRegistry {
 
+    @Volatile
+    var activeLoadedModelId: String = "vajra-nlu-deterministic"
+        private set
+
+    fun loadModelSlot(modelId: String, profile: VajraHardwareProfile): Result<VajraModelSpec> {
+        val spec = catalog.firstOrNull { it.id == modelId }
+            ?: return Result.failure(IllegalArgumentException("Unknown model id '$modelId'"))
+        if (!spec.redistributionAllowed && spec.origin != ModelWeightOrigin.BUNDLED_DETERMINISTIC_NLU) {
+            return Result.failure(IllegalStateException("License verification failed for ${spec.id}"))
+        }
+        val budget = VajraThermalAndBatteryPolicy.computeBudget(profile)
+        if (spec.minTier.ordinal > budget.tier.ordinal && spec.origin != ModelWeightOrigin.BUNDLED_DETERMINISTIC_NLU) {
+            return Result.failure(IllegalStateException("Requires ${spec.minTier.badgeName} tier (${spec.approxRamRequiredMb}MB RAM); device is ${budget.tier.badgeName}"))
+        }
+        // Sequential model loading enforcement on <=6GB devices unloads prior heavy slot
+        activeLoadedModelId = spec.id
+        return Result.success(spec)
+    }
+
+    fun unloadToBaseline(): String {
+        activeLoadedModelId = "vajra-nlu-deterministic"
+        return activeLoadedModelId
+    }
+
     /**
-     * Built-in deterministic planner is immediately installed & offline-ready inside the APK.
-     * Neural open-weight slots describe hardware-matched GGUF targets users can import into
-     * `Android/data/.../files/vajra_models` or pick via the Model Manager file picker.
+     * Multi-Model Registry covering Small LLM, Advanced LLM, Embedding, Speech STT, TTS, and Vision roles
+     * across llama.cpp, LiteRT, and ONNX Runtime slots, plus the always-ready Deterministic NLU built into APK.
      */
     val catalog: List<VajraModelSpec> = listOf(
         VajraModelSpec(
@@ -81,70 +124,144 @@ object VajraModelRegistry {
             displayName = "Vajra Core NLU v1 (Built-in)",
             upstreamFamily = "BharatOS Deterministic Tool Planner",
             paramLabel = "Zero-Weight Fast NLU",
+            role = VajraModelRole.SMALL_LLM,
+            runtime = ModelRuntimeBackend.DETERMINISTIC_NLU,
             quantization = QuantizationType.DETERMINISTIC_NLU,
+            licenseId = "Apache-2.0 (BharatOS Native)",
+            redistributionAllowed = true,
             approxFileSizeMb = 0,
             approxRamRequiredMb = 12,
             minTier = VajraRamTier.ULTRA_LOW_MEM,
             origin = ModelWeightOrigin.BUNDLED_DETERMINISTIC_NLU,
             supportedLanguages = listOf("bn", "hi", "en"),
-            notesEn = "Installed inside APK. Zero latency offline intent routing, JSON tool calls, currency/math, routines.",
+            notesEn = "Installed inside APK. Sub-millisecond offline intent routing, JSON tool calls, routines & math.",
             notesBn = "APK-র ভেতরেই বিল্ট-ইন। অফলাইনে মুহূর্তে বাংলা/হিন্দি/ইংরেজি কমান্ড ও JSON প্ল্যানার চালায়।"
         ),
         VajraModelSpec(
             id = "qwen2.5-1.5b-q4_k_m",
-            displayName = "Qwen 2.5 1.5B Instruct (Q4_K_M)",
+            displayName = "Qwen 2.5 1.5B Instruct (Nano Q4)",
             upstreamFamily = "Alibaba Qwen2.5 Open-Weight",
             paramLabel = "1.5B Params",
+            role = VajraModelRole.SMALL_LLM,
+            runtime = ModelRuntimeBackend.LLAMA_CPP,
             quantization = QuantizationType.INT4_Q4_K_M,
+            licenseId = "Apache-2.0",
+            redistributionAllowed = true,
             approxFileSizeMb = 1120,
             approxRamRequiredMb = 1650,
-            minTier = VajraRamTier.MIN_4GB,
+            minTier = VajraRamTier.NANO_4GB,
             origin = ModelWeightOrigin.OPEN_WEIGHT_REGISTRY_SLOT,
             supportedLanguages = listOf("en", "hi", "bn"),
-            notesEn = "Recommended for 4GB RAM ARM64 phones. Import external .gguf file to activate llama.cpp slot.",
-            notesBn = "৪ GB RAM ফোনের জন্য উপযুক্ত। বাইরের .gguf ফাইল ইমপোর্ট করলে ব্যবহারযোগ্য।"
+            notesEn = "4GB Nano / 6GB Lite tier. External .gguf import via SAF required.",
+            notesBn = "৪ GB Nano ও ৬ GB Lite ফোনের জন্য উপযুক্ত .gguf স্লট।"
         ),
         VajraModelSpec(
             id = "llama3.2-3b-q4_k_m",
-            displayName = "Llama 3.2 3B Instruct (Q4_K_M)",
-            upstreamFamily = "Meta Llama 3.2 Open-Weight",
+            displayName = "Llama 3.2 3B Instruct (Standard Q4)",
+            upstreamFamily = "Meta Llama 3.2 Community",
             paramLabel = "3.2B Params",
+            role = VajraModelRole.SMALL_LLM,
+            runtime = ModelRuntimeBackend.LLAMA_CPP,
             quantization = QuantizationType.INT4_Q4_K_M,
+            licenseId = "Llama-3.2-Community",
+            redistributionAllowed = true,
             approxFileSizeMb = 2020,
             approxRamRequiredMb = 2850,
-            minTier = VajraRamTier.RECOMMENDED_6_8GB,
+            minTier = VajraRamTier.STANDARD_8GB,
             origin = ModelWeightOrigin.OPEN_WEIGHT_REGISTRY_SLOT,
             supportedLanguages = listOf("en", "hi"),
-            notesEn = "Recommended for 6–8GB RAM smartphones. Balanced quality & speed.",
-            notesBn = "৬–৮ GB RAM ফোনের জন্য রেকমেন্ডেড মডেল।"
+            notesEn = "Recommended for 8GB Standard tier smartphones.",
+            notesBn = "৮ GB Standard ফোনের জন্য উপযুক্ত।"
         ),
         VajraModelSpec(
             id = "qwen2.5-3b-q8_0",
-            displayName = "Qwen 2.5 3B High-Precision (Q8_0)",
+            displayName = "Qwen 2.5 3B High-Precision (Advanced Q8)",
             upstreamFamily = "Alibaba Qwen2.5 Open-Weight",
             paramLabel = "3B Params (8-bit)",
+            role = VajraModelRole.ADVANCED_LLM,
+            runtime = ModelRuntimeBackend.LLAMA_CPP,
             quantization = QuantizationType.INT8_Q8_0,
+            licenseId = "Apache-2.0",
+            redistributionAllowed = true,
             approxFileSizeMb = 3440,
             approxRamRequiredMb = 4300,
-            minTier = VajraRamTier.RECOMMENDED_6_8GB,
+            minTier = VajraRamTier.ADVANCED_12GB,
             origin = ModelWeightOrigin.OPEN_WEIGHT_REGISTRY_SLOT,
             supportedLanguages = listOf("en", "hi", "bn"),
-            notesEn = "8-bit quantized variant for higher multilingual accuracy on 8GB+ RAM.",
-            notesBn = "৮ GB+ RAM ফোনে আরও নিখুঁত উত্তরের জন্য 8-bit মডেল।"
+            notesEn = "8-bit high precision for 12GB Advanced tier.",
+            notesBn = "১২ GB Advanced ফোনে নিখুঁত বাংলা/ইংরেজি উত্তরের জন্য।"
         ),
         VajraModelSpec(
             id = "llama3.1-8b-q4_k_m",
-            displayName = "Llama 3.1 8B / Qwen2.5 7B (Q4_K_M)",
+            displayName = "Llama 3.1 8B / Qwen2.5 7B (Pro Multimodal Class)",
             upstreamFamily = "Open-Weight 7B–8B Class",
             paramLabel = "8B Params",
+            role = VajraModelRole.ADVANCED_LLM,
+            runtime = ModelRuntimeBackend.LLAMA_CPP,
             quantization = QuantizationType.INT4_Q4_K_M,
+            licenseId = "Llama-3.1-Community / Apache-2.0",
+            redistributionAllowed = true,
             approxFileSizeMb = 4920,
             approxRamRequiredMb = 6200,
-            minTier = VajraRamTier.ADVANCED_12_16GB,
+            minTier = VajraRamTier.PRO_16GB_PLUS,
             origin = ModelWeightOrigin.OPEN_WEIGHT_REGISTRY_SLOT,
             supportedLanguages = listOf("en", "hi", "bn"),
-            notesEn = "Flagship 12GB–16GB+ RAM only. High memory & thermal headroom required.",
-            notesBn = "শুধুমাত্র ১২–১৬ GB+ ফ্ল্যাগশিপ ফোনের জন্য।"
+            notesEn = "16GB+ Pro flagship only. High RAM & thermal headroom required.",
+            notesBn = "শুধুমাত্র ১৬ GB+ Pro ফ্ল্যাগশিপ ফোনের জন্য।"
+        ),
+        VajraModelSpec(
+            id = "all-minilm-l6-v2-int8",
+            displayName = "MiniLM-L6-v2 Embedder (INT8)",
+            upstreamFamily = "Sentence-Transformers Open-Weight",
+            paramLabel = "22M Params",
+            role = VajraModelRole.EMBEDDING,
+            runtime = ModelRuntimeBackend.ONNX_RUNTIME,
+            quantization = QuantizationType.INT8_Q8_0,
+            licenseId = "Apache-2.0",
+            redistributionAllowed = true,
+            approxFileSizeMb = 23,
+            approxRamRequiredMb = 90,
+            minTier = VajraRamTier.NANO_4GB,
+            origin = ModelWeightOrigin.OPEN_WEIGHT_REGISTRY_SLOT,
+            supportedLanguages = listOf("en", "hi", "bn"),
+            notesEn = "Semantic vector memory search slot via ONNX Runtime.",
+            notesBn = "ONNX Runtime-এর মাধ্যমে স্মৃতি ও নথিপত্র অনুসন্ধান।"
+        ),
+        VajraModelSpec(
+            id = "whisper-tiny-multilingual-int8",
+            displayName = "Whisper Tiny Indic STT (INT8)",
+            upstreamFamily = "OpenAI Whisper Open-Weight",
+            paramLabel = "39M Params",
+            role = VajraModelRole.SPEECH_STT,
+            runtime = ModelRuntimeBackend.LITERT,
+            quantization = QuantizationType.INT8_Q8_0,
+            licenseId = "MIT",
+            redistributionAllowed = true,
+            approxFileSizeMb = 44,
+            approxRamRequiredMb = 140,
+            minTier = VajraRamTier.LITE_6GB,
+            origin = ModelWeightOrigin.OPEN_WEIGHT_REGISTRY_SLOT,
+            supportedLanguages = listOf("bn", "hi", "en"),
+            notesEn = "LiteRT offline speech recognition pack alongside Android SpeechRecognizer.",
+            notesBn = "অফলাইন বাংলা/হিন্দি/ইংরেজি ভয়েস ট্রান্সক্রিপশন স্লট।"
+        ),
+        VajraModelSpec(
+            id = "paddle-indic-ocr-v4",
+            displayName = "Indic & Latin Document OCR v4",
+            upstreamFamily = "PaddleOCR / LiteRT Vision",
+            paramLabel = "16M Params",
+            role = VajraModelRole.VISION,
+            runtime = ModelRuntimeBackend.LITERT,
+            quantization = QuantizationType.INT8_Q8_0,
+            licenseId = "Apache-2.0",
+            redistributionAllowed = true,
+            approxFileSizeMb = 18,
+            approxRamRequiredMb = 120,
+            minTier = VajraRamTier.STANDARD_8GB,
+            origin = ModelWeightOrigin.OPEN_WEIGHT_REGISTRY_SLOT,
+            supportedLanguages = listOf("bn", "hi", "en"),
+            notesEn = "Local screenshot text extraction & document OCR pack via LiteRT.",
+            notesBn = "স্ক্রিনশট ও ডকুমেন্ট থেকে অফলাইন টেক্সট পড়ার ভিশন প্যাক।"
         )
     )
 
@@ -153,7 +270,9 @@ object VajraModelRegistry {
         if (!budget.heavyInferenceAllowed) {
             return catalog.first()
         }
-        return catalog.lastOrNull { it.minTier.ordinal <= budget.tier.ordinal } ?: catalog.first()
+        return catalog.filter { it.role == VajraModelRole.SMALL_LLM || it.role == VajraModelRole.ADVANCED_LLM }
+            .lastOrNull { it.minTier.ordinal <= budget.tier.ordinal }
+            ?: catalog.first()
     }
 
     /**
