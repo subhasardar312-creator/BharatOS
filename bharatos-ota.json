@@ -1,7 +1,7 @@
 {
-  "versionCode": 26,
-  "versionName": "3.4.1-Kranti1857",
-  "releaseDate": "2026-12-30",
-  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.4.1-Kranti1857.apk",
-  "changelog": "Bharat OS 3.4.1 — Kranti 1857 (Build 26 • Smooth Silent Launcher & UX Polish): 1) Fixed unwanted click/pop audio chirps when opening apps, dragging home icons, or swiping gestures (default UI sound effects off + automatic silent upgrade), 2) Fixed spinning/rotating rounded-square Edge Lighting bug on screen (now stationary bezel perimeter glow), 3) Removed clunky floating rectangular glass box during icon dragging so dragged icons glide smoothly under your finger, 4) Removed square-clipped Material ripple flashes on Native & Folder tiles."
+  "versionCode": 27,
+  "versionName": "3.5.0-Kranti1857",
+  "releaseDate": "2026-12-31",
+  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.5.0-Kranti1857.apk",
+  "changelog": "Bharat OS 3.5.0 — Kranti 1857 (Build 27 • VAJRA AI Intelligence): 1) Introduces native private on-device VAJRA AI across 10 modular engines (VajraCore, VajraLLM, VajraVoice, VajraMemory AES-256-GCM, VajraVision, VajraActions, VajraAutomation, VajraSecurity, VajraSystemBridge, VajraUI), 2) Adds 9-screen VAJRA AI interface with glowing Cyan-Lotus Golden Emblem icon, offline multilingual NLU (English/Bengali/Hindi), GGUF Model Manager & hardware RAM tiering (4GB/6-8GB/12-16GB+), Microphone & Camera privacy kill-switches, and default-OFF cloud telemetry."
 }

@@ -1033,7 +1033,7 @@ fun BharatCloudApp(
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { safExport.launch("BharatOS-v3.4.1.bharatos") }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)), modifier = Modifier.weight(1f)) {
+                Button(onClick = { safExport.launch("BharatOS-v3.5.0.bharatos") }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)), modifier = Modifier.weight(1f)) {
                     Text(if (bn) "ড্রাইভে পাঠান" else "Save to Drive", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
                 Button(onClick = { safImport.launch(arrayOf("*/*")) }, colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.14f)), modifier = Modifier.weight(1f)) {
@@ -1070,11 +1070,8 @@ fun BharatCloudApp(
 }
 
 // =========================================================================
-// 8. BHARAT AI ASSISTANT (On-Device NLP + Voice/TTS + Confirmation Gate)
+// 8. VAJRA AI ASSISTANT (BharatOS Vajra Intelligence — Modular 9-Screen Hub)
 // =========================================================================
-private data class AiChatEntry(val fromUser: Boolean, val text: String)
-private data class PendingAiAction(val title: String, val execute: () -> Unit)
-
 @Composable
 fun BharatAiAssistantApp(
     config: LauncherConfig,
@@ -1086,192 +1083,16 @@ fun BharatAiAssistantApp(
     onUpdateConfig: (LauncherConfig) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
-    val bn = config.language == "bn"
-    var input by remember { mutableStateOf("") }
-    var messages by remember {
-        mutableStateOf(
-            listOf(
-                AiChatEntry(
-                    false,
-                    if (bn) "নমস্কার! আমি ভারত AI (অন-ডিভাইস অ্যাসিস্ট্যান্ট)। আপনি অ্যাপ খুলতে, সেটিংস খুঁজতে, অঙ্ক/কারেন্সি হিসাব করতে, ব্যাটারি/RAM/রিফ্রেশ রেট জানতে বা টর্চ/DND/লক করতে বলতে পারেন।"
-                    else "Namaste! I'm Bharat AI (On-Device Assistant). Ask me to open apps, search settings, calculate math/currency, check live battery/RAM/Hz, save notes, or confirm sensitive actions like Torch/Bluetooth/Lock."
-                )
-            )
-        )
-    }
-    var pendingAction by remember { mutableStateOf<PendingAiAction?>(null) }
-    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
-
-    DisposableEffect(Unit) {
-        val engine = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts?.language = if (bn) Locale("bn", "IN") else Locale("en", "IN")
-            }
-        }
-        tts = engine
-        onDispose { engine.stop(); engine.shutdown() }
-    }
-
-    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        if (res.resultCode == Activity.RESULT_OK) {
-            val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            if (spoken.isNotBlank()) input = spoken
-        }
-    }
-
-    fun reply(text: String, speak: Boolean = false) {
-        messages = messages + AiChatEntry(false, text)
-        if (speak) runCatching { tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bharat_ai") }
-    }
-
-    fun processCommand(raw: String) {
-        val cmd = raw.trim()
-        if (cmd.isEmpty()) return
-        messages = messages + AiChatEntry(true, cmd)
-        val appPairs = allApps.map { it.packageName to it.label }
-        when (val intent = BharatAiCommandEngine.parse(cmd, appPairs)) {
-            is AiCommandIntent.Currency -> reply("💱 $cmd = ${intent.converted}", speak = true)
-            is AiCommandIntent.Math -> reply("🧮 $cmd = ${intent.result}", speak = true)
-            AiCommandIntent.ConfirmTorch -> {
-                pendingAction = PendingAiAction(if (bn) "ফ্ল্যাশলাইট টগল করবেন?" else "Toggle hardware Flashlight?") {
-                    onToggleTorch()
-                    reply("✓ Flashlight toggled.")
-                }
-                reply(if (bn) "নিরাপত্তার জন্য নিচে নিশ্চিত করুন (Confirm)।" else "Please confirm below before toggling Flashlight.")
-            }
-            AiCommandIntent.ConfirmBluetooth -> {
-                pendingAction = PendingAiAction(if (bn) "ব্লুটুথ টগল/প্যানেল খুলবেন?" else "Toggle Bluetooth / open system dialog?") {
-                    val out = BharatSystemBridge.toggleBluetoothInPlace(context)
-                    reply(if (bn) out.messageBn else out.messageEn)
-                }
-                reply(if (bn) "ব্লুটুথ অ্যাকশন কনফার্ম করুন:" else "Please confirm Bluetooth action below:")
-            }
-            AiCommandIntent.ConfirmLockScreen -> {
-                pendingAction = PendingAiAction(if (bn) "স্ক্রিন লক করবেন?" else "Lock device screen now?") {
-                    onDismiss()
-                    onLockScreen()
-                }
-                reply(if (bn) "স্ক্রিন লক করার আগে নিশ্চিত করুন:" else "Confirm before locking the screen:")
-            }
-            AiCommandIntent.ConfirmDnd -> {
-                pendingAction = PendingAiAction(if (bn) "DND টগল করবেন?" else "Toggle Do Not Disturb?") {
-                    val out = BharatSystemBridge.toggleDndInPlace(context)
-                    reply(if (bn) out.messageBn else out.messageEn)
-                }
-                reply(if (bn) "DND পরিবর্তনের আগে নিশ্চিত করুন:" else "Please confirm DND change below:")
-            }
-            AiCommandIntent.QueryBattery -> reply(
-                "🔋 Battery: ${metrics.batteryPct}% (${metrics.batteryHealthEn}) • ${String.format("%.1f°C", metrics.batteryTempC)} • ${metrics.batteryPlugType} • ${metrics.batteryVoltageMv}mV",
-                speak = true
-            )
-            AiCommandIntent.QueryMemory -> reply(
-                String.format("💾 RAM: %.1f / %.1f GB • Storage: %.1f / %.0f GB", metrics.ramUsedGb, metrics.ramTotalGb, metrics.storageUsedGb, metrics.storageTotalGb),
-                speak = true
-            )
-            AiCommandIntent.QueryDisplay -> reply(
-                "🖥️ Display: ${metrics.currentRefreshHz}Hz live (Hardware Max: ${metrics.maxSupportedRefreshHz}Hz, Modes: ${metrics.supportedRefreshRates.joinToString("/")}Hz) • ${metrics.screenResolutionText}",
-                speak = true
-            )
-            is AiCommandIntent.SaveNote -> {
-                onUpdateConfig(config.copy(quickNote = intent.noteText))
-                reply("📝 Quick Note updated: \"${intent.noteText}\"")
-            }
-            is AiCommandIntent.OpenSettings -> {
-                onDismiss()
-                onOpenSettingsPage(intent.pageKey)
-            }
-            is AiCommandIntent.LaunchApp -> {
-                val app = allApps.firstOrNull { it.packageName == intent.packageName }
-                if (app != null) {
-                    reply("🚀 Opening ${app.label}...")
-                    onDismiss()
-                    com.bharatos.launcher.data.AppRepository.launchApp(context, app)
-                } else {
-                    reply("App unavailable: ${intent.label}")
-                }
-            }
-            AiCommandIntent.Unknown -> reply(
-                if (bn) "আমি অন-ডিভাইস কমান্ড বুঝি। চেষ্টা করুন: \"battery\", \"ram\", \"refresh rate\", \"100 USD\", \"25*8\", \"note hello\", বা \"torch\"।"
-                else "Try on-device commands like: \"battery\", \"ram\", \"display hz\", \"100 USD\", \"45*12\", \"note Buy milk\", \"torch\", or an app name!"
-            )
-        }
-    }
-
-    BharatAppScaffold(
-        title = if (bn) "ভারত AI অ্যাসিস্ট্যান্ট" else "Bharat AI Assistant",
-        subtitle = "Privacy-First On-Device Engine (Zero Cloud Upload)",
-        icon = Icons.Rounded.AutoAwesome,
-        accent = SaffronAccent,
+    com.bharatos.launcher.vajra.ui.VajraUiApp(
         config = config,
+        metrics = metrics,
+        allApps = allApps,
+        onOpenSettingsPage = onOpenSettingsPage,
+        onToggleTorch = onToggleTorch,
+        onLockScreen = onLockScreen,
+        onUpdateConfig = onUpdateConfig,
         onDismiss = onDismiss
-    ) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(listOf("Battery", "RAM", "Display Hz", "100 USD", "Torch", "Wi-Fi")) { chip ->
-                Box(
-                    Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.1f)).clickable { processCommand(chip) }.padding(horizontal = 12.dp, vertical = 7.dp)
-                ) { Text(chip, color = GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-            }
-        }
-
-        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(messages) { msg ->
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = if (msg.fromUser) Alignment.CenterEnd else Alignment.CenterStart) {
-                    Text(
-                        text = msg.text,
-                        color = if (msg.fromUser) Color.Black else Color.White,
-                        fontSize = 13.sp,
-                        modifier = Modifier
-                            .widthIn(max = 290.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(if (msg.fromUser) SaffronAccent else Color.White.copy(alpha = 0.10f))
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                    )
-                }
-            }
-        }
-
-        pendingAction?.let { act ->
-            Column(Modifier.fillMaxWidth().liquidGlass(config, RoundedCornerShape(18.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("⚠️ ${act.title}", color = GoldAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { act.execute(); pendingAction = null }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)), modifier = Modifier.weight(1f)) {
-                        Text(if (bn) "নিশ্চিত (Confirm)" else "Confirm", color = Color.Black, fontWeight = FontWeight.Bold)
-                    }
-                    Button(onClick = { pendingAction = null; reply("Cancelled.") }, colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.16f)), modifier = Modifier.weight(1f)) {
-                        Text(if (bn) "বাতিল" else "Cancel", color = Color.White)
-                    }
-                }
-            }
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            IconButton(onClick = {
-                runCatching {
-                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (bn) "bn-IN" else "en-IN")
-                    }
-                    speechLauncher.launch(intent)
-                }.onFailure { Toast.makeText(context, "Voice input unavailable", Toast.LENGTH_SHORT).show() }
-            }) { Icon(Icons.Rounded.Mic, null, tint = SaffronAccent) }
-
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                placeholder = { Text(if (bn) "ভারত AI-কে জিজ্ঞাসা করুন..." else "Ask Bharat AI...", fontSize = 12.sp) },
-                singleLine = true,
-                shape = RoundedCornerShape(18.dp),
-                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = {
-                val txt = input
-                input = ""
-                processCommand(txt)
-            }) { Icon(Icons.AutoMirrored.Rounded.Send, null, tint = Color(0xFF34D399)) }
-        }
-    }
+    )
 }
 
 // =========================================================================

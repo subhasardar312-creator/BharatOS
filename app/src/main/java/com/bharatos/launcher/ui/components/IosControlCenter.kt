@@ -1414,7 +1414,7 @@ private fun shortcutVisual(
         ControlShortcut.REFRESH_RATE -> ShortcutStyle(Icons.Rounded.Speed, highRefreshOn, Color(0xFF34D399), Color.Black)
         ControlShortcut.ACCESSIBILITY -> ShortcutStyle(Icons.Rounded.AccessibilityNew, false, Color(0xFF10B981), Color.Black)
         ControlShortcut.NEARBY_SHARE -> ShortcutStyle(Icons.Rounded.Share, false, Color(0xFFFFD60A), Color.Black)
-        ControlShortcut.AI_ASSISTANT -> ShortcutStyle(Icons.Rounded.AutoAwesome, false, Color(0xFFFF9933), Color.Black)
+        ControlShortcut.AI_ASSISTANT -> ShortcutStyle(Icons.Rounded.AutoAwesome, false, Color(0xFF06B6D4), Color.Black)
     }
 }
 

@@ -192,7 +192,7 @@ enum class ControlShortcut(val id: String, val labelEn: String, val labelBn: Str
     REFRESH_RATE("refresh_rate", "Hz Mode", "রিফ্রেশ রেট"),
     ACCESSIBILITY("accessibility", "Access.", "অ্যাক্সেসিবিলিটি"),
     NEARBY_SHARE("nearby_share", "Nearby", "নিয়ারবাই শেয়ার"),
-    AI_ASSISTANT("ai_assistant", "Bharat AI", "ভারত AI");
+    AI_ASSISTANT("ai_assistant", "Vajra AI", "বজ্র AI");
 
     companion object {
         val DEFAULT_IDS = listOf(

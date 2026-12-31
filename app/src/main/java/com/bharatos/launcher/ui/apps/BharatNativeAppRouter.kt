@@ -35,7 +35,7 @@ enum class BharatNativeApp(
     SECURITY("security", "সিকিউরিটি", "Security", Icons.Rounded.Shield, Color(0xFF10B981), Color(0xFF047857)),
     THEMES("themes", "থিম স্টুডিও", "Themes", Icons.Rounded.Palette, Color(0xFFA855F7), Color(0xFF6D28D9)),
     CLOUD("cloud", "ভারত ক্লাউড", "Bharat Cloud", Icons.Rounded.CloudSync, Color(0xFF06B6D4), Color(0xFF0369A1)),
-    AI_ASSISTANT("ai_assistant", "ভারত AI", "Bharat AI", Icons.Rounded.AutoAwesome, Color(0xFFFF9933), Color(0xFFEA580C)),
+    AI_ASSISTANT("ai_assistant", "বজ্র AI", "Vajra AI", Icons.Rounded.AutoAwesome, Color(0xFF06B6D4), Color(0xFFD4AF37)),
     PASSWORD_MANAGER("password_mgr", "পাসওয়ার্ড ভল্ট", "Passwords", Icons.Rounded.VpnKey, Color(0xFF6366F1), Color(0xFF4338CA)),
     DEVICE_MANAGER("device_mgr", "ডিভাইস ম্যানেজার", "Device Mgr", Icons.Rounded.Memory, Color(0xFF14B8A6), Color(0xFF0F766E));
 

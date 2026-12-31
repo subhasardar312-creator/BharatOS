@@ -49,6 +49,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -77,9 +78,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -2986,7 +2989,14 @@ private fun BharatNativeAppTile(
             contentAlignment = Alignment.Center
         ) {
             val heritageKind = if (isHeritageBronze) hasHeritageCustomGlyph(nativeApp) else null
-            if (heritageKind != null) {
+            if (nativeApp == BharatNativeApp.AI_ASSISTANT) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_vajra_ai),
+                    contentDescription = "Vajra AI",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else if (heritageKind != null) {
                 Heritage1857CustomGlyph(kind = heritageKind, iconSize = effectiveSize)
             } else {
                 Icon(
