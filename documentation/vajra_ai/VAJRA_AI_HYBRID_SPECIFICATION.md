@@ -99,7 +99,7 @@
 | 5 | `VajraDatabase` | `database/VajraDatabase.kt` | Android `SQLiteOpenHelper` + migrations (v1->v2) + `AndroidKeyStore` AES-256-GCM record cipher + integrity check |
 | 6 | `VajraSync` | `sync/VajraSync.kt` | Device registration, incremental versioned deltas, local-wins/timestamp conflict resolution, resume state |
 | 7 | `VajraBackup` | `backup/VajraBackup.kt` | Client-side PBKDF2-HMAC + AES-256-GCM zero-knowledge snapshots, SHA-256 sealing, restore validator |
-| 8 | `VajraCloud` | `cloud/VajraCloud.kt` | Auth login/register, Consent-gated Cloud AI request/minimization, Backup upload/list, Device/Model registry API client |
+| 8 | `VajraCloud` + `VajraOnlineAI` | `cloud/VajraCloud.kt`, `cloud/VajraOnlineAi.kt` | Auth login/register, Consent-gated **Google Gemini (+Google Search Grounding)**, **ChatGPT / OpenAI (KeyStore AES-256-GCM Key Vault)**, key-free **Live Web Knowledge (Wikipedia/DuckDuckGo/Open-Meteo)**, Backup upload/list, Device/Model registry |
 | 9 | `VajraVoice` | `voice/VajraVoice.kt` | Wake-word matcher (`bn`/`hi`/`en`), `SpeechRecognizer`, `TextToSpeech`, mic privacy switch |
 | 10 | `VajraVision` | `vision/VajraVision.kt` | Permission-gated local pixel/scene/document/OCR inspector |
 | 11 | `VajraActions` | `actions/VajraActions.kt` | Strict `ActionPermissionRegistry`, official Android Intents, confirmation-gated Call/SMS/Brightness/Alarms |

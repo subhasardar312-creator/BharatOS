@@ -88,13 +88,23 @@ object VajraHybridRouter {
             )
         }
 
-        // D. Authorized local system actions (App launch, camera, settings page, volume, live device queries, math, currency, notes)
-        val isSystemAction = coreIntent is AiCommandIntent.LaunchApp ||
-            coreIntent is AiCommandIntent.OpenSettings ||
-            coreIntent is AiCommandIntent.QueryBattery ||
-            coreIntent is AiCommandIntent.QueryMemory ||
-            coreIntent is AiCommandIntent.QueryDisplay ||
-            low.contains("open camera") || low == "camera" || low.contains("volume")
+        // D. Authorized local system actions (App launch, camera, settings page, volume, live device queries)
+        val forceOnlineKeyword = listOf(
+            "gemini", "chatgpt", "openai", "gpt", "google", "search", "wikipedia",
+            "weather", "forecast", "temperature", "news", "online", "internet",
+            "আবহাওয়া", "তাপমাত্রা", "বৃষ্টি", "খবর", "অনলাইন", "ইন্টারনেট", "সার্চ",
+            "গুগল", "চ্যাটজিপিটি", "জেমিনি", "मौसम", "खबर", "ऑनलाइन", "इंटरनेट"
+        ).any { low.contains(it) }
+
+        val isSystemAction = !forceOnlineKeyword && (
+            coreIntent is AiCommandIntent.LaunchApp ||
+                coreIntent is AiCommandIntent.OpenSettings ||
+                coreIntent is AiCommandIntent.QueryBattery ||
+                coreIntent is AiCommandIntent.QueryMemory ||
+                coreIntent is AiCommandIntent.QueryDisplay ||
+                low.contains("open camera") || low == "camera" || low.contains("ক্যামেরা") ||
+                low.contains("volume") || low.contains("ভলিউম")
+            )
         if (isSystemAction) {
             return VajraRoutingDecision(
                 routeClass = VajraRouteClass.SYSTEM_ACTION,
@@ -105,35 +115,51 @@ object VajraHybridRouter {
             )
         }
 
-        // B. Optional Cloud candidate ONLY if complex reasoning requested & local tools aren't already deterministic
-        val wantsDeepCloud = CLOUD_COMPLEX_HINTS.any { low.contains(it) } || q.length > 140
-        if (wantsDeepCloud) {
+        // B. Optional Online AI / Live Web Knowledge candidate
+        val isSimpleGreeting = low in setOf(
+            "hi", "hello", "hey", "hello vajra", "hey vajra", "namaste",
+            "নমস্কার", "হ্যালো", "হাই", "কেমন আছো", "नमस्ते", "हेलो"
+        )
+        val isOfflineUtilityTool = !forceOnlineKeyword && (
+            coreIntent is AiCommandIntent.Math ||
+                coreIntent is AiCommandIntent.Currency ||
+                coreIntent is AiCommandIntent.SaveNote ||
+                Regex("(?:alarm|অ্যালার্ম|अलार्म)\\s*(?:at|for|জন্য|বাজে|बजे)?\\s*\\d{1,2}").containsMatchIn(low) ||
+                Regex("(?:timer|টাইমার|टाइमर)\\s*(?:for|জন্য)?\\s*\\d+").containsMatchIn(low) ||
+                Regex("(?:brightness|ব্রাইটনেস|ब्राइटनेस).*?\\d{1,3}").containsMatchIn(low)
+            )
+        val wantsOnlineKnowledge = forceOnlineKeyword ||
+            CLOUD_COMPLEX_HINTS.any { low.contains(it) } ||
+            (coreIntent is AiCommandIntent.Unknown && !isSimpleGreeting && !isOfflineUtilityTool) ||
+            q.length > 140
+
+        if (wantsOnlineKnowledge) {
             return when {
                 !isNetworkAvailable || !isCloudConfigured -> VajraRoutingDecision(
                     routeClass = VajraRouteClass.LOCAL_ONLY,
                     shouldUseCloud = false,
                     askCloudConsentBeforeSending = false,
-                    explanationEn = "Private Cloud offline/unconfigured — seamlessly fell back to local on-device engine.",
-                    explanationBn = "ইন্টারনেট বা প্রাইভেট ক্লাউড নেই — স্বয়ংক্রিয়ভাবে লোকাল মোডে চলছে।"
+                    explanationEn = "Internet offline or Online AI disabled — seamlessly fell back to local on-device engine.",
+                    explanationBn = "ইন্টারনেট বা অনলাইন AI বন্ধ — স্বয়ংক্রিয়ভাবে লোকাল মোডে চলছে।"
                 )
                 !posture.cloudOptInEnabled -> VajraRoutingDecision(
                     routeClass = VajraRouteClass.OPTIONAL_CLOUD,
                     shouldUseCloud = false,
                     askCloudConsentBeforeSending = true,
-                    explanationEn = "Complex reasoning can use BharatOS Private Cloud, but Cloud AI Consent is currently OFF. Ask permission before sending.",
-                    explanationBn = "গভীর বিশ্লেষণের জন্য প্রাইভেট ক্লাউড ব্যবহার করা যায়, তবে আপনার ক্লাউড অনুমতি এখন বন্ধ আছে।"
+                    explanationEn = "This question can be answered online via Gemini / ChatGPT / Live Web, but Online AI Mode is currently OFF.",
+                    explanationBn = "এই প্রশ্নের উত্তর ইন্টারনেট (Gemini / ChatGPT / ওয়েব) থেকে আনা যায়, তবে অনলাইন AI এখন বন্ধ আছে।"
                 )
                 else -> VajraRoutingDecision(
                     routeClass = VajraRouteClass.OPTIONAL_CLOUD,
                     shouldUseCloud = true,
                     askCloudConsentBeforeSending = false,
-                    explanationEn = "Routing minimized prompt to Private Cloud with explicit user consent.",
-                    explanationBn = "আপনার সম্মতিসহ ন্যূনতম প্রম্পট প্রাইভেট ক্লাউডে পাঠানো হচ্ছে।"
+                    explanationEn = "Routing minimized query to Online AI (Gemini / ChatGPT / Live Web).",
+                    explanationBn = "আপনার সম্মতিসহ অনলাইন AI (Gemini / ChatGPT / ওয়েব)-এ পাঠানো হচ্ছে।"
                 )
             }
         }
 
-        // A. Default LOCAL_ONLY
+        // A. Default LOCAL_ONLY (offline math, currency, notes, greetings)
         return VajraRoutingDecision(
             routeClass = VajraRouteClass.LOCAL_ONLY,
             shouldUseCloud = false,

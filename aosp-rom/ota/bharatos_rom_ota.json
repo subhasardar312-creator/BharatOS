@@ -1,14 +1,14 @@
 {
-  "romName": "Bharat OS 3.6.0 • Kranti 1857 (AOSP Multi-Device ARM64 + VAJRA Hybrid AI)",
-  "version": "3.6.0-Kranti1857",
-  "buildNumber": 28,
+  "romName": "Bharat OS 3.7.0 • Kranti 1857 (AOSP Multi-Device ARM64 + VAJRA Online/Hybrid AI)",
+  "version": "3.7.0-Kranti1857",
+  "buildNumber": 29,
   "androidVersion": "15 AOSP Target (SDK 26-35 Compatible Suite)",
-  "securityPatch": "2026-12-31",
+  "securityPatch": "2027-01-02",
   "architecture": "arm64-v8a",
   "partitionScheme": "A/B Seamless Dynamic Partitions (EROFS + F2FS)",
   "selinuxMode": "Enforcing",
   "bootAnimationUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/aosp-rom/device/bharat/common/bootanimation/bootanimation.zip",
-  "systemSuiteApkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.6.0-Kranti1857.apk",
+  "systemSuiteApkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.7.0-Kranti1857.apk",
   "buildGuideUrl": "https://github.com/subhasardar312-creator/BharatOS/blob/main/documentation/multi_device/06_MULTI_DEVICE_BUILD_GUIDE.md",
-  "changelog": "Bharat OS 3.6.0 — Kranti 1857 (Build 28): Full 15-module VAJRA Hybrid Private Intelligence (Encrypted SQLite, Zero-Knowledge Client Backup, Incremental Sync, Hybrid Router, 5-Tier Nano/Lite/Standard/Advanced/Pro RAM, 10 UI Screens)."
+  "changelog": "Bharat OS 3.7.0 — Kranti 1857 (Build 29): Upgrades VAJRA AI with Google Gemini (+Live Search Grounding), ChatGPT/OpenAI (AES-256 KeyStore key vault), and key-free Live Web lookup alongside 15 offline-first local intelligence modules."
 }

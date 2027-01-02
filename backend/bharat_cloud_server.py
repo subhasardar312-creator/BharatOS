@@ -280,11 +280,11 @@ def make_handler(db: BharatCloudDatabase, start_time: float):
                         "updateAllowed": True,
                         "packageType": pkg_type,
                         "model": model or "UNIVERSAL_SDK26_PLUS",
-                        "versionCode": 28,
-                        "versionName": "3.6.0-Kranti1857",
-                        "releaseDate": "2026-12-31",
-                        "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.6.0-Kranti1857.apk",
-                        "changelog": "Bharat OS 3.6.0 • Kranti 1857 — VAJRA Hybrid Private Intelligence (15 Modules, 10 UI Screens, Encrypted SQLite, Client-Side Backup & Sync)",
+                        "versionCode": 29,
+                        "versionName": "3.7.0-Kranti1857",
+                        "releaseDate": "2027-01-02",
+                        "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.7.0-Kranti1857.apk",
+                        "changelog": "Bharat OS 3.7.0 • Kranti 1857 — VAJRA Online/Hybrid AI (Google Gemini + Search Grounding, ChatGPT/OpenAI KeyStore Vault, Key-Free Live Web, 15 Offline Modules)",
                     },
                 )
             elif path == "/v1/sync/backups":
@@ -420,14 +420,53 @@ def make_handler(db: BharatCloudDatabase, start_time: float):
                 if not query:
                     return self._send_json(400, {"error": "query required"})
                 zero_ret = bool(data.get("zeroRetention", True))
+                gem_key = os.environ.get("GEMINI_API_KEY", "").strip()
+                oai_key = os.environ.get("OPENAI_API_KEY", "").strip()
+                reply_text = None
+                engine_name = "VAJRA-Private-Cloud-Router"
+                if gem_key:
+                    try:
+                        import urllib.request
+                        req_body = json.dumps({"contents": [{"role": "user", "parts": [{"text": query}]}]}).encode("utf-8")
+                        req = urllib.request.Request(
+                            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gem_key}",
+                            data=req_body,
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(req, timeout=15) as resp:
+                            payload = json.loads(resp.read().decode("utf-8"))
+                            parts = payload.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                            reply_text = "\n".join(p.get("text", "") for p in parts if p.get("text")).strip()
+                            engine_name = "VAJRA-Server-Gemini"
+                    except Exception:
+                        reply_text = None
+                if not reply_text and oai_key:
+                    try:
+                        import urllib.request
+                        req_body = json.dumps({"model": "gpt-4o-mini", "messages": [{"role": "user", "content": query}]}).encode("utf-8")
+                        req = urllib.request.Request(
+                            "https://api.openai.com/v1/chat/completions",
+                            data=req_body,
+                            headers={"Content-Type": "application/json", "Authorization": f"Bearer {oai_key}"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(req, timeout=15) as resp:
+                            payload = json.loads(resp.read().decode("utf-8"))
+                            reply_text = payload.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+                            engine_name = "VAJRA-Server-ChatGPT"
+                    except Exception:
+                        reply_text = None
+                if not reply_text:
+                    reply_text = f"[Private Cloud Ephemeral Analysis] Query received ({len(query)} chars). Processed under zero-retention policy without storing plaintext conversation history on server."
                 # Ephemeral cloud processing only — zero DB write of prompt
                 return self._send_json(
                     200,
                     {
-                        "engine": "VAJRA-Private-Cloud-Router",
+                        "engine": engine_name,
                         "zeroRetentionApplied": zero_ret,
                         "dataMinimizationApplied": True,
-                        "reply": f"[Private Cloud Ephemeral Analysis] Query received ({len(query)} chars). Processed under zero-retention policy without storing plaintext conversation history on server.",
+                        "reply": reply_text,
                     },
                 )
             elif path == "/v1/vajra/sync/push":

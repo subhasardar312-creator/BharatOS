@@ -6,6 +6,10 @@ import com.bharatos.launcher.vajra.automation.RoutineStepType
 import com.bharatos.launcher.vajra.automation.RoutineTriggerKind
 import com.bharatos.launcher.vajra.automation.VajraAutomationEngine
 import com.bharatos.launcher.vajra.backup.VajraBackupEngine
+import com.bharatos.launcher.vajra.cloud.OnlineAiProviderMode
+import com.bharatos.launcher.vajra.cloud.OnlineChatTurn
+import com.bharatos.launcher.vajra.cloud.VajraOnlineAiEngine
+import com.bharatos.launcher.vajra.cloud.VajraOnlineKeyVault
 import com.bharatos.launcher.vajra.core.VajraContextCompressor
 import com.bharatos.launcher.vajra.core.VajraHardwareInspector
 import com.bharatos.launcher.vajra.core.VajraHardwareProfile
@@ -273,12 +277,156 @@ class VajraAiArchitectureTests {
         assertEquals(10, VajraScreen.entries.size)
         assertTrue(
             VajraScreen.entries.map { it.titleEn }.containsAll(
-                listOf("VAJRA Home", "AI Chat", "Voice Assistant", "Personal Memory", "Automation Center", "Model Manager", "Cloud Settings", "Backup & Restore", "Privacy Dashboard", "System Integration")
+                listOf("VAJRA Home", "AI Chat", "Voice Assistant", "Personal Memory", "Automation Center", "Model Manager", "Online AI & Cloud", "Backup & Restore", "Privacy Dashboard", "System Integration")
             )
         )
         val bm = VajraHardwareInspector.runDeterministicLatencyBenchmark("battery") {
             VajraLlmEngine.planAndRespond("battery", emptyList(), 80, "4/8GB", 120).responseEn
         }
         assertTrue(bm.firstTokenLatencyMs >= 1L)
+    }
+
+    @Test
+    fun onlineAiGeminiAndOpenAiRequestBuildingAndResponseParsing() {
+        // Key masking & OpenAI base URL normalization
+        assertEquals("", VajraOnlineKeyVault.maskApiKey("  "))
+        assertEquals("••••56", VajraOnlineKeyVault.maskApiKey("sk123456"))
+        assertEquals("AIza••••••••7890", VajraOnlineKeyVault.maskApiKey("AIzaSyTestSecretKey7890"))
+        assertEquals("https://api.openai.com/v1", VajraOnlineKeyVault.normalizeOpenAiBaseUrl("https://api.openai.com/v1/chat/completions/"))
+        assertEquals(OnlineAiProviderMode.OPENAI_CHATGPT, OnlineAiProviderMode.fromId("openai"))
+
+        // Gemini request body with multi-turn history & Google Search Grounding
+        val history = listOf(
+            OnlineChatTurn(fromUser = true, text = "Hello"),
+            OnlineChatTurn(fromUser = false, text = "Hi! Ask me anything.")
+        )
+        val gemReq = VajraOnlineAiEngine.buildGeminiRequestBody(
+            userPrompt = "ভারতের প্রধানমন্ত্রী কে?",
+            history = history,
+            language = VajraLanguage.BENGALI,
+            enableSearchGrounding = true
+        )
+        assertTrue(gemReq.has("systemInstruction"))
+        assertEquals(3, gemReq.getJSONArray("contents").length())
+        assertTrue(gemReq.has("tools"))
+        assertEquals("google_search", gemReq.getJSONArray("tools").getJSONObject(0).keys().next())
+
+        // Gemini without search grounding omits tools
+        val gemNoGround = VajraOnlineAiEngine.buildGeminiRequestBody("Explain gravity", emptyList(), VajraLanguage.ENGLISH, false)
+        assertFalse(gemNoGround.has("tools"))
+
+        // Gemini response parsing extracts text + groundingChunks web URLs
+        val sampleGemJson = """
+            {
+              "candidates": [{
+                "content": {
+                  "parts": [
+                    {"text": "নমস্কার! ISRO হল ভারতের মহাকাশ গবেষণা সংস্থা।"}
+                  ]
+                },
+                "groundingMetadata": {
+                  "groundingChunks": [
+                    {"web": {"uri": "https://www.isro.gov.in/", "title": "ISRO Official"}},
+                    {"web": {"uri": "https://www.isro.gov.in/", "title": "Duplicate Ignored"}}
+                  ]
+                }
+              }]
+            }
+        """.trimIndent()
+        val parsedGem = VajraOnlineAiEngine.parseGeminiResponseJson(sampleGemJson, searchGrounded = true)
+        assertTrue(parsedGem.ok)
+        assertTrue(parsedGem.answer.contains("ISRO"))
+        assertEquals(1, parsedGem.sources.size)
+        assertEquals("https://www.isro.gov.in/", parsedGem.sources.first().url)
+
+        val gemErr = VajraOnlineAiEngine.parseGeminiResponseJson("""{"error":{"code":400,"message":"API key not valid"}}""")
+        assertFalse(gemErr.ok)
+        assertTrue(gemErr.errorMessage.contains("API key not valid"))
+
+        // OpenAI / ChatGPT request & response parsing
+        val oaiReq = VajraOnlineAiEngine.buildOpenAiRequestBody("gpt-4o-mini", "Summarize 1857 revolt", history, VajraLanguage.ENGLISH)
+        assertEquals("gpt-4o-mini", oaiReq.getString("model"))
+        assertEquals(4, oaiReq.getJSONArray("messages").length()) // system + 2 history + current user
+
+        val sampleOaiJson = """
+            {
+              "choices": [{
+                "message": {"role": "assistant", "content": "The Indian Rebellion of 1857 began at Meerut on May 10, 1857."}
+              }]
+            }
+        """.trimIndent()
+        val parsedOai = VajraOnlineAiEngine.parseOpenAiResponseJson(sampleOaiJson, "ChatGPT (gpt-4o-mini)")
+        assertTrue(parsedOai.ok)
+        assertTrue(parsedOai.answer.contains("1857"))
+        assertEquals("ChatGPT (gpt-4o-mini)", parsedOai.providerLabel)
+    }
+
+    @Test
+    fun liveWebParsersAndGeneralQuestionOnlineRouting() {
+        // Live Internet Parsers (Wikipedia + DuckDuckGo + Open-Meteo Weather)
+        assertTrue(VajraOnlineAiEngine.isWeatherQuery("আজ কলকাতার আবহাওয়া কেমন?"))
+        assertEquals("Kolkata", VajraOnlineAiEngine.extractWeatherCity("weather in Kolkata today"))
+
+        val weatherJson = """
+            {
+              "current": {
+                "temperature_2m": 28.4,
+                "apparent_temperature": 31.2,
+                "relative_humidity_2m": 68,
+                "wind_speed_10m": 11.5
+              }
+            }
+        """.trimIndent()
+        val wRes = VajraOnlineAiEngine.parseOpenMeteoWeatherJson("Kolkata", "India", weatherJson, VajraLanguage.BENGALI)
+        assertTrue(wRes.ok)
+        assertTrue(wRes.answer.contains("Kolkata, India"))
+        assertTrue(wRes.answer.contains("28.4°C"))
+        assertEquals(1, wRes.sources.size)
+
+        val wikiSearch = """{"query":{"search":[{"title":"Indian Space Research Organisation"}]}}"""
+        assertEquals("Indian Space Research Organisation", VajraOnlineAiEngine.parseWikipediaSearchTopTitle(wikiSearch))
+
+        val wikiSum = """
+            {
+              "title": "ISRO",
+              "description": "National space agency of India",
+              "extract": "ISRO operates under the Department of Space.",
+              "content_urls": {"desktop": {"page": "https://en.wikipedia.org/wiki/ISRO"}}
+            }
+        """.trimIndent()
+        val wikiRes = VajraOnlineAiEngine.parseWikipediaSummaryJson(wikiSum)!!
+        assertTrue(wikiRes.ok && wikiRes.answer.contains("Department of Space"))
+        assertEquals("https://en.wikipedia.org/wiki/ISRO", wikiRes.sources.first().url)
+
+        val ddgJson = """
+            {
+              "Heading": "Python",
+              "AbstractText": "Python is a high-level programming language.",
+              "AbstractURL": "https://en.wikipedia.org/wiki/Python"
+            }
+        """.trimIndent()
+        val ddgRes = VajraOnlineAiEngine.parseDuckDuckGoJson(ddgJson)!!
+        assertTrue(ddgRes.ok && ddgRes.answer.contains("programming language"))
+
+        // General questions & weather route to OPTIONAL_CLOUD when online!
+        val consentOff = VajraPrivacyPosture(cloudOptInEnabled = false)
+        val consentOn = VajraPrivacyPosture(cloudOptInEnabled = true)
+
+        val bnWeatherOff = VajraHybridRouter.classifyAndRoute("আজ কলকাতার আবহাওয়া কেমন", consentOff, isNetworkAvailable = true, isCloudConfigured = true)
+        assertEquals(VajraRouteClass.OPTIONAL_CLOUD, bnWeatherOff.routeClass)
+        assertTrue(bnWeatherOff.askCloudConsentBeforeSending)
+        assertFalse(bnWeatherOff.shouldUseCloud)
+
+        val bnQuestionOn = VajraHybridRouter.classifyAndRoute("ভারতের রাজধানীর নাম কি", consentOn, isNetworkAvailable = true, isCloudConfigured = true)
+        assertEquals(VajraRouteClass.OPTIONAL_CLOUD, bnQuestionOn.routeClass)
+        assertTrue(bnQuestionOn.shouldUseCloud)
+
+        val chatgptPrompt = VajraHybridRouter.classifyAndRoute("chatgpt tell me about Mars", consentOn, isNetworkAvailable = true, isCloudConfigured = true)
+        assertEquals(VajraRouteClass.OPTIONAL_CLOUD, chatgptPrompt.routeClass)
+        assertTrue(chatgptPrompt.shouldUseCloud)
+
+        // Deterministic offline tools MUST still stay fast & local
+        val offlineMath = VajraHybridRouter.classifyAndRoute("144 * 12", consentOn, isNetworkAvailable = true, isCloudConfigured = true)
+        assertEquals(VajraRouteClass.LOCAL_ONLY, offlineMath.routeClass)
     }
 }

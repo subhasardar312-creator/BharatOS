@@ -54,7 +54,7 @@ class TestBharatCloudBackend(unittest.TestCase):
 
         code_ota, ota = self._req("GET", "/v1/ota/manifest")
         self.assertEqual(code_ota, 200)
-        self.assertEqual(ota["versionCode"], 28)
+        self.assertEqual(ota["versionCode"], 29)
 
     def test_account_auth_and_per_user_backup_isolation(self):
         # Unauthenticated sync must fail with 401

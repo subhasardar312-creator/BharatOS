@@ -24,6 +24,13 @@ sealed class AiCommandIntent {
  */
 object BharatAiCommandEngine {
 
+    private fun containsAsciiWord(text: String, word: String): Boolean =
+        Regex("\\b${Regex.escape(word)}\\b").containsMatchIn(text)
+
+    private fun containsIndicToken(text: String, token: String): Boolean =
+        Regex("(^|[\\s.,?!।\"'(\\[])${Regex.escape(token)}($|[\\s.,?!।\"')\\]রটাটিগুলোেোয়য়])")
+            .containsMatchIn(text)
+
     fun parse(raw: String, appEntries: List<Pair<String, String>> = emptyList()): AiCommandIntent {
         val cmd = raw.trim()
         if (cmd.isEmpty()) return AiCommandIntent.Unknown
@@ -36,27 +43,31 @@ object BharatAiCommandEngine {
             return AiCommandIntent.Math(it)
         }
 
+        val explicitOnlineAi = listOf("gemini", "chatgpt", "openai", "google search", "wikipedia", "গুগল", "চ্যাটজিপিটি", "জেমিনি")
+            .any { q.contains(it) }
+        if (explicitOnlineAi) return AiCommandIntent.Unknown
+
         // Sensitive actions ALWAYS require user confirmation before execution
-        if (q.contains("torch") || q.contains("flashlight") || q.contains("টর্চ")) {
+        if (containsAsciiWord(q, "torch") || containsAsciiWord(q, "flashlight") || containsIndicToken(q, "টর্চ")) {
             return AiCommandIntent.ConfirmTorch
         }
-        if (q.contains("bluetooth") || q.contains("ব্লুটুথ")) {
+        if (containsAsciiWord(q, "bluetooth") || containsIndicToken(q, "ব্লুটুথ")) {
             return AiCommandIntent.ConfirmBluetooth
         }
-        if (q.contains("lock") || q.contains("লক")) {
+        if (containsAsciiWord(q, "lock") || containsIndicToken(q, "লক")) {
             return AiCommandIntent.ConfirmLockScreen
         }
-        if (q.contains("dnd") || q.contains("silent")) {
+        if (containsAsciiWord(q, "dnd") || containsAsciiWord(q, "silent")) {
             return AiCommandIntent.ConfirmDnd
         }
 
-        if (q.contains("battery") || q.contains("charge") || q.contains("ব্যাটারি")) {
+        if (containsAsciiWord(q, "battery") || containsAsciiWord(q, "charge") || containsIndicToken(q, "ব্যাটারি")) {
             return AiCommandIntent.QueryBattery
         }
-        if (q.contains("ram") || q.contains("storage") || q.contains("memory") || q.contains("র‍্যাম")) {
+        if (containsAsciiWord(q, "ram") || containsAsciiWord(q, "storage") || containsAsciiWord(q, "memory") || containsIndicToken(q, "র‍্যাম")) {
             return AiCommandIntent.QueryMemory
         }
-        if (q.contains("hz") || q.contains("refresh") || q.contains("display")) {
+        if (containsAsciiWord(q, "hz") || containsAsciiWord(q, "refresh") || containsAsciiWord(q, "display")) {
             return AiCommandIntent.QueryDisplay
         }
         if (q.startsWith("note ") || q.startsWith("নোট ")) {
@@ -65,15 +76,17 @@ object BharatAiCommandEngine {
         }
 
         when {
-            q.contains("wifi") || q.contains("hotspot") -> return AiCommandIntent.OpenSettings("wifi")
-            q.contains("privacy") -> return AiCommandIntent.OpenSettings("privacy")
-            q.contains("password") || q.contains("vault") -> return AiCommandIntent.OpenSettings("passwords")
-            q.contains("update") || q.contains("ota") -> return AiCommandIntent.OpenSettings("update")
-            q.contains("setting") || q.contains("সেটিংস") -> return AiCommandIntent.OpenSettings("root")
+            containsAsciiWord(q, "wifi") || containsAsciiWord(q, "hotspot") -> return AiCommandIntent.OpenSettings("wifi")
+            containsAsciiWord(q, "privacy") -> return AiCommandIntent.OpenSettings("privacy")
+            containsAsciiWord(q, "password") || containsAsciiWord(q, "vault") -> return AiCommandIntent.OpenSettings("passwords")
+            containsAsciiWord(q, "update") || containsAsciiWord(q, "ota") -> return AiCommandIntent.OpenSettings("update")
+            containsAsciiWord(q, "setting") || containsAsciiWord(q, "settings") || containsIndicToken(q, "সেটিংস") ->
+                return AiCommandIntent.OpenSettings("root")
         }
 
         val matched = appEntries.firstOrNull { (_, label) ->
-            label.length >= 3 && q.contains(label.lowercase(Locale.ROOT))
+            val lbl = label.trim().lowercase(Locale.ROOT)
+            lbl.length >= 3 && Regex("(^|[\\s.,?!।])${Regex.escape(lbl)}($|[\\s.,?!।])").containsMatchIn(q)
         }
         if (matched != null) {
             return AiCommandIntent.LaunchApp(matched.first, matched.second)

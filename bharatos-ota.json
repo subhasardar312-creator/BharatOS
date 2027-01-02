@@ -1,7 +1,7 @@
 {
-  "versionCode": 28,
-  "versionName": "3.6.0-Kranti1857",
-  "releaseDate": "2026-12-31",
-  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.6.0-Kranti1857.apk",
-  "changelog": "Bharat OS 3.6.0 — Kranti 1857 (Build 28 • VAJRA Hybrid Private Intelligence): 1) Expands VAJRA AI across all 15 independent modules (+VajraRouter, VajraDatabase encrypted SQLite, VajraSync local-first conflict resolver, VajraBackup client-side PBKDF2+AES-256-GCM snapshots, VajraCloud consent-gated inference, VajraModelManager license/checksum/rollback, VajraDiagnostics telemetry), 2) Implements 5-Tier Adaptive RAM profiles (4GB Nano, 6GB Lite, 8GB Standard, 12GB Advanced, 16GB+ Pro), 3) Upgrades VAJRA UI to all 10 required native screens."
+  "versionCode": 29,
+  "versionName": "3.7.0-Kranti1857",
+  "releaseDate": "2027-01-02",
+  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.7.0-Kranti1857.apk",
+  "changelog": "Bharat OS 3.7.0 — Kranti 1857 (Build 29 • VAJRA Hybrid Online + Offline AI): 1) Adds real Online AI inside VAJRA AI supporting Google Gemini (with Live Search Grounding & clickable source links), ChatGPT / OpenAI / custom OpenAI-compatible APIs (with AndroidKeyStore AES-256-GCM encrypted key vault), and key-free Live Web Knowledge (Wikipedia + DuckDuckGo + Open-Meteo Weather), 2) Routes general & internet questions smoothly via 1-tap ONLINE toggle while keeping offline math/apps/device controls fast & local."
 }

@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,7 +68,13 @@ import com.bharatos.launcher.vajra.automation.VajraRoutine
 import com.bharatos.launcher.vajra.backup.VajraBackupEngine
 import com.bharatos.launcher.vajra.bridge.BridgeCapabilityLevel
 import com.bharatos.launcher.vajra.cloud.CloudBackupSummary
+import com.bharatos.launcher.vajra.cloud.OnlineAiProviderMode
+import com.bharatos.launcher.vajra.cloud.OnlineAiSettings
+import com.bharatos.launcher.vajra.cloud.OnlineChatTurn
+import com.bharatos.launcher.vajra.cloud.OnlineSourceLink
 import com.bharatos.launcher.vajra.cloud.VajraCloudClient
+import com.bharatos.launcher.vajra.cloud.VajraOnlineAiEngine
+import com.bharatos.launcher.vajra.cloud.VajraOnlineKeyVault
 import com.bharatos.launcher.vajra.core.VajraBenchmarkResult
 import com.bharatos.launcher.vajra.core.VajraHardwareInspector
 import com.bharatos.launcher.vajra.core.VajraThermalAndBatteryPolicy
@@ -112,7 +119,7 @@ enum class VajraScreen(
     MEMORY("memory", "Personal Memory", "পার্সোনাল মেমোরি", "पर्सनल मेमोरी", Icons.Rounded.Psychology),
     AUTOMATION("auto", "Automation Center", "অটোমেশন", "ऑटोमेशन", Icons.Rounded.AutoFixHigh),
     MODELS("models", "Model Manager", "মডেল ম্যানেজার", "मॉडल मैनेजर", Icons.Rounded.Memory),
-    CLOUD("cloud", "Cloud Settings", "ক্লাউড সেটিংস", "क्लाउड सेटिंग्स", Icons.Rounded.CloudSync),
+    CLOUD("cloud", "Online AI & Cloud", "অনলাইন AI ও ক্লাউড", "ऑनलाइन AI व क्लाउड", Icons.Rounded.CloudSync),
     BACKUP("backup", "Backup & Restore", "ব্যাকআপ ও রিস্টোর", "बैकअप और रीस्टोर", Icons.Rounded.Backup),
     PRIVACY("privacy", "Privacy Dashboard", "প্রাইভেসি", "गोपनीयता", Icons.Rounded.VerifiedUser),
     SYSTEM("system", "System Integration", "সিস্টেম ইন্টিগ্রেশন", "सिस्टम इंटीग्रेशन", Icons.Rounded.AdminPanelSettings);
@@ -131,6 +138,7 @@ private data class VajraChatItem(
     val routeBadge: String? = null,
     val plan: VajraStructuredPlan? = null,
     val visionCard: VajraVisionAnalysis? = null,
+    val sourceLinks: List<OnlineSourceLink> = emptyList(),
     val leftDevice: Boolean = false
 )
 
@@ -184,7 +192,7 @@ fun VajraUiApp(
     var benchmarkResult by remember { mutableStateOf<VajraBenchmarkResult?>(null) }
     var diagSnapshot by remember { mutableStateOf(VajraDiagnosticsEngine.getSnapshot(context)) }
 
-    // Sync, Backup & Private Cloud State
+    // Sync, Backup, Online AI & Private Cloud State
     var syncState by remember { mutableStateOf(VajraSyncEngine.loadState(context)) }
     var backupSched by remember { mutableStateOf(VajraBackupEngine.loadSchedule(context)) }
     var localBackupFiles by remember { mutableStateOf(VajraBackupEngine.listLocalBackupFiles(context)) }
@@ -193,6 +201,11 @@ fun VajraUiApp(
     var cloudEmailInput by remember { mutableStateOf(BharatCloudClient.getAccountEmail(context)) }
     var cloudPasswordInput by remember { mutableStateOf("") }
     var cloudStatusMsg by remember { mutableStateOf("Offline Local-First Mode") }
+    var onlineSettings by remember { mutableStateOf(VajraOnlineKeyVault.loadSettings(context)) }
+    var geminiKeyInput by remember { mutableStateOf("") }
+    var openAiKeyInput by remember { mutableStateOf("") }
+    var onlineAiTestResult by remember { mutableStateOf("") }
+    var isOnlineGenerating by remember { mutableStateOf(false) }
 
     // Voice & TTS Pipeline
     var wakeWordArmed by remember { mutableStateOf(true) }
@@ -223,13 +236,13 @@ fun VajraUiApp(
     var pendingConfirm by remember { mutableStateOf<PendingVajraConfirmation?>(null) }
 
     val initialGreeting = when (uiLang) {
-        VajraLanguage.BENGALI -> "নমস্কার! আমি বজ্র AI (BharatOS Hybrid Intelligence)। লোকাল ডেটাই মূল সত্য — সবকিছু এনক্রিপ্টেড SQLite ও অফলাইনে নিরাপদ।"
-        VajraLanguage.HINDI -> "नमस्ते! मैं वज्र AI (BharatOS Hybrid Intelligence) हूँ। स्थानीय डेटा मुख्य है — सब कुछ एन्क्रिप्टेड और ऑफ़लाइन सुरक्षित है।"
-        VajraLanguage.ENGLISH -> "Namaste! I am VAJRA AI (Hybrid Private Intelligence). Local data is the primary source of truth — offline-ready, AES-256-GCM encrypted SQLite, with strictly optional Private Cloud."
+        VajraLanguage.BENGALI -> "নমস্কার! আমি বজ্র AI (BharatOS Hybrid Intelligence)। অফলাইন লোকাল কমান্ড ছাড়াও এখন ChatGPT, Google Gemini ও লাইভ ইন্টারনেট থেকে যেকোনো প্রশ্নের উত্তর দিতে পারি! উপরে 'ONLINE ⇄' অন করুন।"
+        VajraLanguage.HINDI -> "नमस्ते! मैं वज्र AI (BharatOS Hybrid Intelligence) हूँ। अब ऑफ़लाइन कमांड के साथ ChatGPT, Google Gemini और लाइव इंटरनेट से भी उत्तर दे सकता हूँ।"
+        VajraLanguage.ENGLISH -> "Namaste! I am VAJRA AI (Hybrid Intelligence). Offline-first for local device control, and now ready for Google Gemini, ChatGPT, and key-free Live Web answers! Toggle 'ONLINE ⇄' above anytime."
     }
 
     var chatMessages by remember {
-        mutableStateOf(listOf(VajraChatItem("init_0", false, initialGreeting, routeBadge = "Local Engine")))
+        mutableStateOf(listOf(VajraChatItem("init_0", false, initialGreeting, routeBadge = "Hybrid Engine")))
     }
 
     LaunchedEffect(streamingMessageId) {
@@ -256,6 +269,7 @@ fun VajraUiApp(
         backupSched = VajraBackupEngine.loadSchedule(context)
         syncState = VajraSyncEngine.loadState(context)
         routineHistory = VajraAutomationEngine.loadHistory(context)
+        onlineSettings = VajraOnlineKeyVault.loadSettings(context)
     }
 
     fun speakIfReady(text: String) {
@@ -269,6 +283,7 @@ fun VajraUiApp(
         routeBadge: String? = "Local Engine",
         plan: VajraStructuredPlan? = null,
         vision: VajraVisionAnalysis? = null,
+        sourceLinks: List<OnlineSourceLink> = emptyList(),
         leftDevice: Boolean = false,
         speak: Boolean = false
     ) {
@@ -280,6 +295,7 @@ fun VajraUiApp(
             routeBadge = routeBadge,
             plan = plan,
             visionCard = vision,
+            sourceLinks = sourceLinks,
             leftDevice = leftDevice
         )
         dbHelper.insertEncryptedChat(
@@ -375,27 +391,47 @@ fun VajraUiApp(
 
         val appPairs = allApps.map { it.packageName to it.label }
         val networkOn = VajraSyncEngine.isSyncNetworkPermitted(context, wifiOnly = false)
-        val cloudConfigured = BharatCloudClient.getServerUrl(context).isNotBlank()
+        val onlineCapable = true // Live Web (Wiki/DuckDuckGo/Weather) works zero-key + optional Gemini/ChatGPT/Private Cloud
         val routing = VajraHybridRouter.classifyAndRoute(
             rawQuery = cleaned,
             posture = posture,
             isNetworkAvailable = networkOn,
-            isCloudConfigured = cloudConfigured,
+            isCloudConfigured = onlineCapable,
             appEntries = appPairs
         )
 
         if (routing.shouldUseCloud) {
+            val history = chatMessages.filter { it.id != "init_0" && it.id != userMsgId }
+                .takeLast(6)
+                .map { OnlineChatTurn(it.fromUser, it.text) }
+            isOnlineGenerating = true
             scope.launch {
-                val cloudRes = VajraCloudClient.sendConsentGatedCloudInference(context, cleaned, posture)
-                if (cloudRes.ok) {
-                    val reply = runCatching { JSONObject(cloudRes.bodyJson).optString("reply") }.getOrDefault(cloudRes.bodyJson)
-                    appendAssistantReply(reply, routeBadge = "Private Cloud", leftDevice = true, speak = speakResponse)
-                } else {
-                    appendAssistantReply(
-                        "Cloud unreachable (${cloudRes.errorNote}) — fell back safely to local response.",
-                        routeBadge = "Local Fallback",
-                        speak = speakResponse
+                try {
+                    val onlineRes = VajraOnlineAiEngine.executeOnlineQuery(
+                        context = context,
+                        rawQuery = cleaned,
+                        history = history,
+                        posture = posture,
+                        language = uiLang
                     )
+                    if (onlineRes.ok) {
+                        appendAssistantReply(
+                            text = onlineRes.answer,
+                            routeBadge = onlineRes.providerLabel,
+                            sourceLinks = onlineRes.sources,
+                            leftDevice = onlineRes.leftDevice,
+                            speak = speakResponse
+                        )
+                    } else {
+                        appendAssistantReply(
+                            text = "❌ ${onlineRes.providerLabel}: ${onlineRes.errorMessage}",
+                            routeBadge = "Online AI Error",
+                            leftDevice = onlineRes.leftDevice,
+                            speak = speakResponse
+                        )
+                    }
+                } finally {
+                    isOnlineGenerating = false
                 }
                 refreshAllState()
             }
@@ -417,21 +453,32 @@ fun VajraUiApp(
             VajraLanguage.ENGLISH -> plan.responseEn
         }
         val replyText = if (routing.askCloudConsentBeforeSending) {
-            "$baseReply\n\nℹ️ ${if (uiLang == VajraLanguage.BENGALI) routing.explanationBn else routing.explanationEn}"
+            "$baseReply\n\n🌐 ${if (uiLang == VajraLanguage.BENGALI) routing.explanationBn else routing.explanationEn}"
         } else baseReply
 
-        if (routing.askCloudConsentBeforeSending && cloudConfigured) {
+        if (routing.askCloudConsentBeforeSending) {
             pendingConfirm = PendingVajraConfirmation(
-                title = "Send Minimized Query to Private Cloud?",
+                title = if (uiLang == VajraLanguage.BENGALI) "🌐 অনলাইন AI (Gemini / ChatGPT / ওয়েব) চালু করবেন?" else "🌐 Enable Online AI (Gemini / ChatGPT / Live Web)?",
                 detail = if (uiLang == VajraLanguage.BENGALI) routing.explanationBn else routing.explanationEn,
                 onConfirm = {
                     val consented = posture.copy(cloudOptInEnabled = true)
                     posture = consented
                     VajraSecurityEngine.savePosture(context, consented)
+                    val history = chatMessages.filter { it.id != "init_0" && it.id != userMsgId }
+                        .takeLast(6)
+                        .map { OnlineChatTurn(it.fromUser, it.text) }
+                    isOnlineGenerating = true
                     scope.launch {
-                        val r = VajraCloudClient.sendConsentGatedCloudInference(context, cleaned, consented)
-                        val txt = if (r.ok) runCatching { JSONObject(r.bodyJson).optString("reply") }.getOrDefault(r.bodyJson) else "Cloud error: ${r.errorNote}"
-                        appendAssistantReply(txt, routeBadge = "Private Cloud", leftDevice = r.ok)
+                        try {
+                            val r = VajraOnlineAiEngine.executeOnlineQuery(context, cleaned, history, consented, uiLang)
+                            if (r.ok) {
+                                appendAssistantReply(r.answer, routeBadge = r.providerLabel, sourceLinks = r.sources, leftDevice = r.leftDevice, speak = speakResponse)
+                            } else {
+                                appendAssistantReply("❌ ${r.providerLabel}: ${r.errorMessage}", routeBadge = "Online AI Error", leftDevice = r.leftDevice, speak = speakResponse)
+                            }
+                        } finally {
+                            isOnlineGenerating = false
+                        }
                         refreshAllState()
                     }
                 }
@@ -615,14 +662,36 @@ fun VajraUiApp(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(
-                                    if (posture.cloudOptInEnabled) Color(0xFFF59E0B).copy(alpha = 0.2f)
+                                    if (posture.cloudOptInEnabled) Color(0xFFF59E0B).copy(alpha = 0.22f)
                                     else VajraEmerald.copy(alpha = 0.2f)
                                 )
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                                .border(
+                                    1.dp,
+                                    if (posture.cloudOptInEnabled) VajraGold.copy(alpha = 0.65f) else VajraEmerald.copy(alpha = 0.45f),
+                                    CircleShape
+                                )
+                                .clickable {
+                                    val next = posture.copy(cloudOptInEnabled = !posture.cloudOptInEnabled)
+                                    posture = next
+                                    VajraSecurityEngine.savePosture(context, next)
+                                    VajraSecurityEngine.appendAudit(
+                                        context,
+                                        "VajraOnlineAI",
+                                        "Header pill -> Online ${if (next.cloudOptInEnabled) "ON" else "OFF"}",
+                                        leftDevice = false
+                                    )
+                                    refreshAllState()
+                                    Toast.makeText(
+                                        context,
+                                        if (next.cloudOptInEnabled) "🌐 Online AI Enabled (Gemini / ChatGPT / Web)" else "🔒 Local Offline Mode",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = if (posture.cloudOptInEnabled) "HYBRID" else "LOCAL",
-                                color = if (posture.cloudOptInEnabled) Color(0xFFF59E0B) else VajraEmerald,
+                                text = if (posture.cloudOptInEnabled) "ONLINE ⇄" else "LOCAL ⇄",
+                                color = if (posture.cloudOptInEnabled) VajraGold else VajraEmerald,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -759,37 +828,68 @@ fun VajraUiApp(
                     }
                 )
 
-                VajraScreen.CHAT -> VajraChatTab(
-                    lang = uiLang,
-                    darkTheme = darkTheme,
-                    cardBg = cardBg,
-                    cardBorder = cardBorder,
-                    textPrimary = textPrimary,
-                    textSecondary = textSecondary,
-                    messages = chatMessages,
-                    streamingId = streamingMessageId,
-                    streamingPreview = streamedTextPreview,
-                    pendingConfirm = pendingConfirm,
-                    input = chatInput,
-                    micAllowed = posture.micPrivacyAllowed,
-                    onInputChange = { chatInput = it },
-                    onSend = {
-                        val q = chatInput
-                        chatInput = ""
-                        handleUserQuery(q)
-                    },
-                    onVoiceClick = { launchVoiceCapture() },
-                    onVisionClick = { visionImagePicker.launch("image/*") },
-                    onConfirmAction = {
-                        val act = pendingConfirm
-                        pendingConfirm = null
-                        act?.onConfirm?.invoke()
-                    },
-                    onCancelAction = {
-                        pendingConfirm = null
-                        appendAssistantReply(if (uiLang == VajraLanguage.BENGALI) "অ্যাকশন বাতিল করা হয়েছে।" else "Cancelled action.")
+                VajraScreen.CHAT -> {
+                    val providerSummaryText = when (onlineSettings.providerMode) {
+                        OnlineAiProviderMode.GEMINI -> "Gemini (${onlineSettings.geminiModel})"
+                        OnlineAiProviderMode.OPENAI_CHATGPT -> "ChatGPT (${onlineSettings.openAiModel})"
+                        OnlineAiProviderMode.LIVE_WEB_ONLY -> "Live Web"
+                        OnlineAiProviderMode.PRIVATE_CLOUD -> "Private Cloud"
+                        OnlineAiProviderMode.AUTO -> when {
+                            onlineSettings.hasGeminiKey -> "Auto -> Gemini"
+                            onlineSettings.hasOpenAiKey -> "Auto -> ChatGPT"
+                            else -> "Auto -> Live Web"
+                        }
                     }
-                )
+                    VajraChatTab(
+                        lang = uiLang,
+                        darkTheme = darkTheme,
+                        cardBg = cardBg,
+                        cardBorder = cardBorder,
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary,
+                        messages = chatMessages,
+                        streamingId = streamingMessageId,
+                        streamingPreview = streamedTextPreview,
+                        pendingConfirm = pendingConfirm,
+                        input = chatInput,
+                        micAllowed = posture.micPrivacyAllowed,
+                        onlineModeOn = posture.cloudOptInEnabled,
+                        providerSummary = providerSummaryText,
+                        isOnlineGenerating = isOnlineGenerating,
+                        onInputChange = { chatInput = it },
+                        onSend = {
+                            val q = chatInput
+                            chatInput = ""
+                            handleUserQuery(q)
+                        },
+                        onVoiceClick = { launchVoiceCapture() },
+                        onVisionClick = { visionImagePicker.launch("image/*") },
+                        onToggleOnlineMode = { enabled ->
+                            val next = posture.copy(cloudOptInEnabled = enabled)
+                            posture = next
+                            VajraSecurityEngine.savePosture(context, next)
+                            VajraSecurityEngine.appendAudit(context, "VajraOnlineAI", "Online AI toggled -> ${if (enabled) "ON" else "OFF"}", false)
+                            refreshAllState()
+                        },
+                        onOpenOnlineSettings = { currentScreen = VajraScreen.CLOUD },
+                        onOpenSourceUrl = { targetUrl ->
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }.onFailure {
+                                Toast.makeText(context, "Cannot open link: $targetUrl", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onConfirmAction = {
+                            val act = pendingConfirm
+                            pendingConfirm = null
+                            act?.onConfirm?.invoke()
+                        },
+                        onCancelAction = {
+                            pendingConfirm = null
+                            appendAssistantReply(if (uiLang == VajraLanguage.BENGALI) "অ্যাকশন বাতিল করা হয়েছে।" else "Cancelled action.")
+                        }
+                    )
+                }
 
                 VajraScreen.MEMORY -> VajraMemoryTab(
                     lang = uiLang,
@@ -920,17 +1020,120 @@ fun VajraUiApp(
                 )
 
                 VajraScreen.CLOUD -> VajraCloudSettingsTab(
+                    lang = uiLang,
                     cardBg = cardBg,
                     cardBorder = cardBorder,
                     textPrimary = textPrimary,
                     textSecondary = textSecondary,
                     posture = posture,
+                    onlineSettings = onlineSettings,
+                    geminiKeyInput = geminiKeyInput,
+                    openAiKeyInput = openAiKeyInput,
+                    onlineTestStatus = onlineAiTestResult,
                     cloudUrl = cloudUrlInput,
                     email = cloudEmailInput,
                     password = cloudPasswordInput,
                     hasSessionToken = VajraCloudClient.getBearerToken(context).isNotBlank(),
                     statusMsg = cloudStatusMsg,
                     syncState = syncState,
+                    onSelectProviderMode = { mode ->
+                        VajraOnlineKeyVault.savePreferences(
+                            context,
+                            mode,
+                            onlineSettings.geminiModel,
+                            onlineSettings.geminiSearchGrounding,
+                            onlineSettings.openAiBaseUrl,
+                            onlineSettings.openAiModel
+                        )
+                        onlineSettings = VajraOnlineKeyVault.loadSettings(context)
+                    },
+                    onGeminiKeyInputChange = { geminiKeyInput = it },
+                    onSaveGeminiConfig = { keyToSave, model, grounding, clearKey ->
+                        runCatching {
+                            if (clearKey) {
+                                VajraOnlineKeyVault.saveGeminiApiKey(context, "")
+                                geminiKeyInput = ""
+                            } else if (!keyToSave.isNullOrBlank()) {
+                                VajraOnlineKeyVault.saveGeminiApiKey(context, keyToSave)
+                                geminiKeyInput = ""
+                                if (!posture.cloudOptInEnabled) {
+                                    posture = posture.copy(cloudOptInEnabled = true)
+                                    VajraSecurityEngine.savePosture(context, posture)
+                                }
+                            }
+                            VajraOnlineKeyVault.savePreferences(
+                                context,
+                                onlineSettings.providerMode,
+                                model,
+                                grounding,
+                                onlineSettings.openAiBaseUrl,
+                                onlineSettings.openAiModel
+                            )
+                            onlineSettings = VajraOnlineKeyVault.loadSettings(context)
+                            VajraSecurityEngine.appendAudit(context, "VajraOnlineAI", if (clearKey) "Cleared Gemini key" else "Saved encrypted Gemini config ($model)", false)
+                        }
+                        Toast.makeText(context, if (clearKey) "Gemini Key Cleared" else "Gemini Config Encrypted & Ready", Toast.LENGTH_SHORT).show()
+                        refreshAllState()
+                    },
+                    onOpenAiKeyInputChange = { openAiKeyInput = it },
+                    onSaveOpenAiConfig = { keyToSave, baseUrl, model, clearKey ->
+                        runCatching {
+                            if (clearKey) {
+                                VajraOnlineKeyVault.saveOpenAiApiKey(context, "")
+                                openAiKeyInput = ""
+                            } else if (!keyToSave.isNullOrBlank()) {
+                                VajraOnlineKeyVault.saveOpenAiApiKey(context, keyToSave)
+                                openAiKeyInput = ""
+                                if (!posture.cloudOptInEnabled) {
+                                    posture = posture.copy(cloudOptInEnabled = true)
+                                    VajraSecurityEngine.savePosture(context, posture)
+                                }
+                            }
+                            VajraOnlineKeyVault.savePreferences(
+                                context,
+                                onlineSettings.providerMode,
+                                onlineSettings.geminiModel,
+                                onlineSettings.geminiSearchGrounding,
+                                baseUrl,
+                                model
+                            )
+                            onlineSettings = VajraOnlineKeyVault.loadSettings(context)
+                            VajraSecurityEngine.appendAudit(context, "VajraOnlineAI", if (clearKey) "Cleared ChatGPT key" else "Saved encrypted OpenAI/ChatGPT config ($model)", false)
+                        }
+                        Toast.makeText(context, if (clearKey) "ChatGPT Key Cleared" else "ChatGPT Config Encrypted & Ready", Toast.LENGTH_SHORT).show()
+                        refreshAllState()
+                    },
+                    onTestOnlineAi = {
+                        onlineAiTestResult = "Testing live internet / AI..."
+                        val consented = if (!posture.cloudOptInEnabled) {
+                            posture.copy(cloudOptInEnabled = true).also {
+                                posture = it
+                                VajraSecurityEngine.savePosture(context, it)
+                            }
+                        } else posture
+                        scope.launch {
+                            val res = VajraOnlineAiEngine.executeOnlineQuery(
+                                context = context,
+                                rawQuery = if (uiLang == VajraLanguage.BENGALI) "আজ ভারতের সময় বা এক লাইনের সাধারণ তথ্য দাও।" else "Say hello and confirm you can access live online knowledge in one short line.",
+                                history = emptyList(),
+                                posture = consented,
+                                language = uiLang
+                            )
+                            onlineAiTestResult = if (res.ok) {
+                                "✅ ${res.providerLabel}: ${res.answer.take(220)}"
+                            } else {
+                                "❌ ${res.providerLabel}: ${res.errorMessage}"
+                            }
+                            refreshAllState()
+                        }
+                    },
+                    onOpenWebUrl = { targetUrl ->
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }.onFailure {
+                            Toast.makeText(context, "Unable to open URL: $targetUrl", Toast.LENGTH_SHORT).show()
+                        }
+                    },
                     onUrlChange = { cloudUrlInput = it },
                     onEmailChange = { cloudEmailInput = it },
                     onPasswordChange = { cloudPasswordInput = it },
@@ -1181,10 +1384,21 @@ private fun VajraHomeTab(
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     StatusBadge("Battery ${hardwareProfile.batteryPct}%", VajraEmerald)
                     StatusBadge("Thermal: ${if (lang == VajraLanguage.BENGALI) hardwareProfile.thermalLabelBn else hardwareProfile.thermalLabelEn}", VajraGold)
-                    StatusBadge(if (posture.cloudOptInEnabled) "Cloud ON" else "100% Offline", if (posture.cloudOptInEnabled) Color(0xFFF59E0B) else VajraCyan)
+                    Box(modifier = Modifier.clickable { onNavigate(VajraScreen.AUTOMATION) }) {
+                        StatusBadge("$routinesCount Auto", Color(0xFFA855F7))
+                    }
+                    Box(modifier = Modifier.clickable { onNavigate(VajraScreen.CLOUD) }) {
+                        StatusBadge(
+                            if (posture.cloudOptInEnabled) "🌐 Online AI ON ⚙" else "🔒 Offline (Tap for Online AI)",
+                            if (posture.cloudOptInEnabled) Color(0xFFF59E0B) else VajraCyan
+                        )
+                    }
                 }
             }
         }
@@ -1201,28 +1415,41 @@ private fun VajraHomeTab(
                 ActionGridCard(Icons.Rounded.Mic, if (lang == VajraLanguage.BENGALI) "ভয়েস মোড" else "Speak", VajraCyan, cardBg, cardBorder, textPrimary, Modifier.weight(1f)) {
                     onLaunchVoice()
                 }
+                ActionGridCard(Icons.Rounded.CloudSync, if (lang == VajraLanguage.BENGALI) "অনলাইন AI" else "Online AI", VajraEmerald, cardBg, cardBorder, textPrimary, Modifier.weight(1f)) {
+                    onNavigate(VajraScreen.CLOUD)
+                }
                 ActionGridCard(Icons.Rounded.DocumentScanner, if (lang == VajraLanguage.BENGALI) "ছবি স্ক্যান" else "AI Vision", Color(0xFFA855F7), cardBg, cardBorder, textPrimary, Modifier.weight(1f)) {
                     onPickVision()
                 }
                 ActionGridCard(Icons.Rounded.Psychology, "${memoriesCount} Mem", VajraGold, cardBg, cardBorder, textPrimary, Modifier.weight(1f)) {
                     onNavigate(VajraScreen.MEMORY)
                 }
-                ActionGridCard(Icons.Rounded.AutoFixHigh, "${routinesCount} Auto", VajraEmerald, cardBg, cardBorder, textPrimary, Modifier.weight(1f)) {
-                    onNavigate(VajraScreen.AUTOMATION)
-                }
             }
         }
 
         item {
             Text(
-                text = if (lang == VajraLanguage.BENGALI) "এক-ট্যাপ কমান্ড" else "One-Tap On-Device Commands",
+                text = if (lang == VajraLanguage.BENGALI) "এক-ট্যাপ কমান্ড (লোকাল ও ইন্টারনেট)" else "One-Tap Local & Live Internet Prompts",
                 color = VajraGold,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(6.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(listOf("Battery", "RAM", "Display Hz", "Alarm at 7:00", "Timer 5 min", "Open Camera", "25 USD", "144 * 12", "Torch")) { chip ->
+                items(
+                    listOf(
+                        "আজ কলকাতার আবহাওয়া",
+                        "Battery",
+                        "RAM",
+                        "ISRO Chandrayaan 3",
+                        "Display Hz",
+                        "Alarm at 7:00",
+                        "Open Camera",
+                        "25 USD",
+                        "144 * 12",
+                        "Torch"
+                    )
+                ) { chip ->
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
@@ -1395,14 +1622,67 @@ private fun VajraChatTab(
     pendingConfirm: PendingVajraConfirmation?,
     input: String,
     micAllowed: Boolean,
+    onlineModeOn: Boolean,
+    providerSummary: String,
+    isOnlineGenerating: Boolean,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
     onVoiceClick: () -> Unit,
     onVisionClick: () -> Unit,
+    onToggleOnlineMode: (Boolean) -> Unit,
+    onOpenOnlineSettings: () -> Unit,
+    onOpenSourceUrl: (String) -> Unit,
     onConfirmAction: () -> Unit,
     onCancelAction: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (onlineModeOn) Color(0xFF0C2338) else cardBg)
+                .border(1.dp, if (onlineModeOn) VajraCyan.copy(alpha = 0.6f) else cardBorder, RoundedCornerShape(14.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (onlineModeOn) {
+                        if (lang == VajraLanguage.BENGALI) "🌐 অনলাইন AI চালু • $providerSummary" else "🌐 Online AI Active • $providerSummary"
+                    } else {
+                        if (lang == VajraLanguage.BENGALI) "🔒 অফলাইন লোকাল মোড (টগল করে অনলাইন করুন)" else "🔒 Offline Local Mode (Switch ON for Internet AI)"
+                    },
+                    color = if (onlineModeOn) VajraCyan else textPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(VajraGold.copy(alpha = 0.18f))
+                        .border(1.dp, VajraGold.copy(alpha = 0.55f), CircleShape)
+                        .clickable { onOpenOnlineSettings() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = if (lang == VajraLanguage.BENGALI) "🔑 API কী" else "🔑 API Keys",
+                        color = VajraGold,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Switch(
+                    checked = onlineModeOn,
+                    onCheckedChange = onToggleOnlineMode
+                )
+            }
+        }
+
         LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages, key = { it.id }) { msg ->
                 val shownText = if (msg.id == streamingId && streamingPreview.isNotBlank()) streamingPreview else msg.text
@@ -1425,7 +1705,7 @@ private fun VajraChatTab(
                     ) {
                         if (!msg.fromUser && !msg.routeBadge.isNullOrBlank()) {
                             Text(
-                                text = "${msg.routeBadge}${if (msg.leftDevice) " • Sent Externally" else " • On-Device"}",
+                                text = "${msg.routeBadge}${if (msg.leftDevice) " • Live Internet" else " • On-Device"}",
                                 color = if (msg.leftDevice) Color(0xFFF59E0B) else VajraCyan,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold
@@ -1437,6 +1717,35 @@ private fun VajraChatTab(
                             fontSize = 13.sp,
                             lineHeight = 18.sp
                         )
+                        if (msg.sourceLinks.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = if (lang == VajraLanguage.BENGALI) "🌐 ইন্টারনেট সূত্র (ট্যাপ করে দেখুন):" else "🌐 Live Web Sources (Tap to open):",
+                                    color = VajraCyan,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                msg.sourceLinks.forEach { src ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(VajraCyan.copy(alpha = 0.14f))
+                                            .border(1.dp, VajraCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                            .clickable { onOpenSourceUrl(src.url) }
+                                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                                    ) {
+                                        Text(
+                                            text = "🔗 ${src.title}",
+                                            color = VajraCyan,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         msg.visionCard?.let { vc ->
                             Column(
                                 Modifier
@@ -1473,6 +1782,31 @@ private fun VajraChatTab(
                         }
                     }
                 }
+            }
+        }
+
+        if (isOnlineGenerating) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF0F2136))
+                    .border(1.dp, VajraCyan.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = VajraCyan
+                )
+                Text(
+                    text = if (lang == VajraLanguage.BENGALI) "🌐 ইন্টারনেট / AI ($providerSummary) থেকে উত্তর আনা হচ্ছে..." else "🌐 Thinking & searching live internet ($providerSummary)...",
+                    color = VajraCyan,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
 
@@ -1528,9 +1862,9 @@ private fun VajraChatTab(
                 placeholder = {
                     Text(
                         when (lang) {
-                            VajraLanguage.BENGALI -> "বজ্র AI-কে জিজ্ঞাসা করুন..."
-                            VajraLanguage.HINDI -> "वज्र AI से पूछें..."
-                            VajraLanguage.ENGLISH -> "Ask VAJRA AI locally..."
+                            VajraLanguage.BENGALI -> if (onlineModeOn) "অনলাইনে যেকোনো কিছু জিজ্ঞাসা করুন..." else "বজ্র AI-কে জিজ্ঞাসা করুন..."
+                            VajraLanguage.HINDI -> if (onlineModeOn) "ऑनलाइन कुछ भी पूछें..." else "वज्र AI से पूछें..."
+                            VajraLanguage.ENGLISH -> if (onlineModeOn) "Ask online (Gemini / ChatGPT / Web)..." else "Ask VAJRA AI locally..."
                         },
                         color = textSecondary,
                         fontSize = 12.sp
@@ -1788,17 +2122,29 @@ private fun VajraSystemIntegrationTab(
 
 @Composable
 private fun VajraCloudSettingsTab(
+    lang: VajraLanguage,
     cardBg: Color,
     cardBorder: Color,
     textPrimary: Color,
     textSecondary: Color,
     posture: VajraPrivacyPosture,
+    onlineSettings: OnlineAiSettings,
+    geminiKeyInput: String,
+    openAiKeyInput: String,
+    onlineTestStatus: String,
     cloudUrl: String,
     email: String,
     password: String,
     hasSessionToken: Boolean,
     statusMsg: String,
     syncState: com.bharatos.launcher.vajra.sync.VajraSyncState,
+    onSelectProviderMode: (OnlineAiProviderMode) -> Unit,
+    onGeminiKeyInputChange: (String) -> Unit,
+    onSaveGeminiConfig: (keyToSave: String?, model: String, grounding: Boolean, clearKey: Boolean) -> Unit,
+    onOpenAiKeyInputChange: (String) -> Unit,
+    onSaveOpenAiConfig: (keyToSave: String?, baseUrl: String, model: String, clearKey: Boolean) -> Unit,
+    onTestOnlineAi: () -> Unit,
+    onOpenWebUrl: (String) -> Unit,
     onUrlChange: (String) -> Unit,
     onEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
@@ -1808,9 +2154,222 @@ private fun VajraCloudSettingsTab(
     onUpdatePosture: (VajraPrivacyPosture) -> Unit,
     onSyncSettingsChange: (com.bharatos.launcher.vajra.sync.VajraSyncState) -> Unit
 ) {
+    var gemModelDraft by remember(onlineSettings.geminiModel) { mutableStateOf(onlineSettings.geminiModel) }
+    var gemGroundingDraft by remember(onlineSettings.geminiSearchGrounding) { mutableStateOf(onlineSettings.geminiSearchGrounding) }
+    var oaiBaseDraft by remember(onlineSettings.openAiBaseUrl) { mutableStateOf(onlineSettings.openAiBaseUrl) }
+    var oaiModelDraft by remember(onlineSettings.openAiModel) { mutableStateOf(onlineSettings.openAiModel) }
+
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
         item {
-            SettingsCard("Private Cloud Endpoint & Auth", cardBg, cardBorder, textPrimary) {
+            SettingsCard(
+                if (lang == VajraLanguage.BENGALI) "🌐 অনলাইন AI ও ইন্টারনেট ইঞ্জিন" else "🌐 Online AI & Live Internet Engine",
+                cardBg, cardBorder, textPrimary
+            ) {
+                PrivacyToggleRow(
+                    if (lang == VajraLanguage.BENGALI) "অনলাইন AI চালু করুন (Gemini / ChatGPT / ওয়েব)" else "Enable Online AI (Gemini / ChatGPT / Live Web)",
+                    posture.cloudOptInEnabled,
+                    textPrimary
+                ) {
+                    onUpdatePosture(posture.copy(cloudOptInEnabled = it))
+                }
+                Text(
+                    if (lang == VajraLanguage.BENGALI)
+                        "• Live Web মোড কোনো API কী ছাড়াই উইকিপিডিয়া, DuckDuckGo ও লাইভ আবহাওয়া জানাতে পারে। সম্পূর্ণ কথোপকথনের জন্য নিচে Gemini বা ChatGPT কী দিন।"
+                    else
+                        "• Live Web works with zero API keys (Wikipedia, DuckDuckGo, Open-Meteo Weather). Add Gemini or ChatGPT below for full LLM reasoning.",
+                    color = VajraCyan,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp
+                )
+                Spacer(Modifier.height(4.dp))
+                Text("Active Provider Priority:", color = VajraGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                OnlineAiProviderMode.entries.forEach { mode ->
+                    val sel = onlineSettings.providerMode == mode
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (sel) VajraCyan.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.16f))
+                            .border(1.dp, if (sel) VajraCyan else cardBorder.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            .clickable { onSelectProviderMode(mode) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(mode.titleFor(lang), color = textPrimary, fontSize = 11.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
+                        if (sel) StatusBadge("Active", VajraEmerald)
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Button(
+                    onClick = onTestOnlineAi,
+                    colors = ButtonDefaults.buttonColors(containerColor = VajraEmerald),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (lang == VajraLanguage.BENGALI) "🚀 লাইভ ইন্টারনেট ও AI পরীক্ষা করুন" else "🚀 Test Online AI / Internet Connection",
+                        color = Color.Black,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp
+                    )
+                }
+                if (onlineTestStatus.isNotBlank()) {
+                    Text(onlineTestStatus, color = VajraGold, fontSize = 10.sp, lineHeight = 14.sp)
+                }
+            }
+        }
+
+        item {
+            SettingsCard("✨ Google Gemini API (KeyStore AES-256 Encrypted)", cardBg, cardBorder, textPrimary) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        text = if (onlineSettings.hasGeminiKey) "Saved: ${onlineSettings.geminiKeyMasked}" else "No Gemini Key Saved",
+                        color = if (onlineSettings.hasGeminiKey) VajraEmerald else VajraGold,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Get Free Key ↗",
+                        color = VajraCyan,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { onOpenWebUrl("https://aistudio.google.com/apikey") }
+                    )
+                }
+                OutlinedTextField(
+                    value = geminiKeyInput,
+                    onValueChange = onGeminiKeyInputChange,
+                    placeholder = { Text("Paste Gemini API Key (AIza...)", fontSize = 11.sp) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = textPrimary, unfocusedTextColor = textPrimary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("gemini-2.5-flash", "gemini-2.5-pro").forEach { m ->
+                        val sel = gemModelDraft == m
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (sel) VajraCyan else Color.Black.copy(alpha = 0.2f))
+                                .clickable { gemModelDraft = m }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(m, color = if (sel) Color.Black else textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = gemModelDraft,
+                    onValueChange = { gemModelDraft = it },
+                    placeholder = { Text("Model ID (gemini-2.5-flash)", fontSize = 11.sp) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = textPrimary, unfocusedTextColor = textPrimary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PrivacyToggleRow("Live Google Search Grounding (Real-time Web)", gemGroundingDraft, textPrimary) {
+                    gemGroundingDraft = it
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(
+                        onClick = { onSaveGeminiConfig(geminiKeyInput.takeIf { it.isNotBlank() }, gemModelDraft, gemGroundingDraft, false) },
+                        colors = ButtonDefaults.buttonColors(containerColor = VajraCyan),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Save Gemini", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+                    if (onlineSettings.hasGeminiKey) {
+                        Button(
+                            onClick = { onSaveGeminiConfig(null, gemModelDraft, gemGroundingDraft, true) },
+                            colors = ButtonDefaults.buttonColors(containerColor = VajraCrimson),
+                            modifier = Modifier.weight(0.7f)
+                        ) {
+                            Text("Clear Key", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            SettingsCard("💬 ChatGPT / OpenAI API (KeyStore AES-256 Encrypted)", cardBg, cardBorder, textPrimary) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        text = if (onlineSettings.hasOpenAiKey) "Saved: ${onlineSettings.openAiKeyMasked}" else "No ChatGPT Key Saved",
+                        color = if (onlineSettings.hasOpenAiKey) VajraEmerald else VajraGold,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "OpenAI Keys ↗",
+                        color = VajraCyan,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { onOpenWebUrl("https://platform.openai.com/api-keys") }
+                    )
+                }
+                OutlinedTextField(
+                    value = openAiKeyInput,
+                    onValueChange = onOpenAiKeyInputChange,
+                    placeholder = { Text("Paste OpenAI / ChatGPT API Key (sk-...)", fontSize = 11.sp) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = textPrimary, unfocusedTextColor = textPrimary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("gpt-4o-mini", "gpt-4o").forEach { m ->
+                        val sel = oaiModelDraft == m
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (sel) VajraGold else Color.Black.copy(alpha = 0.2f))
+                                .clickable { oaiModelDraft = m }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(m, color = if (sel) Color.Black else textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = oaiModelDraft,
+                    onValueChange = { oaiModelDraft = it },
+                    placeholder = { Text("Model (gpt-4o-mini)", fontSize = 11.sp) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = textPrimary, unfocusedTextColor = textPrimary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = oaiBaseDraft,
+                    onValueChange = { oaiBaseDraft = it },
+                    placeholder = { Text("Base URL (https://api.openai.com/v1)", fontSize = 11.sp) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = textPrimary, unfocusedTextColor = textPrimary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(
+                        onClick = { onSaveOpenAiConfig(openAiKeyInput.takeIf { it.isNotBlank() }, oaiBaseDraft, oaiModelDraft, false) },
+                        colors = ButtonDefaults.buttonColors(containerColor = VajraGold),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Save ChatGPT", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+                    if (onlineSettings.hasOpenAiKey) {
+                        Button(
+                            onClick = { onSaveOpenAiConfig(null, oaiBaseDraft, oaiModelDraft, true) },
+                            colors = ButtonDefaults.buttonColors(containerColor = VajraCrimson),
+                            modifier = Modifier.weight(0.7f)
+                        ) {
+                            Text("Clear Key", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            SettingsCard("BharatOS Private Cloud Server & Auth", cardBg, cardBorder, textPrimary) {
                 Text("Status: $statusMsg", color = if (hasSessionToken) VajraEmerald else VajraCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = cloudUrl,
@@ -1836,6 +2395,7 @@ private fun VajraCloudSettingsTab(
                     onValueChange = onPasswordChange,
                     placeholder = { Text("Password (min 8 chars)", fontSize = 11.sp) },
                     singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
                     colors = OutlinedTextFieldDefaults.colors(focusedTextColor = textPrimary, unfocusedTextColor = textPrimary),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1855,14 +2415,11 @@ private fun VajraCloudSettingsTab(
             }
         }
         item {
-            SettingsCard("Separate Cloud AI Consent & Minimization Policy", cardBg, cardBorder, textPrimary) {
+            SettingsCard("Online Minimization & Zero-Retention Policy", cardBg, cardBorder, textPrimary) {
                 Text(
-                    "Note: Cloud AI inference is separate from Zero-Knowledge Backup because the server must read minimized prompt text to respond.",
+                    "Note: Online AI (Gemini/ChatGPT/Live Web/Cloud) sends minimized query text only when enabled above. Backup remains Zero-Knowledge encrypted.",
                     color = VajraGold, fontSize = 10.sp
                 )
-                PrivacyToggleRow("Enable Cloud AI Consent (Default OFF)", posture.cloudOptInEnabled, textPrimary) {
-                    onUpdatePosture(posture.copy(cloudOptInEnabled = it))
-                }
                 PrivacyToggleRow("Strip Emails & Phone Numbers (Data Minimization)", posture.cloudDataMinimization, textPrimary) {
                     onUpdatePosture(posture.copy(cloudDataMinimization = it))
                 }
