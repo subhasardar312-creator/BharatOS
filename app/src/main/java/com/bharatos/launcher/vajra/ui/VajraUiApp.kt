@@ -7,6 +7,7 @@ import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -15,22 +16,31 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,13 +52,20 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +76,7 @@ import com.bharatos.launcher.data.LauncherConfig
 import com.bharatos.launcher.system.BharatSystemBridge
 import com.bharatos.launcher.system.DeviceMetrics
 import com.bharatos.launcher.system.cloud.BharatCloudClient
+import com.bharatos.launcher.ui.components.HybridDesignEngine
 import com.bharatos.launcher.vajra.actions.VajraActionsEngine
 import com.bharatos.launcher.vajra.automation.RoutineExecutionRecord
 import com.bharatos.launcher.vajra.automation.RoutineExecutionStatus
@@ -166,11 +184,16 @@ fun VajraUiApp(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val clipboardManager = LocalClipboardManager.current
 
-    // Screen Navigation & Multilingual Theme State
-    var currentScreen by remember { mutableStateOf(VajraScreen.HOME) }
+    // Screen Navigation, Modern Drawer/Sheet & Typography State
+    var currentScreen by remember { mutableStateOf(VajraScreen.CHAT) }
     var darkTheme by remember { mutableStateOf(true) }
     var uiLang by remember { mutableStateOf(VajraLanguage.fromCode(config.language)) }
+    var showMenuDrawer by remember { mutableStateOf(false) }
+    var showModelSheet by remember { mutableStateOf(false) }
+    var vajraFontScale by remember { mutableStateOf(config.fontSizeScale.coerceIn(0.95f, 1.35f)) }
+    val baseFontFamily = remember(config.systemFontStyle) { HybridDesignEngine.resolveFontFamily(config.systemFontStyle) }
 
     // Core Security, Encrypted SQLite DB, Hardware, Memory, Automation, Sync, Backup, Cloud & Models State
     val dbHelper = remember { VajraEncryptedDatabaseHelper(context) }
@@ -603,187 +626,188 @@ fun VajraUiApp(
         }
     }
 
-    // Adaptive Dark/Light Surface Palette
+    // Modern OLED Obsidian / Crisp Porcelain Surface Palette
     val bgBrush = if (darkTheme) {
-        Brush.verticalGradient(listOf(Color(0xFF070B12), Color(0xFF0C1220), Color(0xFF05070B)))
+        Brush.verticalGradient(listOf(Color(0xFF060911), Color(0xFF0A0E1A), Color(0xFF05070D)))
     } else {
-        Brush.verticalGradient(listOf(Color(0xFFF3F7FA), Color(0xFFE7EFF7), Color(0xFFFDFBF6)))
+        Brush.verticalGradient(listOf(Color(0xFFF8FAFC), Color(0xFFF1F5F9), Color(0xFFFFFFFF)))
     }
-    val cardBg = if (darkTheme) Color(0xFF121A28).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.92f)
-    val cardBorder = if (darkTheme) VajraCyan.copy(alpha = 0.28f) else Color(0xFFCBD5E1)
-    val textPrimary = if (darkTheme) Color.White else Color(0xFF0F172A)
+    val cardBg = if (darkTheme) Color(0xFF111726).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.96f)
+    val cardBorder = if (darkTheme) Color.White.copy(alpha = 0.10f) else Color(0xFFE2E8F0)
+    val textPrimary = if (darkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
     val textSecondary = if (darkTheme) Color(0xFF94A3B8) else Color(0xFF475569)
 
-    Column(
+    BackHandler {
+        when {
+            showModelSheet -> showModelSheet = false
+            showMenuDrawer -> showMenuDrawer = false
+            currentScreen != VajraScreen.CHAT -> currentScreen = VajraScreen.CHAT
+            else -> onDismiss()
+        }
+    }
+
+    val activeProviderShort = when {
+        !posture.cloudOptInEnabled -> if (uiLang == VajraLanguage.BENGALI) "অফলাইন" else "Offline"
+        onlineSettings.providerMode == OnlineAiProviderMode.GEMINI -> "Gemini"
+        onlineSettings.providerMode == OnlineAiProviderMode.OPENAI_CHATGPT -> "ChatGPT"
+        onlineSettings.providerMode == OnlineAiProviderMode.LIVE_WEB_ONLY -> if (uiLang == VajraLanguage.BENGALI) "লাইভ ওয়েব" else "Live Web"
+        onlineSettings.providerMode == OnlineAiProviderMode.PRIVATE_CLOUD -> "Private Cloud"
+        onlineSettings.hasGeminiKey -> "Gemini Auto"
+        onlineSettings.hasOpenAiKey -> "ChatGPT Auto"
+        else -> if (uiLang == VajraLanguage.BENGALI) "অনলাইন" else "Online"
+    }
+
+    CompositionLocalProvider(
+        LocalTextStyle provides TextStyle(
+            fontFamily = baseFontFamily,
+            fontSize = (15f * vajraFontScale).sp,
+            lineHeight = (22f * vajraFontScale).sp
+        )
+    ) {
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(bgBrush)
-            .statusBarsPadding()
-            .navigationBarsPadding()
     ) {
-        // ---- Top App Header ----
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(cardBg)
-                        .border(1.dp, cardBorder, CircleShape)
-                        .semantics { contentDescription = "Close Vajra AI" }
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = textPrimary)
-                }
-                Image(
-                    painter = painterResource(id = R.drawable.ic_vajra_ai),
-                    contentDescription = "Vajra AI Lotus Emblem",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .border(1.5.dp, VajraGold, CircleShape)
-                )
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = if (uiLang == VajraLanguage.BENGALI) "বজ্র AI" else "VAJRA AI",
-                            color = textPrimary,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.ExtraBold
+            // ---- Ultra-Clean Flagship AI Top Bar ----
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    IconButton(
+                        onClick = {
+                            if (currentScreen != VajraScreen.CHAT) currentScreen = VajraScreen.CHAT
+                            else showMenuDrawer = true
+                        },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(cardBg)
+                            .border(0.8.dp, cardBorder, CircleShape)
+                            .semantics { contentDescription = if (currentScreen != VajraScreen.CHAT) "Back to AI Chat" else "Open VAJRA Menu" }
+                    ) {
+                        Icon(
+                            imageVector = if (currentScreen != VajraScreen.CHAT) Icons.AutoMirrored.Rounded.ArrowBack else Icons.Rounded.Menu,
+                            contentDescription = "Menu",
+                            tint = textPrimary
                         )
-                        Box(
+                    }
+                    if (currentScreen != VajraScreen.CHAT) {
+                        IconButton(
+                            onClick = { showMenuDrawer = true },
                             modifier = Modifier
+                                .size(38.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    if (posture.cloudOptInEnabled) Color(0xFFF59E0B).copy(alpha = 0.22f)
-                                    else VajraEmerald.copy(alpha = 0.2f)
-                                )
-                                .border(
-                                    1.dp,
-                                    if (posture.cloudOptInEnabled) VajraGold.copy(alpha = 0.65f) else VajraEmerald.copy(alpha = 0.45f),
-                                    CircleShape
-                                )
-                                .clickable {
-                                    val next = posture.copy(cloudOptInEnabled = !posture.cloudOptInEnabled)
-                                    posture = next
-                                    VajraSecurityEngine.savePosture(context, next)
-                                    VajraSecurityEngine.appendAudit(
-                                        context,
-                                        "VajraOnlineAI",
-                                        "Header pill -> Online ${if (next.cloudOptInEnabled) "ON" else "OFF"}",
-                                        leftDevice = false
-                                    )
-                                    refreshAllState()
-                                    Toast.makeText(
-                                        context,
-                                        if (next.cloudOptInEnabled) "🌐 Online AI Enabled (Gemini / ChatGPT / Web)" else "🔒 Local Offline Mode",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .background(cardBg)
+                                .border(0.8.dp, cardBorder, CircleShape)
                         ) {
-                            Text(
-                                text = if (posture.cloudOptInEnabled) "ONLINE ⇄" else "LOCAL ⇄",
-                                color = if (posture.cloudOptInEnabled) VajraGold else VajraEmerald,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold
+                            Icon(Icons.Rounded.Menu, contentDescription = "All VAJRA Modules", tint = textSecondary, modifier = Modifier.size(19.dp))
+                        }
+                    }
+                }
+
+                // Centered Modern Engine / Screen Pill
+                if (currentScreen == VajraScreen.CHAT) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(cardBg)
+                            .border(
+                                1.dp,
+                                if (posture.cloudOptInEnabled) VajraCyan.copy(alpha = 0.45f) else cardBorder,
+                                CircleShape
+                            )
+                            .clickable { showModelSheet = true }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (posture.cloudOptInEnabled) Icons.Rounded.AutoAwesome else Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = if (posture.cloudOptInEnabled) VajraCyan else VajraEmerald,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = if (uiLang == VajraLanguage.BENGALI) "বজ্র AI • $activeProviderShort" else "VAJRA • $activeProviderShort",
+                            color = textPrimary,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Switch Mode", tint = textSecondary, modifier = Modifier.size(16.dp))
+                    }
+                } else {
+                    Text(
+                        text = currentScreen.titleFor(uiLang),
+                        color = textPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (currentScreen == VajraScreen.CHAT && chatMessages.size > 1) {
+                        IconButton(
+                            onClick = {
+                                pendingConfirm = null
+                                chatMessages = listOf(chatMessages.first())
+                            },
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(cardBg)
+                                .border(0.8.dp, cardBorder, CircleShape)
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = "New Chat", tint = VajraCyan, modifier = Modifier.size(20.dp))
+                        }
+                    } else {
+                        IconButton(
+                            onClick = { darkTheme = !darkTheme },
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(cardBg)
+                                .border(0.8.dp, cardBorder, CircleShape)
+                        ) {
+                            Icon(
+                                imageVector = if (darkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                contentDescription = "Toggle Dark or Light Theme",
+                                tint = VajraGold,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
-                    Text(
-                        text = "BharatOS Vajra Intelligence • ${hardwareProfile.tier.id.uppercase()}",
-                        color = textSecondary,
-                        fontSize = 10.sp
-                    )
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(cardBg)
+                            .border(0.8.dp, cardBorder, CircleShape)
+                            .semantics { contentDescription = "Close Vajra AI" }
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = textSecondary, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Language Cycle Pill (EN / বাংলা / हिन्दी)
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(cardBg)
-                        .border(1.dp, VajraGold.copy(alpha = 0.5f), CircleShape)
-                        .clickable {
-                            uiLang = when (uiLang) {
-                                VajraLanguage.ENGLISH -> VajraLanguage.BENGALI
-                                VajraLanguage.BENGALI -> VajraLanguage.HINDI
-                                VajraLanguage.HINDI -> VajraLanguage.ENGLISH
-                            }
-                        }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Text(uiLang.labelNative, color = VajraGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-                // Dark / Light Theme Pill
-                IconButton(
-                    onClick = { darkTheme = !darkTheme },
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(cardBg)
-                        .border(1.dp, cardBorder, CircleShape)
-                ) {
-                    Icon(
-                        imageVector = if (darkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                        contentDescription = "Toggle AI Dark or Light Theme",
-                        tint = VajraCyan,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-
-        // ---- Top 9-Screen Navigation Rail ----
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            VajraScreen.entries.forEach { scr ->
-                val selected = currentScreen == scr
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(
-                            if (selected) Brush.horizontalGradient(listOf(VajraCyan, Color(0xFF0284C7)))
-                            else Brush.horizontalGradient(listOf(cardBg, cardBg))
-                        )
-                        .border(1.dp, if (selected) VajraGold else cardBorder, CircleShape)
-                        .clickable { currentScreen = scr }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = scr.icon,
-                        contentDescription = scr.titleFor(uiLang),
-                        tint = if (selected) Color.Black else textPrimary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = scr.titleFor(uiLang),
-                        color = if (selected) Color.Black else textPrimary,
-                        fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                    )
-                }
-            }
-        }
-
-        // ---- Main Screen Body ----
-        Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-            when (currentScreen) {
+            // ---- Main Screen Body ----
+            Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                when (currentScreen) {
                 VajraScreen.HOME -> VajraHomeTab(
                     lang = uiLang,
                     cardBg = cardBg,
@@ -847,6 +871,8 @@ fun VajraUiApp(
                         cardBorder = cardBorder,
                         textPrimary = textPrimary,
                         textSecondary = textSecondary,
+                        fontScale = vajraFontScale,
+                        fontFamily = baseFontFamily,
                         messages = chatMessages,
                         streamingId = streamingMessageId,
                         streamingPreview = streamedTextPreview,
@@ -862,6 +888,7 @@ fun VajraUiApp(
                             chatInput = ""
                             handleUserQuery(q)
                         },
+                        onSuggestionClick = { q -> handleUserQuery(q) },
                         onVoiceClick = { launchVoiceCapture() },
                         onVisionClick = { visionImagePicker.launch("image/*") },
                         onToggleOnlineMode = { enabled ->
@@ -878,6 +905,11 @@ fun VajraUiApp(
                             }.onFailure {
                                 Toast.makeText(context, "Cannot open link: $targetUrl", Toast.LENGTH_SHORT).show()
                             }
+                        },
+                        onSpeakText = { txt -> speakIfReady(txt) },
+                        onCopyText = { txt ->
+                            clipboardManager.setText(AnnotatedString(txt))
+                            Toast.makeText(context, if (uiLang == VajraLanguage.BENGALI) "উত্তর কপি হয়েছে" else "Copied", Toast.LENGTH_SHORT).show()
                         },
                         onConfirmAction = {
                             val act = pendingConfirm
@@ -1325,6 +1357,297 @@ fun VajraUiApp(
                 )
             }
         }
+        } // end main Column
+
+        // ---- Modern Slide-Out Navigation Drawer (All 10 VAJRA Modules + Font/Lang/Theme) ----
+        AnimatedVisibility(
+            visible = showMenuDrawer,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showMenuDrawer = false }
+            )
+        }
+        AnimatedVisibility(
+            visible = showMenuDrawer,
+            enter = slideInHorizontally(initialOffsetX = { -it }, animationSpec = tween(220)),
+            exit = slideOutHorizontally(targetOffsetX = { -it }, animationSpec = tween(180))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(292.dp)
+                    .background(if (darkTheme) Color(0xFF0C101B) else Color(0xFFF8FAFC))
+                    .border(0.8.dp, cardBorder, RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .navigationBarsPadding()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_vajra_ai),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(36.dp).clip(CircleShape).border(1.dp, VajraGold, CircleShape)
+                        )
+                        Column {
+                            Text("VAJRA AI 3.8", color = textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text("Kranti 1857 • ${hardwareProfile.tier.id.uppercase()}", color = VajraCyan, fontSize = 11.sp)
+                        }
+                    }
+                    IconButton(onClick = { showMenuDrawer = false }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close Menu", tint = textSecondary)
+                    }
+                }
+
+                // Font Size + Theme + Language quick controls in Drawer
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(cardBg)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (uiLang == VajraLanguage.BENGALI) "ফন্ট:" else "Font:",
+                        color = textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOf(0.95f to "A-", 1.08f to "A", 1.24f to "A+").forEach { (sc, lbl) ->
+                            val sel = kotlin.math.abs(vajraFontScale - sc) < 0.06f
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (sel) VajraCyan else Color.Transparent)
+                                    .border(0.8.dp, if (sel) VajraCyan else cardBorder, RoundedCornerShape(8.dp))
+                                    .clickable { vajraFontScale = sc }
+                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                            ) {
+                                Text(lbl, color = if (sel) Color.Black else textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(VajraGold.copy(alpha = 0.16f))
+                            .clickable {
+                                uiLang = when (uiLang) {
+                                    VajraLanguage.ENGLISH -> VajraLanguage.BENGALI
+                                    VajraLanguage.BENGALI -> VajraLanguage.HINDI
+                                    VajraLanguage.HINDI -> VajraLanguage.ENGLISH
+                                }
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(uiLang.labelNative, color = VajraGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    VajraScreen.entries.forEach { scr ->
+                        val selected = currentScreen == scr
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (selected) VajraCyan.copy(alpha = 0.18f) else Color.Transparent
+                                )
+                                .clickable {
+                                    currentScreen = scr
+                                    showMenuDrawer = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = scr.icon,
+                                contentDescription = scr.titleFor(uiLang),
+                                tint = if (selected) VajraCyan else textSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = scr.titleFor(uiLang),
+                                color = if (selected) textPrimary else textSecondary,
+                                fontSize = 14.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (scr == VajraScreen.CLOUD) {
+                                StatusBadge(
+                                    if (posture.cloudOptInEnabled) "ON" else "OFF",
+                                    if (posture.cloudOptInEnabled) VajraEmerald else textSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = { showMenuDrawer = false; onDismiss() },
+                    colors = ButtonDefaults.buttonColors(containerColor = cardBg),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = textPrimary, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (uiLang == VajraLanguage.BENGALI) "হোম স্ক্রিনে ফিরুন" else "Exit to BharatOS Home",
+                        color = textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        // ---- Quick Online Model & Mode Bottom Sheet ----
+        AnimatedVisibility(
+            visible = showModelSheet,
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(140))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showModelSheet = false },
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                        .background(if (darkTheme) Color(0xFF101624) else Color.White)
+                        .border(0.8.dp, cardBorder, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                        .navigationBarsPadding()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {}
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            Text(
+                                text = if (uiLang == VajraLanguage.BENGALI) "✨ AI ইঞ্জিন ও অনলাইন মোড" else "✨ AI Engine & Online Mode",
+                                color = textPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (uiLang == VajraLanguage.BENGALI) "বিস্তারিত উত্তরের জন্য প্রোভাইডার বেছে নিন" else "Select live answer provider",
+                                color = textSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Switch(
+                            checked = posture.cloudOptInEnabled,
+                            onCheckedChange = { enabled ->
+                                val next = posture.copy(cloudOptInEnabled = enabled)
+                                posture = next
+                                VajraSecurityEngine.savePosture(context, next)
+                                VajraSecurityEngine.appendAudit(context, "VajraOnlineAI", "Model Sheet -> Online ${if (enabled) "ON" else "OFF"}", false)
+                                refreshAllState()
+                            }
+                        )
+                    }
+
+                    OnlineAiProviderMode.entries.forEach { mode ->
+                        val sel = onlineSettings.providerMode == mode
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (sel) VajraCyan.copy(alpha = 0.16f) else cardBg)
+                                .border(0.8.dp, if (sel) VajraCyan else cardBorder, RoundedCornerShape(14.dp))
+                                .clickable {
+                                    VajraOnlineKeyVault.savePreferences(
+                                        context,
+                                        mode,
+                                        onlineSettings.geminiModel,
+                                        onlineSettings.geminiSearchGrounding,
+                                        onlineSettings.openAiBaseUrl,
+                                        onlineSettings.openAiModel
+                                    )
+                                    if (!posture.cloudOptInEnabled) {
+                                        val next = posture.copy(cloudOptInEnabled = true)
+                                        posture = next
+                                        VajraSecurityEngine.savePosture(context, next)
+                                    }
+                                    onlineSettings = VajraOnlineKeyVault.loadSettings(context)
+                                    showModelSheet = false
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(mode.titleFor(uiLang), color = textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                val sub = when (mode) {
+                                    OnlineAiProviderMode.GEMINI -> if (onlineSettings.hasGeminiKey) "Key Saved (${onlineSettings.geminiKeyMasked})" else "Requires free Gemini API key"
+                                    OnlineAiProviderMode.OPENAI_CHATGPT -> if (onlineSettings.hasOpenAiKey) "Key Saved (${onlineSettings.openAiKeyMasked})" else "Requires OpenAI/ChatGPT API key"
+                                    OnlineAiProviderMode.LIVE_WEB_ONLY -> "Wikipedia Full Articles + Weather + Dictionary"
+                                    else -> "Automatic priority routing"
+                                }
+                                Text(sub, color = textSecondary, fontSize = 11.5.sp)
+                            }
+                            if (sel) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = VajraCyan, modifier = Modifier.size(20.dp))
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            showModelSheet = false
+                            currentScreen = VajraScreen.CLOUD
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = VajraGold),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.VpnKey, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (uiLang == VajraLanguage.BENGALI) "🔑 Gemini / ChatGPT API Key সেভ করুন" else "🔑 Configure Gemini / ChatGPT Keys",
+                            color = Color.Black,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.5.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
     }
 }
 
@@ -1351,36 +1674,36 @@ private fun VajraHomeTab(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF0A1628), Color(0xFF132238), Color(0xFF1A150E))))
-                    .border(1.2.dp, VajraGold.copy(alpha = 0.65f), RoundedCornerShape(22.dp))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF0A1628), Color(0xFF14213D), Color(0xFF1B1410))))
+                    .border(1.dp, VajraGold.copy(alpha = 0.50f), RoundedCornerShape(24.dp))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_vajra_ai),
                         contentDescription = "Vajra AI Emblem",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(54.dp).clip(CircleShape).border(1.5.dp, VajraGold, CircleShape)
+                        modifier = Modifier.size(58.dp).clip(CircleShape).border(1.5.dp, VajraGold, CircleShape)
                     )
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = if (lang == VajraLanguage.BENGALI) "বজ্র AI • লোকাল-ফার্স্ট ইন্টেলিজেন্স" else "VAJRA AI • BharatOS Intelligence",
+                            text = if (lang == VajraLanguage.BENGALI) "বজ্র AI • স্মার্ট ইন্টেলিজেন্স" else "VAJRA AI • BharatOS Intelligence",
                             color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontSize = 16.5.sp,
+                            fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "${hardwareProfile.deviceModel} • ${hardwareProfile.totalRamMb}MB RAM (${hardwareProfile.abiPrimary})",
                             color = VajraCyan,
-                            fontSize = 11.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             text = "${recommendedModel.displayName} • ${runtimeBudget.policyReason}",
-                            color = Color.White.copy(alpha = 0.72f),
-                            fontSize = 10.sp
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 11.5.sp
                         )
                     }
                 }
@@ -1396,9 +1719,23 @@ private fun VajraHomeTab(
                     Box(modifier = Modifier.clickable { onNavigate(VajraScreen.CLOUD) }) {
                         StatusBadge(
                             if (posture.cloudOptInEnabled) "🌐 Online AI ON ⚙" else "🔒 Offline (Tap for Online AI)",
-                            if (posture.cloudOptInEnabled) Color(0xFFF59E0B) else VajraCyan
+                            if (posture.cloudOptInEnabled) VajraCyan else Color(0xFFF59E0B)
                         )
                     }
+                }
+                Button(
+                    onClick = { onNavigate(VajraScreen.CHAT) },
+                    colors = ButtonDefaults.buttonColors(containerColor = VajraCyan),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Forum, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (lang == VajraLanguage.BENGALI) "AI চ্যাট খুলুন" else "Open Modern AI Chat",
+                        color = Color.Black,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.5.sp
+                    )
                 }
             }
         }
@@ -1407,7 +1744,7 @@ private fun VajraHomeTab(
             Text(
                 text = if (lang == VajraLanguage.BENGALI) "দ্রুত অ্যাকশন" else "Quick Intelligence",
                 color = VajraGold,
-                fontSize = 12.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(6.dp))
@@ -1431,7 +1768,7 @@ private fun VajraHomeTab(
             Text(
                 text = if (lang == VajraLanguage.BENGALI) "এক-ট্যাপ কমান্ড (লোকাল ও ইন্টারনেট)" else "One-Tap Local & Live Internet Prompts",
                 color = VajraGold,
-                fontSize = 12.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(6.dp))
@@ -1454,11 +1791,11 @@ private fun VajraHomeTab(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(cardBg)
-                            .border(1.dp, VajraCyan.copy(alpha = 0.45f), CircleShape)
+                            .border(0.8.dp, VajraCyan.copy(alpha = 0.45f), CircleShape)
                             .clickable { onQuickPrompt(chip) }
-                            .padding(horizontal = 13.dp, vertical = 8.dp)
+                            .padding(horizontal = 14.dp, vertical = 9.dp)
                     ) {
-                        Text(chip, color = VajraCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(chip, color = VajraCyan, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -1468,23 +1805,23 @@ private fun VajraHomeTab(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(cardBg)
-                    .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .border(0.8.dp, cardBorder, RoundedCornerShape(20.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = if (lang == VajraLanguage.BENGALI) "গোপনীয়তা ও সুরক্ষা গ্যারান্টি" else "Privacy Architecture Status",
                     color = textPrimary,
-                    fontSize = 13.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "• Encrypted Memory Vault: ${if (posture.encryptPersonalMemory) "AES-256-GCM Active" else "Standard"}\n• Microphone Kill-Switch: ${if (posture.micPrivacyAllowed) "User Allowed" else "MUTED"}\n• Cloud Uploads: ${if (posture.cloudOptInEnabled) "User Opted-In" else "Disabled by Default"}",
+                    text = "• Encrypted Memory Vault: ${if (posture.encryptPersonalMemory) "AES-256-GCM Active" else "Standard"}\n• Microphone Kill-Switch: ${if (posture.micPrivacyAllowed) "User Allowed" else "MUTED"}\n• Online AI Uploads: ${if (posture.cloudOptInEnabled) "User Enabled" else "Disabled by Default"}",
                     color = textSecondary,
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp
                 )
             }
         }
@@ -1616,6 +1953,8 @@ private fun VajraChatTab(
     cardBorder: Color,
     textPrimary: Color,
     textSecondary: Color,
+    fontScale: Float,
+    fontFamily: FontFamily,
     messages: List<VajraChatItem>,
     streamingId: String?,
     streamingPreview: String,
@@ -1627,157 +1966,363 @@ private fun VajraChatTab(
     isOnlineGenerating: Boolean,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
+    onSuggestionClick: (String) -> Unit,
     onVoiceClick: () -> Unit,
     onVisionClick: () -> Unit,
     onToggleOnlineMode: (Boolean) -> Unit,
     onOpenOnlineSettings: () -> Unit,
     onOpenSourceUrl: (String) -> Unit,
+    onSpeakText: (String) -> Unit,
+    onCopyText: (String) -> Unit,
     onConfirmAction: () -> Unit,
     onCancelAction: () -> Unit
 ) {
+    val listState = rememberLazyListState()
+    val hasConversation = messages.size > 1 || isOnlineGenerating
+
+    LaunchedEffect(messages.size, isOnlineGenerating, streamingId) {
+        if (messages.isNotEmpty()) {
+            runCatching { listState.animateScrollToItem(messages.lastIndex) }
+        }
+    }
+
+    val bodySp = (15f * fontScale).coerceIn(13f, 20f).sp
+    val bodyLineSp = (23f * fontScale).coerceIn(20f, 30f).sp
+    val inputSp = (15.5f * fontScale).coerceIn(14f, 20f).sp
+
+    val promptCards = when (lang) {
+        VajraLanguage.BENGALI -> listOf(
+            Triple("🌤️", "কলকাতার আবহাওয়া", "আজ কলকাতার আবহাওয়া ও ৪ দিনের পূর্বাভাস কেমন?"),
+            Triple("🏛️", "১৮৫৭ সিপাহী বিদ্রোহ", "১৮৫৭ সালের সিপাহী বিদ্রোহ সম্পর্কে বিস্তারিত বলো"),
+            Triple("🧠", "কৃত্রিম বুদ্ধিমত্তা (AI)", "কৃত্রিম বুদ্ধিমত্তা বা আর্টিফিশিয়াল ইন্টেলিজেন্স সম্পর্কে বিস্তারিত বলো"),
+            Triple("⚡", "ফোনের ব্যাটারি ও RAM", "ফোনের ব্যাটারি ও RAM কত আছে দেখাও")
+        )
+        VajraLanguage.HINDI -> listOf(
+            Triple("🌤️", "आज का मौसम", "आज दिल्ली का मौसम और 4 दिन का पूर्वानुमान बताओ"),
+            Triple("🏛️", "1857 की क्रांति", "1857 के सिपाही विद्रोह के बारे में विस्तार से बताओ"),
+            Triple("🧠", "आर्टिफिशियल इंटेलिजेंस", "आर्टिफिशियल इंटेलिजेंस (AI) क्या है विस्तार से समझाओ"),
+            Triple("⚡", "फोन बैटरी और RAM", "फोन की बैटरी और RAM की स्थिति बताओ")
+        )
+        VajraLanguage.ENGLISH -> listOf(
+            Triple("🌤️", "Kolkata Weather", "Today weather forecast in Kolkata"),
+            Triple("🏛️", "1857 Indian Revolt", "Tell me everything about Indian Rebellion of 1857"),
+            Triple("🧠", "Artificial Intelligence", "Explain Artificial Intelligence in detail"),
+            Triple("⚡", "Device Health", "Check battery status and system RAM")
+        )
+    }
+
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (onlineModeOn) Color(0xFF0C2338) else cardBg)
-                .border(1.dp, if (onlineModeOn) VajraCyan.copy(alpha = 0.6f) else cardBorder, RoundedCornerShape(14.dp))
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (onlineModeOn) {
-                        if (lang == VajraLanguage.BENGALI) "🌐 অনলাইন AI চালু • $providerSummary" else "🌐 Online AI Active • $providerSummary"
-                    } else {
-                        if (lang == VajraLanguage.BENGALI) "🔒 অফলাইন লোকাল মোড (টগল করে অনলাইন করুন)" else "🔒 Offline Local Mode (Switch ON for Internet AI)"
-                    },
-                    color = if (onlineModeOn) VajraCyan else textPrimary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!hasConversation) {
+            // ---- Modern Flagship Hero Canvas when starting a fresh conversation ----
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
                 Box(
                     modifier = Modifier
+                        .size(84.dp)
                         .clip(CircleShape)
-                        .background(VajraGold.copy(alpha = 0.18f))
-                        .border(1.dp, VajraGold.copy(alpha = 0.55f), CircleShape)
-                        .clickable { onOpenOnlineSettings() }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(VajraCyan.copy(alpha = 0.28f), Color(0xFF8B5CF6).copy(alpha = 0.14f), Color.Transparent)
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = if (lang == VajraLanguage.BENGALI) "🔑 API কী" else "🔑 API Keys",
-                        color = VajraGold,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_vajra_ai),
+                        contentDescription = "Vajra AI Emblem",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .border(1.5.dp, VajraGold.copy(alpha = 0.8f), CircleShape)
                     )
                 }
-                Switch(
-                    checked = onlineModeOn,
-                    onCheckedChange = onToggleOnlineMode
-                )
-            }
-        }
 
-        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(messages, key = { it.id }) { msg ->
-                val shownText = if (msg.id == streamingId && streamingPreview.isNotBlank()) streamingPreview else msg.text
-                var showJson by remember { mutableStateOf(false) }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = if (msg.fromUser) Alignment.End else Alignment.Start
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = when (lang) {
+                        VajraLanguage.BENGALI -> "নমস্কার! কীভাবে সাহায্য করতে পারি?"
+                        VajraLanguage.HINDI -> "नमस्ते! आज मैं आपकी क्या मदद करूँ?"
+                        VajraLanguage.ENGLISH -> "How can VAJRA help today?"
+                    },
+                    color = textPrimary,
+                    fontSize = (21f * fontScale).sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = fontFamily,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (onlineModeOn) {
+                        if (lang == VajraLanguage.BENGALI) "✨ অনলাইন মোড চালু ($providerSummary) • বিস্তারিত উত্তর"
+                        else "✨ Online Active ($providerSummary) • Full Detailed Answers"
+                    } else {
+                        if (lang == VajraLanguage.BENGALI) "🔒 লোকাল মোড • সম্পূর্ণ উত্তর ও ইন্টারনেটের জন্য অনলাইন চালু করুন"
+                        else "🔒 Local Mode • Switch Online ON for Gemini / ChatGPT / Full Web"
+                    },
+                    color = if (onlineModeOn) VajraCyan else textSecondary,
+                    fontSize = (12.5f * fontScale).sp,
+                    fontFamily = fontFamily,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .widthIn(max = 310.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(
-                                if (msg.fromUser) VajraCyan
-                                else if (darkTheme) Color(0xFF172030) else Color.White
-                            )
-                            .border(1.dp, if (msg.fromUser) VajraGold else cardBorder, RoundedCornerShape(18.dp))
-                            .padding(horizontal = 13.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (!msg.fromUser && !msg.routeBadge.isNullOrBlank()) {
+                    if (!onlineModeOn) {
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Brush.horizontalGradient(listOf(Color(0xFF0E7490), Color(0xFF2563EB))))
+                                .clickable { onToggleOnlineMode(true) }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Public, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
                             Text(
-                                text = "${msg.routeBadge}${if (msg.leftDevice) " • Live Internet" else " • On-Device"}",
-                                color = if (msg.leftDevice) Color(0xFFF59E0B) else VajraCyan,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold
+                                text = if (lang == VajraLanguage.BENGALI) "অনলাইন AI চালু করুন" else "Enable Online AI",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = fontFamily
                             )
                         }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(VajraGold.copy(alpha = 0.16f))
+                            .border(0.8.dp, VajraGold.copy(alpha = 0.55f), CircleShape)
+                            .clickable { onOpenOnlineSettings() }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Rounded.VpnKey, contentDescription = null, tint = VajraGold, modifier = Modifier.size(15.dp))
                         Text(
-                            text = shownText,
-                            color = if (msg.fromUser) Color.Black else textPrimary,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp
+                            text = if (lang == VajraLanguage.BENGALI) "Gemini / ChatGPT কী" else "Gemini / ChatGPT Keys",
+                            color = VajraGold,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = fontFamily
                         )
-                        if (msg.sourceLinks.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    }
+                }
+
+                Spacer(Modifier.height(22.dp))
+                // 2x2 Modern Suggestion Grid
+                for (rowIdx in 0 until promptCards.size step 2) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        for (colIdx in 0..1) {
+                            val item = promptCards[rowIdx + colIdx]
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(cardBg)
+                                    .border(0.8.dp, cardBorder, RoundedCornerShape(18.dp))
+                                    .clickable { onSuggestionClick(item.third) }
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(item.first, fontSize = 18.sp)
                                 Text(
-                                    text = if (lang == VajraLanguage.BENGALI) "🌐 ইন্টারনেট সূত্র (ট্যাপ করে দেখুন):" else "🌐 Live Web Sources (Tap to open):",
-                                    color = VajraCyan,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
+                                    text = item.second,
+                                    color = textPrimary,
+                                    fontSize = (13.5f * fontScale).sp,
+                                    lineHeight = (19f * fontScale).sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = fontFamily,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                msg.sourceLinks.forEach { src ->
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(VajraCyan.copy(alpha = 0.14f))
-                                            .border(1.dp, VajraCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                                            .clickable { onOpenSourceUrl(src.url) }
-                                            .padding(horizontal = 8.dp, vertical = 5.dp)
-                                    ) {
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // ---- Conversation Message Thread ----
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                items(messages.drop(1), key = { it.id }) { msg ->
+                    val shownText = if (msg.id == streamingId && streamingPreview.isNotBlank()) streamingPreview else msg.text
+                    var showJson by remember { mutableStateOf(false) }
+                    var showSources by remember { mutableStateOf(false) }
+
+                    if (msg.fromUser) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .widthIn(max = 310.dp)
+                                    .clip(RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp))
+                                    .background(
+                                        if (darkTheme) Brush.linearGradient(listOf(Color(0xFF0E7490), Color(0xFF1E40AF)))
+                                        else Brush.linearGradient(listOf(Color(0xFF0284C7), Color(0xFF2563EB)))
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 11.dp)
+                            ) {
+                                Text(
+                                    text = shownText,
+                                    color = Color.White,
+                                    fontSize = bodySp,
+                                    lineHeight = bodyLineSp,
+                                    fontFamily = fontFamily
+                                )
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(if (darkTheme) Color(0xFF101624) else Color.White)
+                                .border(0.8.dp, cardBorder, RoundedCornerShape(22.dp))
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = formatRichAnswer(shownText),
+                                color = textPrimary,
+                                fontSize = bodySp,
+                                lineHeight = bodyLineSp,
+                                fontFamily = fontFamily
+                            )
+
+                            msg.visionCard?.let { vc ->
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (darkTheme) Color.Black.copy(alpha = 0.28f) else Color(0xFFF1F5F9))
+                                        .padding(10.dp)
+                                ) {
+                                    Text("Vision: ${vc.fileName} (${vc.sceneClass.labelEn})", color = VajraGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("${vc.dominantHueNote} • Edge Contrast ${vc.edgeContrastScore}", color = textSecondary, fontSize = 11.sp)
+                                }
+                            }
+
+                            if (msg.plan != null) {
+                                Text(
+                                    text = if (showJson) "▾ Hide Action Details" else "▸ Action: ${msg.plan.toolName ?: msg.plan.intentType}",
+                                    color = VajraGold,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clickable { showJson = !showJson }
+                                )
+                                AnimatedVisibility(visible = showJson) {
+                                    Text(
+                                        text = "${msg.plan.reasoningTrace}\n${msg.plan.jsonPayload}",
+                                        color = VajraEmerald,
+                                        fontSize = 11.sp,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                            }
+
+                            // Compact modern footer bar: provider badge + Copy + Speak + optional Sources toggle
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (!msg.routeBadge.isNullOrBlank()) {
                                         Text(
-                                            text = "🔗 ${src.title}",
-                                            color = VajraCyan,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold,
+                                            text = msg.routeBadge,
+                                            color = if (msg.leftDevice) VajraCyan else VajraEmerald,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                    if (msg.sourceLinks.isNotEmpty()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(VajraCyan.copy(alpha = 0.14f))
+                                                .clickable { showSources = !showSources }
+                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                        ) {
+                                            Text(
+                                                text = if (lang == VajraLanguage.BENGALI) {
+                                                    if (showSources) "সূত্র লুকান ▴" else "${msg.sourceLinks.size} সূত্র ▾"
+                                                } else {
+                                                    if (showSources) "Hide Sources ▴" else "${msg.sourceLinks.size} Sources ▾"
+                                                },
+                                                color = VajraCyan,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    IconButton(
+                                        onClick = { onCopyText(msg.text) },
+                                        modifier = Modifier.size(30.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy response", tint = textSecondary, modifier = Modifier.size(16.dp))
+                                    }
+                                    IconButton(
+                                        onClick = { onSpeakText(msg.text) },
+                                        modifier = Modifier.size(30.dp)
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "Speak response", tint = textSecondary, modifier = Modifier.size(16.dp))
+                                    }
                                 }
                             }
-                        }
-                        msg.visionCard?.let { vc ->
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.Black.copy(alpha = 0.25f))
-                                    .padding(8.dp)
-                            ) {
-                                Text("Vision: ${vc.fileName} (${vc.sceneClass.labelEn})", color = VajraGold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                Text("${vc.dominantHueNote} • Edge Contrast ${vc.edgeContrastScore}", color = textSecondary, fontSize = 10.sp)
-                            }
-                        }
-                        if (msg.plan != null) {
-                            Row(
-                                modifier = Modifier.clickable { showJson = !showJson },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = if (showJson) "▾ Hide JSON Tool Plan" else "▸ Tool: ${msg.plan.toolName ?: msg.plan.intentType}",
-                                    color = if (msg.fromUser) Color.Black else VajraGold,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            AnimatedVisibility(visible = showJson) {
-                                Text(
-                                    text = "${msg.plan.reasoningTrace}\n${msg.plan.jsonPayload}",
-                                    color = VajraEmerald,
-                                    fontSize = 10.sp,
-                                    fontFamily = FontFamily.Monospace
-                                )
+
+                            AnimatedVisibility(visible = showSources && msg.sourceLinks.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    msg.sourceLinks.forEach { src ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(VajraCyan.copy(alpha = 0.10f))
+                                                .clickable { onOpenSourceUrl(src.url) }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Link, contentDescription = null, tint = VajraCyan, modifier = Modifier.size(14.dp))
+                                            Text(
+                                                text = src.title,
+                                                color = VajraCyan,
+                                                fontSize = 11.5.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1789,23 +2334,24 @@ private fun VajraChatTab(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF0F2136))
-                    .border(1.dp, VajraCyan.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (darkTheme) Color(0xFF101D33) else Color(0xFFE0F2FE))
+                    .border(0.8.dp, VajraCyan.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.2.dp,
                     color = VajraCyan
                 )
                 Text(
-                    text = if (lang == VajraLanguage.BENGALI) "🌐 ইন্টারনেট / AI ($providerSummary) থেকে উত্তর আনা হচ্ছে..." else "🌐 Thinking & searching live internet ($providerSummary)...",
-                    color = VajraCyan,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
+                    text = if (lang == VajraLanguage.BENGALI) "বিস্তারিত উত্তর তৈরি হচ্ছে ($providerSummary)..." else "Generating full answer ($providerSummary)...",
+                    color = if (darkTheme) VajraCyan else Color(0xFF0369A1),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = fontFamily
                 )
             }
         }
@@ -1814,75 +2360,120 @@ private fun VajraChatTab(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF1F160A))
-                    .border(1.2.dp, VajraGold, RoundedCornerShape(16.dp))
-                    .padding(12.dp),
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (darkTheme) Color(0xFF1B160B) else Color(0xFFFFFBEB))
+                    .border(1.dp, VajraGold.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+                    .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("⚠️ Confirmation Required: ${conf.title}", color = VajraGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text(conf.detail, color = Color.White, fontSize = 11.sp)
+                Text(conf.title, color = if (darkTheme) VajraGold else Color(0xFF92400E), fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = fontFamily)
+                Text(conf.detail, color = textPrimary, fontSize = 12.5.sp, lineHeight = 18.sp, fontFamily = fontFamily)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = onConfirmAction,
                         colors = ButtonDefaults.buttonColors(containerColor = VajraEmerald),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(if (lang == VajraLanguage.BENGALI) "নিশ্চিত করুন" else "Confirm", color = Color.Black, fontWeight = FontWeight.Bold)
+                        Text(if (lang == VajraLanguage.BENGALI) "হ্যাঁ, চালু করুন" else "Confirm", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                     Button(
                         onClick = onCancelAction,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.16f)),
-                        modifier = Modifier.weight(1f)
+                        colors = ButtonDefaults.buttonColors(containerColor = if (darkTheme) Color.White.copy(alpha = 0.14f) else Color(0xFFE2E8F0)),
+                        modifier = Modifier.weight(0.75f)
                     ) {
-                        Text(if (lang == VajraLanguage.BENGALI) "বাতিল" else "Cancel", color = Color.White)
+                        Text(if (lang == VajraLanguage.BENGALI) "বাতিল" else "Cancel", color = textPrimary, fontSize = 13.sp)
                     }
                 }
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(cardBg)
-                .border(1.dp, cardBorder, RoundedCornerShape(22.dp))
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onVisionClick) {
-                Icon(Icons.Rounded.ImageSearch, contentDescription = "Analyze local image", tint = VajraGold)
-            }
-            IconButton(onClick = onVoiceClick) {
-                Icon(Icons.Rounded.Mic, contentDescription = "Voice prompt", tint = if (micAllowed) VajraCyan else VajraCrimson)
-            }
-            TextField(
-                value = input,
-                onValueChange = onInputChange,
-                placeholder = {
-                    Text(
-                        when (lang) {
-                            VajraLanguage.BENGALI -> if (onlineModeOn) "অনলাইনে যেকোনো কিছু জিজ্ঞাসা করুন..." else "বজ্র AI-কে জিজ্ঞাসা করুন..."
-                            VajraLanguage.HINDI -> if (onlineModeOn) "ऑनलाइन कुछ भी पूछें..." else "वज्र AI से पूछें..."
-                            VajraLanguage.ENGLISH -> if (onlineModeOn) "Ask online (Gemini / ChatGPT / Web)..." else "Ask VAJRA AI locally..."
-                        },
-                        color = textSecondary,
-                        fontSize = 12.sp
-                    )
-                },
-                singleLine = true,
-                colors = TextFieldDefaults.colors(
-                    focusedTextColor = textPrimary,
-                    unfocusedTextColor = textPrimary,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent
-                ),
-                modifier = Modifier.weight(1f)
+        // ---- Floating Keyboard-Safe Multiline Modern Composer Bar ----
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(26.dp),
+            color = if (darkTheme) Color(0xFF131A29) else Color.White,
+            tonalElevation = 6.dp,
+            shadowElevation = 8.dp,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                if (input.isNotBlank()) VajraCyan.copy(alpha = 0.55f) else cardBorder
             )
-            IconButton(onClick = onSend) {
-                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send prompt", tint = VajraEmerald)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                IconButton(
+                    onClick = onVisionClick,
+                    modifier = Modifier.padding(bottom = 2.dp)
+                ) {
+                    Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = "Analyze image", tint = VajraGold)
+                }
+                IconButton(
+                    onClick = onVoiceClick,
+                    modifier = Modifier.padding(bottom = 2.dp)
+                ) {
+                    Icon(Icons.Rounded.Mic, contentDescription = "Voice prompt", tint = if (micAllowed) VajraCyan else VajraCrimson)
+                }
+                TextField(
+                    value = input,
+                    onValueChange = onInputChange,
+                    textStyle = LocalTextStyle.current.copy(
+                        color = textPrimary,
+                        fontSize = inputSp,
+                        lineHeight = (21f * fontScale).sp,
+                        fontFamily = fontFamily
+                    ),
+                    placeholder = {
+                        Text(
+                            text = when (lang) {
+                                VajraLanguage.BENGALI -> if (onlineModeOn) "এখানে লিখুন — যা জানতে চান বলুন..." else "এখানে লিখুন..."
+                                VajraLanguage.HINDI -> if (onlineModeOn) "यहाँ पूछें — जो जानना चाहते हैं..." else "यहाँ लिखें..."
+                                VajraLanguage.ENGLISH -> if (onlineModeOn) "Ask anything..." else "Message VAJRA AI..."
+                            },
+                            color = textSecondary,
+                            fontSize = inputSp,
+                            fontFamily = fontFamily
+                        )
+                    },
+                    singleLine = false,
+                    minLines = 1,
+                    maxLines = 5,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { if (input.isNotBlank()) onSend() }),
+                    colors = TextFieldDefaults.colors(
+                        focusedTextColor = textPrimary,
+                        unfocusedTextColor = textPrimary,
+                        cursorColor = VajraCyan,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(4.dp))
+                Box(
+                    modifier = Modifier
+                        .padding(end = 4.dp, bottom = 5.dp)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (input.isNotBlank()) Brush.linearGradient(listOf(VajraCyan, Color(0xFF2563EB)))
+                            else Brush.linearGradient(listOf(cardBorder, cardBorder))
+                        )
+                        .clickable(enabled = input.isNotBlank()) { onSend() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = "Send prompt",
+                        tint = if (input.isNotBlank()) Color.White else textSecondary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
         }
     }
@@ -2740,16 +3331,36 @@ private fun VajraPrivacyTab(
     }
 }
 
+private fun formatRichAnswer(raw: String): AnnotatedString {
+    return buildAnnotatedString {
+        var i = 0
+        while (i < raw.length) {
+            if (i + 1 < raw.length && raw[i] == '*' && raw[i + 1] == '*') {
+                val end = raw.indexOf("**", i + 2)
+                if (end > i + 2) {
+                    pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
+                    append(raw.substring(i + 2, end))
+                    pop()
+                    i = end + 2
+                    continue
+                }
+            }
+            append(raw[i])
+            i++
+        }
+    }
+}
+
 @Composable
 private fun StatusBadge(text: String, color: Color) {
     Box(
         modifier = Modifier
             .clip(CircleShape)
-            .background(color.copy(alpha = 0.18f))
-            .border(1.dp, color.copy(alpha = 0.55f), CircleShape)
-            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .background(color.copy(alpha = 0.16f))
+            .border(1.dp, color.copy(alpha = 0.42f), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
-        Text(text, color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -2766,16 +3377,24 @@ private fun ActionGridCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(cardBg)
-            .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
+            .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
             .clickable { onClick() }
-            .padding(vertical = 12.dp, horizontal = 4.dp),
+            .padding(vertical = 14.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(22.dp))
-        Text(label, color = textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(20.dp))
+        }
+        Text(label, color = textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -2790,13 +3409,13 @@ private fun SettingsCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(cardBg)
-            .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .border(0.8.dp, cardBorder, RoundedCornerShape(20.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(title, color = textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         content()
     }
 }
@@ -2804,7 +3423,7 @@ private fun SettingsCard(
 @Composable
 private fun PrivacyToggleRow(label: String, checked: Boolean, textPrimary: Color, onToggle: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = textPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(label, color = textPrimary, fontSize = 13.5.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f).padding(end = 10.dp))
         Switch(checked = checked, onCheckedChange = onToggle)
     }
 }

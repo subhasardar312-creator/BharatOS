@@ -280,11 +280,11 @@ def make_handler(db: BharatCloudDatabase, start_time: float):
                         "updateAllowed": True,
                         "packageType": pkg_type,
                         "model": model or "UNIVERSAL_SDK26_PLUS",
-                        "versionCode": 29,
-                        "versionName": "3.7.0-Kranti1857",
+                        "versionCode": 30,
+                        "versionName": "3.8.0-Kranti1857",
                         "releaseDate": "2027-01-02",
-                        "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.7.0-Kranti1857.apk",
-                        "changelog": "Bharat OS 3.7.0 • Kranti 1857 — VAJRA Online/Hybrid AI (Google Gemini + Search Grounding, ChatGPT/OpenAI KeyStore Vault, Key-Free Live Web, 15 Offline Modules)",
+                        "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.8.0-Kranti1857.apk",
+                        "changelog": "Bharat OS 3.8.0 • Kranti 1857 — Redesigned Modern VAJRA AI UI, Keyboard IME Fix, Scalable Typography & Full Detailed Answers",
                     },
                 )
             elif path == "/v1/sync/backups":

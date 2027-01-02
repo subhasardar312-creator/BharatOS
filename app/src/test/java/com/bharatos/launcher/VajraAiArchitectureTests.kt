@@ -421,6 +421,14 @@ class VajraAiArchitectureTests {
         assertEquals(VajraRouteClass.OPTIONAL_CLOUD, bnQuestionOn.routeClass)
         assertTrue(bnQuestionOn.shouldUseCloud)
 
+        val nepalQuestion = VajraHybridRouter.classifyAndRoute("নেপাল সম্পর্কে বিস্তারিত বলো", consentOn, isNetworkAvailable = true, isCloudConfigured = true)
+        assertEquals(VajraRouteClass.OPTIONAL_CLOUD, nepalQuestion.routeClass)
+        assertTrue(nepalQuestion.shouldUseCloud)
+
+        val sherlockQuestion = VajraHybridRouter.classifyAndRoute("Who is Sherlock Holmes", consentOn, isNetworkAvailable = true, isCloudConfigured = true)
+        assertEquals(VajraRouteClass.OPTIONAL_CLOUD, sherlockQuestion.routeClass)
+        assertTrue(sherlockQuestion.shouldUseCloud)
+
         val chatgptPrompt = VajraHybridRouter.classifyAndRoute("chatgpt tell me about Mars", consentOn, isNetworkAvailable = true, isCloudConfigured = true)
         assertEquals(VajraRouteClass.OPTIONAL_CLOUD, chatgptPrompt.routeClass)
         assertTrue(chatgptPrompt.shouldUseCloud)
@@ -428,5 +436,59 @@ class VajraAiArchitectureTests {
         // Deterministic offline tools MUST still stay fast & local
         val offlineMath = VajraHybridRouter.classifyAndRoute("144 * 12", consentOn, isNetworkAvailable = true, isCloudConfigured = true)
         assertEquals(VajraRouteClass.LOCAL_ONLY, offlineMath.routeClass)
+    }
+
+    @Test
+    fun fullLengthWebExtractorsWeatherForecastDictionaryAndHighTokenBudgets() {
+        // 4096 token budget check on Gemini & OpenAI builders
+        val gemBody = VajraOnlineAiEngine.buildGeminiRequestBody("Explain 1857 in detail", emptyList(), VajraLanguage.BENGALI, true)
+        assertEquals(4096, gemBody.getJSONObject("generationConfig").getInt("maxOutputTokens"))
+        val oaiBody = VajraOnlineAiEngine.buildOpenAiRequestBody("gpt-4o", "Explain 1857 in detail", emptyList(), VajraLanguage.ENGLISH)
+        assertEquals(4096, oaiBody.getInt("max_tokens"))
+
+        // Full multi-paragraph MediaWiki extract parser keeps full sections & strips Reference footer
+        val longHistory = "সিপাহী বিদ্রোহ ১৮৫৭ সালের প্রথম স্বাধীনতা সংগ্রাম।\n\nকারণসমূহ\nইংরেজ শাসনের বিরুদ্ধে ক্ষোভ।\nতথ্যসূত্র\nইতিহাস বই"
+        val wikiExtractJson = """
+            {
+              "query": {
+                "pages": {
+                  "100": {
+                    "title": "সিপাহী বিদ্রোহ",
+                    "fullurl": "https://bn.wikipedia.org/wiki/sepoy",
+                    "extract": "${longHistory.replace("\n", "\\n")}"
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+        val fullWiki = VajraOnlineAiEngine.parseWikipediaFullExtractJson(wikiExtractJson, "bn")!!
+        assertTrue(fullWiki.ok)
+        assertTrue(fullWiki.answer.contains("কারণসমূহ"))
+        assertTrue(fullWiki.answer.contains("ইংরেজ শাসনের"))
+
+        // Multi-day Open-Meteo weather forecast parser
+        val multiDayWeather = """
+            {
+              "current": {"temperature_2m": 26.5, "apparent_temperature": 28.0, "relative_humidity_2m": 60, "wind_speed_10m": 8.0, "weather_code": 1},
+              "daily": {
+                "time": ["2027-01-02", "2027-01-03"],
+                "temperature_2m_max": [29.0, 30.1],
+                "temperature_2m_min": [18.2, 19.0],
+                "precipitation_probability_max": [10, 20]
+              }
+            }
+        """.trimIndent()
+        val wMulti = VajraOnlineAiEngine.parseOpenMeteoWeatherJson("Kolkata", "India", multiDayWeather, VajraLanguage.BENGALI)
+        assertTrue(wMulti.ok)
+        assertTrue(wMulti.answer.contains("আংশিক মেঘলা"))
+        assertTrue(wMulti.answer.contains("2027-01-03"))
+
+        // Dictionary extraction & parsing
+        assertEquals("gravity", VajraOnlineAiEngine.extractDictionaryCandidate("meaning of gravity"))
+        val dictPayload = """
+            [{"word":"gravity","phonetic":"/ˈɡrævɪti/","meanings":[{"partOfSpeech":"noun","definitions":[{"definition":"Attraction between physical bodies.","example":"Gravity pulls an apple down."}]}]}]
+        """.trimIndent()
+        val dRes = VajraOnlineAiEngine.parseDictionaryApiJson(dictPayload, VajraLanguage.BENGALI)!!
+        assertTrue(dRes.ok && dRes.answer.contains("Attraction between physical bodies"))
     }
 }

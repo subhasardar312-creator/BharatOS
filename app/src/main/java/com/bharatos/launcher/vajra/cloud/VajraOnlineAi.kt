@@ -221,17 +221,19 @@ object VajraOnlineAiEngine {
     const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
     const val DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
     const val DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
-    private const val WIKI_USER_AGENT = "BharatOS-VajraAI/3.7 (Android; BharatOS)"
-    private const val HTTP_TIMEOUT_MS = 18000
+    private const val WIKI_USER_AGENT = "BharatOS-VajraAI/3.8 (Android; BharatOS)"
+    private const val HTTP_TIMEOUT_MS = 22000
 
     fun buildSystemInstruction(language: VajraLanguage): String {
         val preferred = when (language) {
-            VajraLanguage.BENGALI -> "Respond in natural, clear Bengali unless the user writes in another language."
-            VajraLanguage.HINDI -> "Respond in natural, clear Hindi unless the user writes in another language."
+            VajraLanguage.BENGALI -> "Respond in natural, rich, clear Bengali unless the user writes in another language."
+            VajraLanguage.HINDI -> "Respond in natural, rich, clear Hindi unless the user writes in another language."
             VajraLanguage.ENGLISH -> "Respond clearly in the user's language (English, Bengali, or Hindi)."
         }
-        return "You are VAJRA AI, the official intelligent assistant of BharatOS (Kranti 1857 Edition). " +
-            "$preferred Be accurate, concise, structured with bullet points when helpful, and transparent if real-time information is uncertain."
+        return "You are VAJRA AI, the flagship intelligent assistant of BharatOS (Kranti 1857 Edition). " +
+            "$preferred Give thorough, complete, detailed, and well-structured answers covering every part of what the user asked for. " +
+            "Use clean headings (**bold**), bullet points, concrete examples, or full code blocks whenever helpful. " +
+            "Never truncate early, never give bare one-line stubs, and never just tell the user to search a link instead of answering directly."
     }
 
     fun buildGeminiRequestBody(
@@ -247,11 +249,11 @@ object VajraOnlineAiEngine {
         )
 
         val contents = JSONArray()
-        val recent = history.takeLast(6).filter { it.text.isNotBlank() }
+        val recent = history.takeLast(10).filter { it.text.isNotBlank() }
         var lastRole: String? = null
         recent.forEach { turn ->
             val role = if (turn.fromUser) "user" else "model"
-            val text = turn.text.take(1500)
+            val text = turn.text.take(2500)
             if (role == lastRole && contents.length() > 0) {
                 val prev = contents.getJSONObject(contents.length() - 1)
                 prev.getJSONArray("parts").put(JSONObject().put("text", text))
@@ -278,8 +280,8 @@ object VajraOnlineAiEngine {
         root.put(
             "generationConfig",
             JSONObject()
-                .put("temperature", 0.65)
-                .put("maxOutputTokens", 1200)
+                .put("temperature", 0.7)
+                .put("maxOutputTokens", 4096)
         )
         if (enableSearchGrounding) {
             root.put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
@@ -366,19 +368,19 @@ object VajraOnlineAiEngine {
     ): JSONObject {
         val messages = JSONArray()
         messages.put(JSONObject().put("role", "system").put("content", buildSystemInstruction(language)))
-        history.takeLast(6).filter { it.text.isNotBlank() }.forEach { turn ->
+        history.takeLast(10).filter { it.text.isNotBlank() }.forEach { turn ->
             messages.put(
                 JSONObject()
                     .put("role", if (turn.fromUser) "user" else "assistant")
-                    .put("content", turn.text.take(1500))
+                    .put("content", turn.text.take(2500))
             )
         }
         messages.put(JSONObject().put("role", "user").put("content", userPrompt))
         return JSONObject()
             .put("model", model.trim().ifBlank { DEFAULT_OPENAI_MODEL })
             .put("messages", messages)
-            .put("temperature", 0.65)
-            .put("max_tokens", 1200)
+            .put("temperature", 0.7)
+            .put("max_tokens", 4096)
     }
 
     fun parseOpenAiResponseJson(rawJson: String, providerLabel: String = "ChatGPT (OpenAI)"): OnlineAiResponse {
@@ -424,9 +426,18 @@ object VajraOnlineAiEngine {
     fun extractSearchKeywords(rawQuery: String): String {
         val cleaned = rawQuery.trim()
             .replace(Regex("[?।!,\"']+"), " ")
-            .replace(Regex("\\b(what is|who is|where is|tell me about|explain|define|search for|latest news about|news about|please)\\b", RegexOption.IGNORE_CASE), " ")
-            .replace(Regex("(কী|কি|কে ছিলেন|কে|কাকে বলে|সম্পর্কে বলো|সম্পর্কে জানাও|বিস্তারিত বলো|জানাও|বলো তো|খবর|তথ্য দাও)"), " ")
-            .replace(Regex("(क्या है|कौन है|के बारे में बताओ|जानकारी दो)"), " ")
+            .replace(
+                Regex(
+                    "\\b(what is|what are|who is|who are|where is|when was|why do|why does|how to|how does|how do|tell me everything about|tell me about|explain in detail|explain|define|meaning of|definition of|search for|latest news about|news about|please|can you|in detail)\\b",
+                    RegexOption.IGNORE_CASE
+                ),
+                " "
+            )
+            .replace(
+                Regex("(কীভাবে|কিভাবে|কেন হয়|কারণ কি|কাকে বলে|মানে কি|অর্থ কি|সম্পর্কে সব বলো|সম্পর্কে বিস্তারিত বলো|সম্পর্কে বলো|সম্পর্কে জানাও|সম্পর্কে|বিস্তারিত বলো|বিস্তারিত|সমস্ত তথ্য দাও|সবটা বলো|সব বলো|জানতে চাই|আলোচনা করো|বলে দাও|জানাও|বলো তো|খবর|তথ্য দাও|কী|কি|কে ছিলেন|কে|কোন)"),
+                " "
+            )
+            .replace(Regex("(क्या है|कौन है|के बारे में विस्तार से बताओ|के बारे में बताओ|कैसे होता है|जानकारी दो|बताओ)"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
         return cleaned.ifBlank { rawQuery.trim() }
@@ -435,19 +446,29 @@ object VajraOnlineAiEngine {
     fun isWeatherQuery(rawQuery: String): Boolean {
         val low = rawQuery.lowercase()
         return low.contains("weather") || low.contains("forecast") || low.contains("temperature") ||
-            low.contains("আবহাওয়া") || low.contains("তাপমাত্রা") || low.contains("বৃষ্টি") ||
+            low.contains("আবহাওয়া") || low.contains("আবহাওয়া") || low.contains("তাপমাত্রা") || low.contains("বৃষ্টি") ||
             low.contains("मौसम") || low.contains("तापमान")
     }
 
     fun extractWeatherCity(rawQuery: String): String {
         val stripped = rawQuery.trim()
             .replace(Regex("[?।!,]+"), " ")
-            .replace(Regex("\\b(weather|forecast|temperature|rain|today|now|in|of|at|for|how is|what is|the)\\b", RegexOption.IGNORE_CASE), " ")
-            .replace(Regex("(আজকের|আজ|এখনকার|এখন|আবহাওয়া|তাপমাত্রা|বৃষ্টি|কেমন|এর)"), " ")
-            .replace(Regex("(आज|मौसम|तापमान|कैसा है|में|का)"), " ")
+            .replace(Regex("\\b(weather|forecast|temperature|rain|today|tomorrow|now|in|of|at|for|how is|what is|the)\\b", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("(আজকের|আজ|আগামীকাল|এখনকার|এখন|আবহাওয়া|আবহাওয়া|তাপমাত্রা|বৃষ্টি|কেমন|এর)"), " ")
+            .replace(Regex("(आज|कल|मौसम|तापमान|कैसा है|में|का)"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
         return stripped.ifBlank { "Kolkata" }
+    }
+
+    private fun describeWmoCode(code: Int, lang: VajraLanguage): String = when (code) {
+        0 -> when (lang) { VajraLanguage.BENGALI -> "পরিষ্কার আকাশ ☀️"; VajraLanguage.HINDI -> "साफ़ आसमान ☀️"; else -> "Clear sky ☀️" }
+        1, 2 -> when (lang) { VajraLanguage.BENGALI -> "আংশিক মেঘলা ⛅"; VajraLanguage.HINDI -> "आंशिक बादल ⛅"; else -> "Partly cloudy ⛅" }
+        3 -> when (lang) { VajraLanguage.BENGALI -> "মেঘলা আকাশ ☁️"; VajraLanguage.HINDI -> "बादल छाए ☁️"; else -> "Overcast ☁️" }
+        in 45..48 -> when (lang) { VajraLanguage.BENGALI -> "কুয়াশাচ্ছন্ন 🌫️"; VajraLanguage.HINDI -> "कोहरा 🌫️"; else -> "Foggy 🌫️" }
+        in 51..67, in 80..82 -> when (lang) { VajraLanguage.BENGALI -> "বৃষ্টির সম্ভাবনা 🌧️"; VajraLanguage.HINDI -> "बारिश 🌧️"; else -> "Rain / Showers 🌧️" }
+        in 95..99 -> when (lang) { VajraLanguage.BENGALI -> "বজ্রসহ বৃষ্টি ⛈️"; VajraLanguage.HINDI -> "आंधी-तूफ़ान ⛈️"; else -> "Thunderstorm ⛈️" }
+        else -> when (lang) { VajraLanguage.BENGALI -> "স্বাভাবিক আবহাওয়া"; VajraLanguage.HINDI -> "सामान्य मौसम"; else -> "Moderate" }
     }
 
     fun parseOpenMeteoWeatherJson(
@@ -464,14 +485,56 @@ object VajraOnlineAiEngine {
             val feels = current.optDouble("apparent_temperature", temp)
             val humidity = current.optInt("relative_humidity_2m", -1)
             val wind = current.optDouble("wind_speed_10m", 0.0)
+            val wmo = current.optInt("weather_code", -1)
+            val sky = if (wmo >= 0) describeWmoCode(wmo, lang) else ""
             val place = if (country.isNotBlank()) "$cityDisplay, $country" else cityDisplay
+
+            val dailySection = StringBuilder()
+            val daily = root.optJSONObject("daily")
+            val times = daily?.optJSONArray("time")
+            val maxArr = daily?.optJSONArray("temperature_2m_max")
+            val minArr = daily?.optJSONArray("temperature_2m_min")
+            val popArr = daily?.optJSONArray("precipitation_probability_max")
+            if (times != null && times.length() > 0) {
+                dailySection.append("\n\n")
+                dailySection.append(
+                    when (lang) {
+                        VajraLanguage.BENGALI -> "**আগামী দিনের পূর্বাভাস:**"
+                        VajraLanguage.HINDI -> "**आगामी दिनों का पूर्वानुमान:**"
+                        VajraLanguage.ENGLISH -> "**Multi-Day Forecast:**"
+                    }
+                )
+                for (i in 0 until minOf(4, times.length())) {
+                    val dStr = times.optString(i)
+                    val hi = maxArr?.optDouble(i)?.let { String.format("%.0f°C", it) } ?: "--"
+                    val lo = minArr?.optDouble(i)?.let { String.format("%.0f°C", it) } ?: "--"
+                    val rain = popArr?.optInt(i, -1)?.takeIf { it >= 0 }?.let { " • Rain $it%" } ?: ""
+                    dailySection.append("\n• $dStr: $lo – $hi$rain")
+                }
+            }
+
             val body = when (lang) {
                 VajraLanguage.BENGALI ->
-                    "🌤️ লাইভ আবহাওয়া ($place):\n• তাপমাত্রা: ${String.format("%.1f", temp)}°C (অনুভূত: ${String.format("%.1f", feels)}°C)\n• আর্দ্রতা: ${if (humidity >= 0) "$humidity%" else "N/A"}\n• বাতাসের গতি: ${String.format("%.1f", wind)} km/h"
+                    "🌤️ **লাইভ আবহাওয়া ($place):**" +
+                        (if (sky.isNotEmpty()) "\n• আকাশের অবস্থা: $sky" else "") +
+                        "\n• বর্তমান তাপমাত্রা: ${String.format("%.1f", temp)}°C (অনুভূত: ${String.format("%.1f", feels)}°C)" +
+                        "\n• আর্দ্রতা: ${if (humidity >= 0) "$humidity%" else "N/A"}" +
+                        "\n• বাতাসের গতি: ${String.format("%.1f", wind)} km/h" +
+                        dailySection.toString()
                 VajraLanguage.HINDI ->
-                    "🌤️ लाइव मौसम ($place):\n• तापमान: ${String.format("%.1f", temp)}°C (महसूस: ${String.format("%.1f", feels)}°C)\n• नमी: ${if (humidity >= 0) "$humidity%" else "N/A"}\n• हवा की गति: ${String.format("%.1f", wind)} km/h"
+                    "🌤️ **लाइव मौसम ($place):**" +
+                        (if (sky.isNotEmpty()) "\n• स्थिति: $sky" else "") +
+                        "\n• तापमान: ${String.format("%.1f", temp)}°C (महसूस: ${String.format("%.1f", feels)}°C)" +
+                        "\n• नमी: ${if (humidity >= 0) "$humidity%" else "N/A"}" +
+                        "\n• हवा की गति: ${String.format("%.1f", wind)} km/h" +
+                        dailySection.toString()
                 VajraLanguage.ENGLISH ->
-                    "🌤️ Live Weather ($place):\n• Temperature: ${String.format("%.1f", temp)}°C (Feels like ${String.format("%.1f", feels)}°C)\n• Humidity: ${if (humidity >= 0) "$humidity%" else "N/A"}\n• Wind: ${String.format("%.1f", wind)} km/h"
+                    "🌤️ **Live Weather ($place):**" +
+                        (if (sky.isNotEmpty()) "\n• Condition: $sky" else "") +
+                        "\n• Temperature: ${String.format("%.1f", temp)}°C (Feels like ${String.format("%.1f", feels)}°C)" +
+                        "\n• Humidity: ${if (humidity >= 0) "$humidity%" else "N/A"}" +
+                        "\n• Wind Speed: ${String.format("%.1f", wind)} km/h" +
+                        dailySection.toString()
             }
             OnlineAiResponse(
                 ok = true,
@@ -485,10 +548,119 @@ object VajraOnlineAiEngine {
         }
     }
 
+    fun extractDictionaryCandidate(rawQuery: String): String? {
+        val m = Regex("(?:meaning of|define|definition of|what does)\\s+([a-zA-Z]{2,32})|(?:^|\\s)([a-zA-Z]{2,32})\\s+(?:মানে কি|মানে কী|অর্থ কি|অর্থ কী|meaning)", RegexOption.IGNORE_CASE).find(rawQuery.trim())
+            ?: return null
+        val w = m.groupValues[1].ifBlank { m.groupValues[2] }.trim()
+        return w.takeIf { it.isNotEmpty() && !it.contains(" ") }
+    }
+
+    fun parseDictionaryApiJson(rawJson: String, lang: VajraLanguage): OnlineAiResponse? = runCatching {
+        val arr = JSONArray(rawJson)
+        if (arr.length() == 0) return null
+        val first = arr.getJSONObject(0)
+        val word = first.optString("word", "").trim()
+        val phonetic = first.optString("phonetic", "").trim()
+        val meanings = first.optJSONArray("meanings") ?: return null
+        val sb = StringBuilder()
+        sb.append("**$word**")
+        if (phonetic.isNotEmpty()) sb.append("  $phonetic")
+        sb.append("\n")
+        for (i in 0 until minOf(3, meanings.length())) {
+            val m = meanings.getJSONObject(i)
+            val pos = m.optString("partOfSpeech", "")
+            val defs = m.optJSONArray("definitions") ?: continue
+            sb.append("\n**$pos:**")
+            for (j in 0 until minOf(3, defs.length())) {
+                val d = defs.getJSONObject(j)
+                sb.append("\n• ${d.optString("definition")}")
+                val ex = d.optString("example", "").trim()
+                if (ex.isNotEmpty()) sb.append("\n  _Example: \"$ex\"_")
+            }
+            sb.append("\n")
+        }
+        val text = sb.toString().trim()
+        if (text.length < word.length + 5) return null
+        val label = if (lang == VajraLanguage.BENGALI) "Live Dictionary" else "English Dictionary"
+        OnlineAiResponse(
+            ok = true,
+            answer = text,
+            providerLabel = label,
+            sources = listOf(OnlineSourceLink("Dictionary: $word", "https://en.wiktionary.org/wiki/$word")),
+            leftDevice = true
+        )
+    }.getOrNull()
+
     fun parseWikipediaSearchTopTitle(rawJson: String): String? = runCatching {
         val search = JSONObject(rawJson).optJSONObject("query")?.optJSONArray("search") ?: return null
         if (search.length() == 0) return null
         search.getJSONObject(0).optString("title", "").trim().takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
+    fun parseWikipediaFullExtractJson(rawJson: String, wikiCode: String = "bn"): OnlineAiResponse? = runCatching {
+        val pages = JSONObject(rawJson).optJSONObject("query")?.optJSONObject("pages") ?: return null
+        val keys = pages.keys()
+        if (!keys.hasNext()) return null
+        val page = pages.getJSONObject(keys.next())
+        val title = page.optString("title", "").trim()
+        val rawExtract = page.optString("extract", "").trim()
+        if (title.isEmpty() || rawExtract.length < 40) return null
+
+        val cleanedSections = trimArticleAtCleanBoundary(rawExtract, maxChars = 3800)
+        val fullUrl = page.optString("fullurl", "").trim().ifBlank {
+            "https://$wikiCode.wikipedia.org/wiki/${URLEncoder.encode(title.replace(' ', '_'), "UTF-8").replace("+", "%20")}"
+        }
+        OnlineAiResponse(
+            ok = true,
+            answer = "**$title**\n\n$cleanedSections",
+            providerLabel = "Live Web Knowledge (Wikipedia ${wikiCode.uppercase()})",
+            sources = listOf(OnlineSourceLink("Wikipedia: $title", fullUrl)),
+            leftDevice = true
+        )
+    }.getOrNull()
+
+    private fun trimArticleAtCleanBoundary(raw: String, maxChars: Int): String {
+        val stopMarkers = listOf("\nতথ্যসূত্র\n", "\nআরও দেখুন\n", "\nবহিঃসংযোগ\n", "\nSee also\n", "\nReferences\n", "\nExternal links\n")
+        var text = raw.replace(Regex("\n{3,}"), "\n\n").trim()
+        stopMarkers.forEach { marker ->
+            val idx = text.indexOf(marker, ignoreCase = true)
+            if (idx > 250) text = text.substring(0, idx).trim()
+        }
+        if (text.length <= maxChars) return text
+        val slice = text.substring(0, maxChars)
+        val lastBreak = maxOf(slice.lastIndexOf("\n\n"), slice.lastIndexOf("। "), slice.lastIndexOf(". "))
+        return (if (lastBreak > maxChars / 2) slice.substring(0, lastBreak + 1) else slice).trim()
+    }
+
+    fun parseWikipediaSearchSnippetsJson(rawJson: String, wikiCode: String, query: String): OnlineAiResponse? = runCatching {
+        val search = JSONObject(rawJson).optJSONObject("query")?.optJSONArray("search") ?: return null
+        if (search.length() == 0) return null
+        val sb = StringBuilder()
+        val sources = mutableListOf<OnlineSourceLink>()
+        for (i in 0 until minOf(3, search.length())) {
+            val item = search.getJSONObject(i)
+            val title = item.optString("title", "").trim()
+            val snippetHtml = item.optString("snippet", "")
+            val cleanSnippet = snippetHtml.replace(Regex("<[^>]+>"), "").replace("&quot;", "\"").replace("&amp;", "&").trim()
+            if (title.isNotEmpty() && cleanSnippet.isNotEmpty()) {
+                if (sb.isNotEmpty()) sb.append("\n\n")
+                sb.append("**$title**\n$cleanSnippet...")
+                sources.add(
+                    OnlineSourceLink(
+                        title,
+                        "https://$wikiCode.wikipedia.org/wiki/${URLEncoder.encode(title.replace(' ', '_'), "UTF-8").replace("+", "%20")}"
+                    )
+                )
+            }
+        }
+        if (sb.isEmpty()) return null
+        OnlineAiResponse(
+            ok = true,
+            answer = "**$query — প্রাসঙ্গিক তথ্য:**\n\n$sb",
+            providerLabel = "Live Web Knowledge (Wikipedia)",
+            sources = sources,
+            leftDevice = true
+        )
     }.getOrNull()
 
     fun parseWikipediaSummaryJson(rawJson: String): OnlineAiResponse? = runCatching {
@@ -772,7 +944,7 @@ object VajraOnlineAiEngine {
                         val lon = first.getDouble("longitude")
                         val place = first.optString("name", city)
                         val country = first.optString("country", "")
-                        val forecastUrl = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code&timezone=auto"
+                        val forecastUrl = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=4&timezone=auto"
                         val fc = httpGetBlocking(forecastUrl)
                         if (fc.first == 200) {
                             val weatherResp = parseOpenMeteoWeatherJson(place, country, fc.second, language)
@@ -783,7 +955,25 @@ object VajraOnlineAiEngine {
             }
         }
 
+        // Check dictionary definitions if user asks meaning/definition of an English word
+        val dictWord = extractDictionaryCandidate(rawQuery)
+        if (dictWord != null) {
+            val dictUrl = "https://api.dictionaryapi.dev/api/v2/entries/en/${URLEncoder.encode(dictWord, "UTF-8")}"
+            val dictRes = httpGetBlocking(dictUrl)
+            if (dictRes.first == 200) {
+                val parsedDict = parseDictionaryApiJson(dictRes.second, language)
+                if (parsedDict != null) return parsedDict
+            }
+        }
+
         val keywords = extractSearchKeywords(rawQuery)
+        val keywordCandidates = buildList {
+            add(keywords)
+            val words = keywords.split(" ").filter { it.length >= 2 }
+            if (words.size > 3) add(words.take(3).joinToString(" "))
+            if (words.size > 2) add(words.takeLast(2).joinToString(" "))
+        }.distinct()
+
         val langChain = buildList {
             when {
                 rawQuery.any { it in '\u0980'..'\u09FF' } || language == VajraLanguage.BENGALI -> {
@@ -798,20 +988,52 @@ object VajraOnlineAiEngine {
             }
         }
 
+        // Try MediaWiki full multi-section extract first across keyword variations
+        for (kw in keywordCandidates) {
+            for (wikiCode in langChain) {
+                val searchUrl = "https://$wikiCode.wikipedia.org/w/api.php?action=query&list=search&srsearch=${URLEncoder.encode(kw, "UTF-8")}&utf8=&format=json&srlimit=4"
+                val searchRes = httpGetBlocking(searchUrl)
+                if (searchRes.first == 200) {
+                    val topTitle = parseWikipediaSearchTopTitle(searchRes.second)
+                    if (!topTitle.isNullOrBlank()) {
+                        val extractUrl = "https://$wikiCode.wikipedia.org/w/api.php?action=query&prop=extracts|info&inprop=url&explaintext=1&exsectionformat=plain&redirects=1&titles=${URLEncoder.encode(topTitle, "UTF-8")}&format=json"
+                        val extractRes = httpGetBlocking(extractUrl)
+                        if (extractRes.first == 200) {
+                            val fullWiki = parseWikipediaFullExtractJson(extractRes.second, wikiCode)
+                            if (fullWiki != null) return fullWiki
+                        }
+                        // Fallback to REST summary if extracts returned empty
+                        val encodedTitle = URLEncoder.encode(topTitle.replace(' ', '_'), "UTF-8").replace("+", "%20")
+                        val sumUrl = "https://$wikiCode.wikipedia.org/api/rest_v1/page/summary/$encodedTitle"
+                        val sumRes = httpGetBlocking(sumUrl)
+                        if (sumRes.first == 200) {
+                            val parsedWiki = parseWikipediaSummaryJson(sumRes.second)
+                            if (parsedWiki != null) return parsedWiki
+                        }
+                    }
+                    // Try combining rich search snippets if title extract was unavailable
+                    val snippetCombo = parseWikipediaSearchSnippetsJson(searchRes.second, wikiCode, kw)
+                    if (snippetCombo != null) return snippetCombo
+                }
+            }
+        }
+
+        // Full-text Wikipedia search fallback (`srwhat=text`)
         for (wikiCode in langChain) {
-            val searchUrl = "https://$wikiCode.wikipedia.org/w/api.php?action=query&list=search&srsearch=${URLEncoder.encode(keywords, "UTF-8")}&utf8=&format=json&srlimit=2"
-            val searchRes = httpGetBlocking(searchUrl)
-            if (searchRes.first == 200) {
-                val topTitle = parseWikipediaSearchTopTitle(searchRes.second)
+            val textSearchUrl = "https://$wikiCode.wikipedia.org/w/api.php?action=query&list=search&srwhat=text&srsearch=${URLEncoder.encode(keywords, "UTF-8")}&utf8=&format=json&srlimit=4"
+            val tsRes = httpGetBlocking(textSearchUrl)
+            if (tsRes.first == 200) {
+                val topTitle = parseWikipediaSearchTopTitle(tsRes.second)
                 if (!topTitle.isNullOrBlank()) {
-                    val encodedTitle = URLEncoder.encode(topTitle.replace(' ', '_'), "UTF-8").replace("+", "%20")
-                    val sumUrl = "https://$wikiCode.wikipedia.org/api/rest_v1/page/summary/$encodedTitle"
-                    val sumRes = httpGetBlocking(sumUrl)
-                    if (sumRes.first == 200) {
-                        val parsedWiki = parseWikipediaSummaryJson(sumRes.second)
-                        if (parsedWiki != null) return parsedWiki
+                    val extractUrl = "https://$wikiCode.wikipedia.org/w/api.php?action=query&prop=extracts|info&inprop=url&explaintext=1&exsectionformat=plain&redirects=1&titles=${URLEncoder.encode(topTitle, "UTF-8")}&format=json"
+                    val extractRes = httpGetBlocking(extractUrl)
+                    if (extractRes.first == 200) {
+                        val fullWiki = parseWikipediaFullExtractJson(extractRes.second, wikiCode)
+                        if (fullWiki != null) return fullWiki
                     }
                 }
+                val snippetCombo = parseWikipediaSearchSnippetsJson(tsRes.second, wikiCode, keywords)
+                if (snippetCombo != null) return snippetCombo
             }
         }
 
@@ -822,23 +1044,24 @@ object VajraOnlineAiEngine {
             if (parsedDdg != null) return parsedDdg
         }
 
-        val searchLink = OnlineSourceLink(
-            title = "Google Search: $keywords",
-            url = "https://www.google.com/search?q=${URLEncoder.encode(keywords, "UTF-8")}"
-        )
         val noDirectHitMsg = when (language) {
             VajraLanguage.BENGALI ->
-                "ইন্টারনেট সার্চে সরাসরি সংক্ষিপ্ত উত্তর পাওয়া যায়নি ('$keywords')। নিচের লিঙ্কে ট্যাপ করে গুগল সার্চ দেখতে পারেন, অথবা আরও স্মার্ট কথোপকথনের জন্য 'Cloud & Online AI' ট্যাবে আপনার বিনামূল্যের Google Gemini / ChatGPT API কী যোগ করুন।"
+                "লাইভ ওয়েব বিশ্বকোষে ('$keywords')-এর সরাসরি সম্পূর্ণ নিবন্ধ পাওয়া যায়নি।\n\n" +
+                    "💡 আপনি যদি গল্প, কবিতা, কোডিং, বিশ্লেষণ বা যেকোনো প্রশ্নের **সম্পূর্ণ ChatGPT/Gemini উত্তর** চান, তবে উপরের **`ONLINE ⇄`** / মডেল পিলে ট্যাপ করে **`🔑 API Keys`** থেকে আপনার ফ্রি **Google Gemini API Key** (`aistudio.google.com`) বা **ChatGPT Key** সেভ করুন—তাহলে আর কোনো বিষয়ই আটকাবে না!"
             VajraLanguage.HINDI ->
-                "लाइव वेब पर सीधा सारांश नहीं मिला ('$keywords')। नीचे दिए गए लिंक से खोजें या 'Cloud & Online AI' टैब में Google Gemini / ChatGPT API कुंजी जोड़ें।"
+                "लाइव वेब विश्वकोश में ('$keywords') पर पूरा लेख नहीं मिला।\n\n" +
+                    "💡 कोडिंग, लेखन या हर सवाल का पूरा उत्तर पाने के लिए ऊपर **`🔑 API Keys`** से अपनी मुफ्त **Google Gemini** या **ChatGPT** कुंजी जोड़ें।"
             VajraLanguage.ENGLISH ->
-                "No direct instant summary found on live web for '$keywords'. Tap the search link below or add a Google Gemini / ChatGPT API key in 'Cloud & Online AI' for full conversational AI."
+                "No full encyclopedia article was matched on Live Web for '$keywords'.\n\n" +
+                    "💡 For creative writing, coding, reasoning, and complete conversational answers on any topic, tap the model pill at the top -> **`🔑 API Keys`** and add your free **Google Gemini** key (`aistudio.google.com`) or **ChatGPT** key."
         }
         return OnlineAiResponse(
             ok = true,
             answer = noDirectHitMsg,
-            providerLabel = "Live Web Search",
-            sources = listOf(searchLink),
+            providerLabel = "Live Web Knowledge",
+            sources = listOf(
+                OnlineSourceLink("Google Search: $keywords", "https://www.google.com/search?q=${URLEncoder.encode(keywords, "UTF-8")}")
+            ),
             leftDevice = true
         )
     }

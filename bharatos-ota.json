@@ -1,7 +1,7 @@
 {
-  "versionCode": 29,
-  "versionName": "3.7.0-Kranti1857",
+  "versionCode": 30,
+  "versionName": "3.8.0-Kranti1857",
   "releaseDate": "2027-01-02",
-  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.7.0-Kranti1857.apk",
-  "changelog": "Bharat OS 3.7.0 — Kranti 1857 (Build 29 • VAJRA Hybrid Online + Offline AI): 1) Adds real Online AI inside VAJRA AI supporting Google Gemini (with Live Search Grounding & clickable source links), ChatGPT / OpenAI / custom OpenAI-compatible APIs (with AndroidKeyStore AES-256-GCM encrypted key vault), and key-free Live Web Knowledge (Wikipedia + DuckDuckGo + Open-Meteo Weather), 2) Routes general & internet questions smoothly via 1-tap ONLINE toggle while keeping offline math/apps/device controls fast & local."
+  "apkUrl": "https://raw.githubusercontent.com/subhasardar312-creator/BharatOS/main/releases/BharatOS-v3.8.0-Kranti1857.apk",
+  "changelog": "Bharat OS 3.8.0 — Kranti 1857 (Build 30 • Modern Flagship VAJRA UI + Full Answers): 1) Completely redesigned VAJRA AI UI into a sleek ChatGPT/Gemini Obsidian & Porcelain glass interface with drawer navigation, quick model selector sheet, hero suggestion cards, and copy/speak buttons, 2) Fixed IME keyboard insets overlap and upgraded multiline composer + adjustable Bengali/English typography, 3) Upgraded online & live web answers to full multi-section Wikipedia extracts, 4-day weather forecasts, dictionary definitions, and 4096-token Gemini/ChatGPT responses with collapsed source citations."
 }
